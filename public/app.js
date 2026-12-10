@@ -2589,20 +2589,44 @@ function bindAiPanel() {
   const panel = $("#aiPanel");
   const collapseBtn = $("#aiCollapseBtn");
   if (!panel || !collapseBtn) return;
-  const stateKey = "aiLeadPanelCollapsed";
+  // 宽屏（>1280）AI 面板占右侧一栏；窄一些时改成右侧浮层，默认收成右下角圆按钮，不挤主内容
+  const compactMq = window.matchMedia("(max-width: 1280px)");
+  const keyFor = () => (compactMq.matches ? "aiLeadPanelCollapsedCompact" : "aiLeadPanelCollapsed");
   const appShell = document.querySelector(".app");
-  const applyCollapsed = (collapsed) => {
+  const applyCollapsed = (collapsed, persist = true) => {
     panel.classList.toggle("collapsed", collapsed);
     if (appShell) appShell.classList.toggle("ai-collapsed", collapsed);
+    const label = collapsed ? "打开 AI 助手" : "收起面板";
+    collapseBtn.title = label;
+    collapseBtn.setAttribute("aria-label", label);
+    if (!persist) return;
     try {
-      localStorage.setItem(stateKey, collapsed ? "1" : "0");
+      localStorage.setItem(keyFor(), collapsed ? "1" : "0");
     } catch {}
   };
-  try {
-    if (localStorage.getItem(stateKey) === "1") applyCollapsed(true);
-  } catch {}
-  collapseBtn.addEventListener("click", () => {
+  const restore = () => {
+    let saved = null;
+    try {
+      saved = localStorage.getItem(keyFor());
+    } catch {}
+    applyCollapsed(saved === null ? compactMq.matches : saved === "1", false);
+  };
+  restore();
+  compactMq.addEventListener?.("change", restore);
+  collapseBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
     applyCollapsed(!panel.classList.contains("collapsed"));
+  });
+  // 浮层模式下：点面板外面或按 Esc 收起
+  document.addEventListener("click", (event) => {
+    if (!compactMq.matches || panel.classList.contains("collapsed")) return;
+    if (panel.contains(event.target) || event.target.closest(".modal")) return;
+    applyCollapsed(true);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !compactMq.matches || panel.classList.contains("collapsed")) return;
+    if (document.querySelector(".modal:not(.hidden)")) return;
+    applyCollapsed(true);
   });
   $("#aiSendBtn").addEventListener("click", sendAiMessage);
   $("#aiInput").addEventListener("keydown", (event) => {
