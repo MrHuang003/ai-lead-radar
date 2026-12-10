@@ -1765,3 +1765,32 @@ button:focus-visible, .nav-item:focus-visible, .chip:focus-visible {
     display: none;
   }
 }
+
+/* ---------- 弹窗锁背景滚动 + 自动保存提示胶囊 ---------- */
+body.modal-open {
+  overflow: hidden !important;
+  overscroll-behavior: none;
+}
+.modal {
+  overscroll-behavior: contain;
+}
+.modal-settings .settings-nav,
+.modal-settings .settings-panels {
+  overscroll-behavior: contain;
+}
+.settings-save-pill {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: rgba(128, 136, 148, 0.12);
+  transition: all 0.2s ease;
+}
+.settings-save-pill.saved {
+  color: #166534;
+  background: rgba(34, 197, 94, 0.16);
+}
+.settings-save-pill.saving {
+  color: var(--accent);
+  background: rgba(10, 122, 255, 0.12);
+}

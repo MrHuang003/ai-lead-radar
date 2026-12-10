@@ -370,9 +370,12 @@
               <div class="eyebrow">SETTINGS</div>
               <h3>账号与设置</h3>
             </div>
-            <button class="icon-btn" data-close-settings="1" aria-label="关闭设置">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18" /></svg>
-            </button>
+            <div class="works-actions">
+              <span class="settings-save-pill" id="settingsAutoSaveHint">修改后自动保存</span>
+              <button class="icon-btn" data-close-settings="1" aria-label="关闭设置">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18" /></svg>
+              </button>
+            </div>
           </div>
           <div class="settings-modal-body">
             <div class="settings-layout">
@@ -581,11 +584,7 @@
             </div>
           </div>
           <div class="modal-foot settings-modal-foot">
-            <span class="settings-foot-note">所有配置仅存在这台电脑的 SQLite 中，不会上传</span>
-            <div class="works-actions">
-              <button class="ghost-btn" data-close-settings="1">取消</button>
-              <button class="primary-btn" id="saveSettingsTop">保存设置</button>
-            </div>
+            <span class="settings-foot-note">所有修改实时自动保存到本机 SQLite，点右上角 × 或按 Esc 关闭</span>
           </div>
         </div>
       </div>

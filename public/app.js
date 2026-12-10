@@ -122,28 +122,37 @@ function refreshAllThumbs() {
   $$(".chips").forEach((box) => moveThumb(box, ".thumb", ".active", reduce));
 }
 
+function syncBodyModalLock() {
+  const anyOpen = ["#settingsModal", "#sendModal", "#csvModal"].some((sel) => {
+    const el = $(sel);
+    return el && !el.classList.contains("hidden");
+  });
+  document.body.classList.toggle("modal-open", anyOpen);
+}
+
+let magpieAutoProbed = false;
+
 function openSettingsModal(panel = "basic") {
   const modal = $("#settingsModal");
   if (!modal) return;
   fillSettings();
   modal.classList.remove("closing");
   modal.classList.remove("hidden");
+  syncBodyModalLock();
   const targetBtn = document.querySelector(`#settingsNav [data-panel="${panel}"]`);
   if (targetBtn) targetBtn.click();
   else {
     const active = document.querySelector("#settingsNav .settings-nav-item.active");
     if (active) active.click();
   }
+  if (!magpieAutoProbed && $("#magpieProbeBtn")) {
+    magpieAutoProbed = true;
+    $("#magpieProbeBtn").click();
+  }
 }
 
 function closeSettingsModal() {
-  const modal = $("#settingsModal");
-  if (!modal || modal.classList.contains("hidden")) return;
-  modal.classList.add("closing");
-  setTimeout(() => {
-    modal.classList.add("hidden");
-    modal.classList.remove("closing");
-  }, 180);
+  dismissModal($("#settingsModal"));
 }
 
 function openSettingsPanel(panel) {
@@ -804,6 +813,7 @@ function renderComments() {
 function openCsvModal() {
   $("#csvModal").classList.remove("hidden");
   $("#csvModal").classList.remove("closing");
+  syncBodyModalLock();
 }
 
 function closeCsvModal() {
@@ -1032,6 +1042,7 @@ function openSendModal(id) {
     : "演练已关闭：点确认后会先关注对方，再等一会儿发出私信。";
   $("#sendModal").classList.remove("hidden");
   $("#sendModal").classList.remove("closing");
+  syncBodyModalLock();
 }
 
 function closeSendModal() {
@@ -1043,12 +1054,14 @@ function dismissModal(el) {
   if (!el || el.classList.contains("hidden")) return;
   if (prefersReducedMotion()) {
     el.classList.add("hidden");
+    syncBodyModalLock();
     return;
   }
   el.classList.add("closing");
   setTimeout(() => {
     el.classList.remove("closing");
     el.classList.add("hidden");
+    syncBodyModalLock();
   }, 180);
 }
 
@@ -1335,8 +1348,24 @@ function renderDyIndicator() {
       : failText;
 }
 
-async function saveSettings() {
+let autoSaveHintTimer = null;
+function setAutoSaveHint(text, cls = "") {
+  const pill = $("#settingsAutoSaveHint");
+  if (!pill) return;
+  pill.textContent = text;
+  pill.className = `settings-save-pill ${cls}`.trim();
+  clearTimeout(autoSaveHintTimer);
+  if (cls === "saved") {
+    autoSaveHintTimer = setTimeout(() => {
+      pill.textContent = "修改后自动保存";
+      pill.className = "settings-save-pill";
+    }, 2400);
+  }
+}
+
+async function saveSettings({ silent = false } = {}) {
   try {
+    setAutoSaveHint("保存中…", "saving");
     const { settings, providers } = await api("/api/settings", {
       method: "POST",
       body: {
@@ -1363,9 +1392,10 @@ async function saveSettings() {
     state.providers = providers;
     updateStatusBar();
     refreshXhsStatus();
-    fillSettings();
-    toast("设置已保存");
+    setAutoSaveHint("✓ 已自动保存", "saved");
+    if (!silent) toast("✓ 已自动保存");
   } catch (error) {
+    setAutoSaveHint("保存失败", "");
     toast(error.message, "error");
   }
 }
@@ -1949,14 +1979,30 @@ function bindEvents() {
       await loadContentDrafts();
     }
   });
-  if ($("#saveSettingsTop")) $("#saveSettingsTop").addEventListener("click", async () => {
-    await saveSettings();
-    closeSettingsModal();
-  });
   const settingsModal = $("#settingsModal");
   if (settingsModal) {
     settingsModal.addEventListener("click", (event) => {
       if (event.target.closest("[data-close-settings]")) closeSettingsModal();
+    });
+    let settingsDebounce = null;
+    const scheduleAutoSave = (immediate = false) => {
+      clearTimeout(settingsDebounce);
+      if (immediate) {
+        saveSettings({ silent: false });
+      } else {
+        setAutoSaveHint("输入中…", "saving");
+        settingsDebounce = setTimeout(() => saveSettings({ silent: false }), 450);
+      }
+    };
+    settingsModal.addEventListener("input", (event) => {
+      const el = event.target;
+      if (!el || !el.id || !el.id.startsWith("set")) return;
+      scheduleAutoSave(false);
+    });
+    settingsModal.addEventListener("change", (event) => {
+      const el = event.target;
+      if (!el || !el.id || !el.id.startsWith("set")) return;
+      scheduleAutoSave(true);
     });
   }
   $("#loginBtn").addEventListener("click", loginDy);
