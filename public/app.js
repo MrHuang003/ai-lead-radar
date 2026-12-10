@@ -195,6 +195,27 @@ function updateStatusBar() {
   $("#aiPill").textContent = `AI：${text}`;
 }
 
+function updateTopbarXhs(status) {
+  const chip = $("#topbarXhs");
+  if (!chip) return;
+  const ok = Boolean(status && status.ok);
+  const authed = ok && status.authenticated;
+  chip.className = `topbar-xhs ${!ok ? "bad" : authed ? "ok" : "warn"}`;
+  chip.querySelector("span").textContent = ok
+    ? authed
+      ? "小红书已登录"
+      : "小红书需登录"
+    : "小红书未接";
+}
+
+async function refreshXhsStatus() {
+  try {
+    updateTopbarXhs(await api("/api/adapters/xhs-mcp/health"));
+  } catch {
+    updateTopbarXhs(null);
+  }
+}
+
 async function loadState() {
   const data = await api("/api/state");
   state.settings = data.settings;
@@ -1042,6 +1063,7 @@ async function saveSettings() {
     state.settings = settings;
     state.providers = providers;
     updateStatusBar();
+    refreshXhsStatus();
     fillSettings();
     toast("设置已保存");
   } catch (error) {
@@ -1273,6 +1295,10 @@ function bindEvents() {
   const topbarDy = $("#topbarDy");
   if (topbarDy) {
     topbarDy.addEventListener("click", () => switchTab("settings"));
+  }
+  const topbarXhs = $("#topbarXhs");
+  if (topbarXhs) {
+    topbarXhs.addEventListener("click", () => switchTab("settings"));
   }
 
   window.addEventListener("resize", debounce(refreshAllThumbs, 120));
@@ -1550,6 +1576,7 @@ async function boot() {
   try {
     await loadState();
     await Promise.all([loadWorks(), loadComments()]);
+    refreshXhsStatus();
     const initial = location.hash.replace("#", "");
     if (["works", "comments", "leads", "viral", "settings", "collect"].includes(initial)) {
       switchTab(initial);

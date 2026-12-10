@@ -1109,7 +1109,7 @@ pre[data-draft-body] {
 }
 
 /* ---------- 顶栏抖音状态位 ---------- */
-.topbar-dy {
+.topbar-dy, .topbar-xhs {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1124,14 +1124,14 @@ pre[data-draft-body] {
   cursor: pointer;
   transition: background-color .16s ease, border-color .16s ease, transform .16s cubic-bezier(.34, 1.56, .64, 1);
 }
-.topbar-dy i { width: 6px; height: 6px; border-radius: 50%; background: var(--t3); flex: none; }
-.topbar-dy:active { transform: scale(.96); }
-.topbar-dy.ok { border: 0; background: color-mix(in srgb, var(--good) 11%, transparent); color: var(--good); }
-.topbar-dy.ok i { background: var(--good); }
-.topbar-dy.bad { border: 0; background: color-mix(in srgb, var(--crit) 12%, transparent); color: var(--crit); }
-.topbar-dy.bad i { background: var(--crit); }
-.topbar-dy.warn { border: 0; background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn); }
-.topbar-dy.warn i { background: var(--warn); }
+.topbar-dy i, .topbar-xhs i { width: 6px; height: 6px; border-radius: 50%; background: var(--t3); flex: none; }
+.topbar-dy:active, .topbar-xhs:active { transform: scale(.96); }
+.topbar-dy.ok, .topbar-xhs.ok { border: 0; background: color-mix(in srgb, var(--good) 11%, transparent); color: var(--good); }
+.topbar-dy.ok i, .topbar-xhs.ok i { background: var(--good); }
+.topbar-dy.bad, .topbar-xhs.bad { border: 0; background: color-mix(in srgb, var(--crit) 12%, transparent); color: var(--crit); }
+.topbar-dy.bad i, .topbar-xhs.bad i { background: var(--crit); }
+.topbar-dy.warn, .topbar-xhs.warn { border: 0; background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn); }
+.topbar-dy.warn i, .topbar-xhs.warn i { background: var(--warn); }
 
 /* ---------- 设置页运行状态 ---------- */
 .run-status { margin-bottom: 14px; }
