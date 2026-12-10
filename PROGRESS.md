@@ -13,7 +13,7 @@
 
 ## 2. 最近改动与提交号
 
-- 待记提交号（扫码登录）：设置「平台接入」顶部改为抖音、小红书两张二维码卡片，打开即出码，登录成功自动收起；抖音 Chrome 放屏幕外静默运行，小红书后台拉起 `D:\软件安装点\小红书MCP\xiaohongshu-mcp.exe`（v2.8.0）。新增 `lib/qr-login.mjs`，接口见 `docs/SPEC.md` 5.1。
+- `53e7998`（扫码登录）：设置「平台接入」顶部改为抖音、小红书两张二维码卡片，打开即出码，登录成功自动收起；抖音 Chrome 放屏幕外静默运行，小红书后台拉起 `D:\软件安装点\小红书MCP\xiaohongshu-mcp.exe`（v2.8.0）。新增 `lib/qr-login.mjs`，接口见 `docs/SPEC.md` 5.1。
 - `f64a3d2`（搜作品默认来源可选 + TikHub 搜索解析修复）：设置「平台接入」加「搜作品默认走哪条」（自动 / TikHub / 本地浏览器 / 小红书，字段 `defaultSearchAdapter`，默认 `auto`）；作品页「平台」框、首页快捷开始、AI 助手搜作品都按它走，不再写死本地浏览器。`TikHubDouyinAdapter.searchWorks` 改读 `business_data[].data.aweme_info`，翻页读 `business_config.next_page` 并带 `search_id`/`backtrace`，之前真实返回 17 篇也会被当成 0 条。更新 `public/index.html`、`public/app.js`、`server.mjs`、`src/db/client.mjs`、`src/adapters/tikhub-douyin.mjs`。
 - `749fd3d`（设置弹窗两处修复）：右侧内容区改为固定高度 + 独立滚动，下半截不再被裁掉（1024/700/375 三宽实测能滚到底）；「接入 Magpie」不再强行把「用哪个」改成「只用 API」，只填地址、清 Key，选了「只用关键词规则」才切 API。更新 `public/styles.css`、`public/app.js`。
 - `b5ed106`（中等宽度布局修复）：窗口 ≤1280 时 AI 助手改为右侧浮层，默认收成右下角圆按钮，点外面或 Esc 收起；721–960 侧栏收窄到 212px。主内容区 960 宽从约 370px 变为 708px，1200 宽从 550px 变为 920px。更新 `public/styles.css`、`public/app.js`、`PROGRESS.md`。
