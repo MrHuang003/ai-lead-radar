@@ -1,6 +1,6 @@
 # AI自动获客工作台 · 进度交接单
 
-最后更新：2026-12-10 23:15
+最后更新：2026-12-10 23:50
 
 ## 1. 当前进度
 
@@ -11,6 +11,8 @@
 - 仓库 `https://github.com/MrHuang003/ai-lead-radar.git`（私有仓库，默认分支 `main`，已登记在 34 号项目线第 10 项）与本地同步一致，成熟后再一键转公开开源。
 - 核心能力已全部落地并实测通过：Node 原生 `node:sqlite`（8 张表，万条检索 `1.63ms`）、三大适配器（`douyin-dy` / `xhs-mcp` / `csv-import`）、方案 A 独立作品库+评论池、每批 60 条 AI 分片并发筛选+断点续跑+CSV 导出、安全触达自动熔断与演练日志、定时雷达增量监控、飞书/企微/钉钉群卡片与飞书多维表格去重同步、爆款原创仿写与本地内容库、零依赖双帧兼容 stdio MCP Server（通吃 WorkBuddy / Codex / Claude Code / Cursor / Antigravity）。
 - AI 接入新增 Magpie 本地网关直连（`http://127.0.0.1:3425`）：免填 API Key，走现有订阅额度，支持国产模型（`trae-cn/*`、`codearts/*`、`workbuddy/*`、`group/*` 等）；本机实测 `trae-cn/glm-5.3-max`、`trae-cn/DeepSeek-V4-Pro-max`、`codearts/kimi-k3.1-pro` 返回 200，`workbuddy/*` 目前 401（需在 Magpie 里重新登录 WorkBuddy 账号，与代码无关）。
+- 右侧 AI 面板顶部新增模型选择器（GLM-5.3-Max / DeepSeek-V4-Pro-Max / Kimi-K3.1-Pro），可随时切换；AI 对话升级为「结构化动作」模式：听懂大白话后输出 `{reply, actions}`，前端照着执行动作（采评论/搜作品/挑客户/跳页面）。
+- 人在回路红线已落地到 AI 动作：搜作品、采评论、挑客户这类「读数据」动作 AI 可自动执行；私信、关注、对外推送一律 `prepare_send`，AI 只带用户去客户库，绝不自动发送。
 - 本地服务 `http://127.0.0.1:4173` 当前由 Windows WMI 独立常驻运行（PID `6656`），脱离对话会话不掉线。
 
 ## 2. 最近改动与提交号
@@ -20,6 +22,7 @@
 - `17044ce`：前端 UI 整体重构为苹果极简风（深浅双主题、玻璃侧栏、iOS 开关、发丝线表格、滑块引擎），三宽零溢出实测通过。
 - `d4e798f`：右侧常驻 AI 对话面板 + 三栏布局 + `/api/chat` 接口。
 - `f77cd4e`：接入本机 Magpie 网关（免 Key 直连国产模型订阅额度），`/api/chat` 端到端实测通过。
+- `5095e36`：AI 面板顶部加模型选择 + 大白话指令驱动工作台动作（三宽实测通过，三场景 API 验证通过）。
 - `7c899b4`：`T3.1` 新增小红书适配器 `XhsMcpAdapter`、双平台作品搜采自动路由与客户池平台筛选（三宽无头实测通过）。
 - `8d9b947`：`T2.4` 落地零依赖双帧兼容 stdio MCP Server（`src/mcp/server.mjs`）及 `docs/MCP接入指南.md`（阶段二收官）。
 - `368b9b2`：`T2.3` 新增 `content_drafts` 本地内容库表与爆款原创仿写引擎。
@@ -37,6 +40,6 @@
 
 ## 4. 下次开工第一步
 
-1. AI 对话面板接入 Magpie 模型后，需在右侧对话窗口实测「让 AI 读工作台数据给建议」的联动（AI 只给建议、不自动执行对外动作）。
+1. 在真实浏览器里点右侧面板，用语音/打字实测「搜合肥驾校」「给客户发私信」两条链路，确认动作真的落到页面并跳转。
 2. 领取 `PLAN.md` 最后一项 **`T3.2`（Tauri 桌面端打包与发布）**：在项目中初始化轻量 Tauri 桌面壳与 GitHub Actions 自动构建配置，支持双击启动内置本地服务与前端窗口，产出 Windows 与 macOS 安装包。
 3. 如准备公开开源，在 GitHub 仓库设置切为 Public 前复核一遍 `.gitignore` 与 `README.md` / `README.en.md`。
