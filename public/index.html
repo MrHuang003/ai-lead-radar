@@ -392,14 +392,14 @@
                 <section class="settings-panel active" data-panel="basic">
                   <section class="panel">
                     <h2>业务设定</h2>
-                    <p class="panel-note">AI 靠这两行判断谁是客户、草稿怎么写。</p>
+                    <p class="panel-note">AI 挑客户、拆爆款、写仿写稿时，会先读这两行。和你业务对得上的留言会被标成潜在客户，私信草稿和仿写稿也会按这里写的卖点来写。</p>
                     <label class="field">
                       <span>行业关键词</span>
-                      <input id="setIndustry" type="text" placeholder="合肥驾校" />
+                      <input id="setIndustry" type="text" placeholder="合肥驾校, 学车, 考驾照" />
                     </label>
                     <label class="field">
                       <span>你的业务情况</span>
-                      <textarea id="setBusiness" rows="4" placeholder="城市、卖什么、优势、价格区间、不能承诺什么"></textarea>
+                      <textarea id="setBusiness" rows="4" placeholder="合肥本地驾校，C1/C2 都能报，支持分期，主推周末班"></textarea>
                     </label>
                   </section>
                 </section>
@@ -408,7 +408,7 @@
                     <h2>AI 对话模型</h2>
                     <p class="panel-note">右侧 AI 助手用哪个模型说话，在这里统一设。Magpie 本机网关免填 Key，走订阅额度。</p>
                     <div class="works-actions" style="margin-bottom:10px">
-                      <button class="ghost-btn small" id="magpieProbeBtn">探测本机 Magpie</button>
+                      <button class="ghost-btn small" id="magpieProbeBtn" type="button">探测本机 Magpie</button>
                       <span class="section-note" id="magpieStatus">未探测</span>
                     </div>
                     <div class="field-row">
@@ -428,26 +428,20 @@
                       </label>
                     </div>
                     <div class="field-row">
-                      <label class="field">
+                      <!-- 模型：Magpie 探测成功且地址是 Magpie 网关时显示下拉，否则显示手动输入框 -->
+                      <div class="field" id="modelField">
                         <span>模型</span>
                         <input id="setApiModel" type="text" placeholder="trae-cn/glm-5.3-max" />
-                      </label>
+                        <select id="apiModelSelect" aria-label="模型" data-ms-search="1" data-ms-group="1" data-ms-empty="没有匹配的模型"></select>
+                      </div>
                       <label class="field">
                         <span>API Key（Magpie 留空）</span>
                         <input id="setApiKey" type="password" placeholder="sk-..." />
                       </label>
                     </div>
-                    <div class="hint-box">
-                      <strong>一键接入 Magpie</strong>
-                      <p>点「探测本机 Magpie」，从下拉选一个国产模型，点「接入」会自动填好地址和模型名（Key 留空）。</p>
+                    <div class="panel-actions">
+                      <button class="primary-btn small" id="magpieApplyBtn" type="button">接入 Magpie</button>
                     </div>
-                    <label class="field">
-                      <span>Magpie 模型</span>
-                      <select id="magpieModel">
-                        <option value="">先探测再选</option>
-                      </select>
-                    </label>
-                    <button class="primary-btn small" id="magpieApplyBtn">接入 Magpie</button>
                   </section>
                   <section class="panel">
                     <h2>外部 AI 接工具（MCP）</h2>
@@ -507,11 +501,11 @@
                     </div>
                     <label class="field">
                       <span>TikHub 接口地址</span>
-                      <div class="works-actions">
-                        <input id="setTikhubApiBase" type="text" placeholder="https://api.tikhub.io" style="flex:1;min-width:140px" />
-                        <button class="ghost-btn small" id="checkTikhubBtn" type="button">测连通</button>
-                      </div>
+                      <input id="setTikhubApiBase" type="text" placeholder="https://api.tikhub.io" />
                     </label>
+                    <div class="panel-actions">
+                      <button class="ghost-btn small" id="checkTikhubBtn" type="button">测连通</button>
+                    </div>
                   </section>
                   <section class="panel">
                     <h2>抖音登录（本地小号发私信用）</h2>
@@ -520,21 +514,19 @@
                       <strong>怎么接？</strong>
                       <p>抖音：点下面「打开扫码登录」，用抖音小号扫码即可，不用填任何地址。小红书：先在本机跑 <code>npx xiaohongshu-mcp</code> 启动本地服务并扫码。</p>
                     </div>
-                    <div class="dy-panel">
-                      <div class="dy-indicator" id="dyIndicator"><i></i><span>检查中</span></div>
-                      <button class="ghost-btn" id="loginBtn">打开扫码登录</button>
-                    </div>
                     <div class="hint-box">
                       <strong>卡住了？</strong>
                       <p>弹验证码就去那个单独的 Chrome 窗口手动拖一下；扫码后还显示没登录，就再点一次登录。</p>
                     </div>
                     <label class="field" style="margin-top:12px">
                       <span>小红书 MCP 地址（可选，默认本机 xiaohongshu-mcp）</span>
-                      <div class="works-actions">
-                        <input id="setXhsMcpUrl" type="text" placeholder="http://127.0.0.1:18060/mcp" style="flex:1;min-width:140px" />
-                        <button class="ghost-btn small" id="checkXhsBtn" type="button">测连通</button>
-                      </div>
+                      <input id="setXhsMcpUrl" type="text" placeholder="http://127.0.0.1:18060/mcp" />
                     </label>
+                    <div class="panel-actions">
+                      <div class="dy-indicator" id="dyIndicator"><i></i><span>检查中</span></div>
+                      <button class="ghost-btn small" id="checkXhsBtn" type="button">测小红书连通</button>
+                      <button class="ghost-btn small" id="loginBtn" type="button">打开抖音扫码登录</button>
+                    </div>
                   </section>
                 </section>
                 <section class="settings-panel" data-panel="notify">
@@ -560,6 +552,7 @@
                         <input id="setWebhookUrl" type="text" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
                       </label>
                     </div>
+                    <p class="panel-note field-help">选你用的办公软件：飞书、企业微信或钉钉（选「自动识别」时按 Webhook 地址判断，认不出来按飞书发）。「评论监控」任务跑出新客户时，系统会往你指定的群里发一条消息，一次最多列 10 位。手机上装着这个软件、人在群里，就会收到提醒，不用另装 App。</p>
                     <details class="settings-adv">
                       <summary>高级：同步到飞书多维表格（可选，不填不影响群提醒）</summary>
                       <div class="field-row">
@@ -583,9 +576,9 @@
                         </label>
                       </div>
                     </details>
-                    <div class="works-actions" style="margin-top:10px">
-                      <button class="ghost-btn small" id="testWebhookBtn">发送测试卡片</button>
-                      <button class="ghost-btn small" id="syncBitableBtn">同步当前客户到飞书表</button>
+                    <div class="panel-actions" style="margin-top:14px">
+                      <button class="ghost-btn small" id="syncBitableBtn" type="button">同步当前客户到飞书表</button>
+                      <button class="ghost-btn small" id="testWebhookBtn" type="button">发送测试卡片</button>
                     </div>
                   </section>
                 </section>

@@ -10,6 +10,9 @@ const PLATFORM_NAMES = {
   video_channel: "视频号口播/图文",
 };
 
+// 与 lib/ai.mjs 的 API_TIMEOUT 保持一致
+const API_TIMEOUT = 120_000;
+
 function which(command) {
   const pathEnv = process.env.PATH || "";
   const exts = process.platform === "win32" ? ["", ".cmd", ".exe", ".bat"] : [""];
@@ -92,6 +95,38 @@ export function ruleRewriteFallback({ settings, templateName, structure, targetP
   };
 }
 
+/**
+ * 调 OpenAI 兼容接口生成仿写稿。
+ * 只要求填了 API 地址；Key 可以为空（本机 Magpie 网关免 Key），有 Key 才带 Authorization 头。
+ */
+async function callRewriteApi(prompt, settings) {
+  const base = String(settings.apiBase || "").replace(/\/+$/, "");
+  const headers = { "content-type": "application/json" };
+  if (settings.apiKey) headers.authorization = `Bearer ${settings.apiKey}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), API_TIMEOUT);
+  try {
+    const resp = await fetch(`${base}/chat/completions`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: settings.apiModel || "gpt-4o-mini",
+        temperature: 0.6,
+        messages: [
+          { role: "system", content: "你只输出严格 JSON，不要输出多余说明。" },
+          { role: "user", content: prompt },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    const json = await resp.json();
+    return extractJson(json.choices?.[0]?.message?.content || "");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function generateOriginalRewrite({
   templateName = "",
   structure = "",
@@ -120,28 +155,9 @@ export async function generateOriginalRewrite({
         const data = extractJson(out);
         if (Array.isArray(data.titles) && data.body) return { provider, data };
       }
-      if (provider === "api" && settings.apiKey && settings.apiBase) {
-        const base = String(settings.apiBase).replace(/\/+$/, "");
-        const resp = await fetch(`${base}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${settings.apiKey}`,
-          },
-          body: JSON.stringify({
-            model: settings.apiModel || "gpt-4o-mini",
-            temperature: 0.6,
-            messages: [
-              { role: "system", content: "你只输出严格 JSON，不要输出多余说明。" },
-              { role: "user", content: prompt },
-            ],
-          }),
-        });
-        if (resp.ok) {
-          const json = await resp.json();
-          const data = extractJson(json.choices?.[0]?.message?.content || "");
-          if (Array.isArray(data.titles) && data.body) return { provider, data };
-        }
+      if (provider === "api" && settings.apiBase) {
+        const data = await callRewriteApi(prompt, settings);
+        if (data && Array.isArray(data.titles) && data.body) return { provider, data };
       }
       if (provider === "rules") {
         return {

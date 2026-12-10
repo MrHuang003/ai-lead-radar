@@ -1406,16 +1406,19 @@ pre[data-draft-body] {
 .maitian-select .ms-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .maitian-select .ms-caret { display: inline-flex; flex: none; color: var(--t3); transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
 .maitian-select.open .ms-caret { transform: rotate(180deg); }
-.maitian-select .ms-panel {
+
+/* 浮层：打开时由 JS 挂到弹窗根节点（.modal）或 body 下，position:fixed + 计算方向与高度，
+   不会被设置弹窗的 overflow 裁掉，也不会被底栏盖住。top/left/bottom/max-height 由 JS 写入。 */
+.ms-panel {
   display: none;
-  position: absolute;
-  z-index: 70;
-  top: calc(100% + 6px);
+  position: fixed;
+  z-index: 80;
+  top: 0;
   left: 0;
-  min-width: 100%;
+  flex-direction: column;
+  min-width: 96px;
   max-width: min(320px, calc(100vw - 24px));
   max-height: 300px;
-  overflow: auto;
   padding: 6px;
   border: .5px solid var(--m-line);
   border-radius: var(--r-card);
@@ -1425,30 +1428,63 @@ pre[data-draft-body] {
   box-shadow: 0 12px 40px -12px rgba(0, 0, 0, .35);
   animation: msIn .18s cubic-bezier(.22, 1, .36, 1);
 }
-.maitian-select.open .ms-panel { display: block; }
-.maitian-select.closing:not(.open) .ms-panel {
-  display: block;
+.ms-panel.up { animation-name: msInUp; }
+.ms-panel.open { display: flex; }
+.ms-panel.closing:not(.open) {
+  display: flex;
   animation: msOut .12s cubic-bezier(.4, 0, .2, 1) forwards;
 }
-.maitian-select .ms-option {
+.ms-search { flex: none; padding-bottom: 6px; }
+.ms-search input {
+  width: 100%;
+  padding: 7px 10px;
+  font-size: 13px;
+  border-radius: var(--r-ctrl);
+}
+.ms-list {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.ms-group {
+  padding: 8px 10px 3px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .02em;
+  color: var(--t3);
+  user-select: none;
+}
+.ms-group:first-child { padding-top: 2px; }
+.ms-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   padding: 8px 10px;
   border-radius: var(--r-ctrl);
   font-size: 13px;
   color: var(--ink);
   cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.maitian-select .ms-option:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.maitian-select .ms-option.highlight { background: color-mix(in srgb, var(--accent) 7%, transparent); }
-.maitian-select .ms-option.selected { background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent); }
+.ms-opt-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ms-option:hover,
+.ms-option.highlight { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.ms-option.selected { background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent); }
+.ms-option.selected::after { content: "✓"; flex: none; font-weight: 600; }
+.ms-empty { padding: 14px 10px; font-size: 12px; color: var(--muted); text-align: center; }
 @keyframes msIn {
   from { opacity: 0; transform: translateY(-4px) scale(.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes msInUp {
+  from { opacity: 0; transform: translateY(4px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
 @keyframes msOut {
-  to { opacity: 0; transform: translateY(-3px) scale(.98); }
+  to { opacity: 0; transform: scale(.98); }
 }
 .field .maitian-select { width: 100%; }
 .field .ms-btn { padding: 9px 12px; font-size: 14px; }
@@ -1818,3 +1854,27 @@ body.modal-open {
 .ai-panel.collapsed #aiCollapseBtn svg {
   transform: rotate(180deg);
 }
+
+/* ---------- 设置弹窗：卡片右下角主按钮 + 字段说明 ---------- */
+/* 卡片里的「接入 / 连接」主按钮统一放在卡片右下角：最后一个子元素，右对齐，距底边和右边都是卡片内边距 */
+.panel-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+.panel-actions .primary-btn { width: auto; }
+/* 状态文字（如抖音登录状态）放在按钮行最左边，按钮仍贴右 */
+.panel-actions .dy-indicator { margin-right: auto; }
+/* 已接入：灰色、不可点 */
+.primary-btn.is-done:disabled {
+  opacity: 1;
+  cursor: default;
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+  color: var(--t2);
+}
+.primary-btn.is-done:disabled:active { transform: none; }
+/* 紧跟在输入框下方的一行说明 */
+.panel-note.field-help { margin: -4px 0 14px; }

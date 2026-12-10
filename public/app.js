@@ -24,6 +24,10 @@ const state = {
   leadQuery: "",
   currentLead: null,
   pollTimer: null,
+  // Magpie 本机网关探测结果：status = idle | probing | ok | error
+  magpie: { status: "idle", models: [], error: "" },
+  // 不在 Magpie 列表里、但用户填过的模型名，本次会话内一直保留在下拉顶部「自定义」组
+  customModels: new Set(),
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -147,11 +151,12 @@ function openSettingsModal(panel = "basic") {
   }
   if (!magpieAutoProbed && $("#magpieProbeBtn")) {
     magpieAutoProbed = true;
-    $("#magpieProbeBtn").click();
+    probeMagpie();
   }
 }
 
 function closeSettingsModal() {
+  closeAllSelects();
   dismissModal($("#settingsModal"));
 }
 
@@ -313,51 +318,108 @@ async function loadDm() {
   }
 }
 
-async function probeMagpie() {
-  const status = $("#magpieStatus");
-  const select = $("#magpieModel");
-  status.textContent = "探测中…";
+/* ---------------- Magpie 接入（AI 与模型） ---------------- */
+
+const MAGPIE_API_BASE = "http://127.0.0.1:3425/v1";
+
+function isMagpieBase(value) {
+  return /^https?:\/\/(127\.0\.0\.1|localhost):3425\/v1\/?$/i.test(String(value || "").trim());
+}
+
+async function probeMagpie({ manual = false } = {}) {
+  state.magpie = { ...state.magpie, status: "probing" };
+  renderMagpieUi();
   try {
     const res = await api("/api/magpie/probe");
     if (!res.ok) {
-      status.textContent = `不可用：${res.error || "未知错误"}`;
-      select.innerHTML = `<option value="">先探测再选</option>`;
-      return;
+      state.magpie = { status: "error", models: [], error: res.error || "未知错误" };
+    } else {
+      state.magpie = { status: "ok", models: Array.isArray(res.models) ? res.models : [], error: "" };
+      if (manual) toast("Magpie 已连接");
     }
-    status.textContent = `已连接，${res.models.length} 个可用模型`;
-    select.innerHTML = res.models
-      .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
-      .join("");
-    toast("Magpie 已连接");
   } catch (error) {
-    status.textContent = `不可用：${error.message}`;
+    state.magpie = { status: "error", models: [], error: error.message };
   }
+  renderMagpieUi();
 }
 
+/** 「接入 Magpie」只改地址、清 Key、切到 API 模式；模型保持当前选择。 */
 async function applyMagpie() {
-  const model = $("#magpieModel").value;
-  if (!model) {
-    toast("先探测并选一个模型", "error");
-    return;
+  $("#setApiBase").value = MAGPIE_API_BASE;
+  $("#setApiKey").value = "";
+  $("#setAiMode").value = "api";
+  syncSelectLabel($("#setAiMode"));
+  renderMagpieUi();
+  const saved = await saveSettings({ silent: true });
+  if (!saved) return;
+  if (state.magpie.status !== "ok") await probeMagpie();
+  else renderMagpieUi();
+  const model = $("#setApiModel").value.trim();
+  toast(model ? `已接入 Magpie：${model}` : "已接入 Magpie，在上面的「模型」里选一个");
+}
+
+function renderMagpieUi() {
+  const m = state.magpie;
+  const probeBtn = $("#magpieProbeBtn");
+  const status = $("#magpieStatus");
+  const applyBtn = $("#magpieApplyBtn");
+  if (!probeBtn || !applyBtn) return;
+  const probing = m.status === "probing";
+
+  probeBtn.disabled = probing;
+  probeBtn.textContent = probing ? "探测中…" : m.status === "ok" ? "重新探测" : "探测本机 Magpie";
+  if (status) {
+    status.textContent = probing
+      ? "探测中…"
+      : m.status === "ok"
+        ? `已连接，${m.models.length} 个可用模型`
+        : m.status === "error"
+          ? `不可用：${m.error}`
+          : "未探测";
   }
-  const base = "http://127.0.0.1:3425/v1";
-  try {
-    const { settings, providers } = await api("/api/settings", {
-      method: "POST",
-      body: { aiMode: "api", apiBase: base, apiModel: model, apiKey: "" },
-    });
-    state.settings = settings;
-    state.providers = providers;
-    $("#setAiMode").value = "api";
-    $("#setApiBase").value = base;
-    $("#setApiModel").value = model;
-    $("#setApiKey").value = "";
-    fillSettings();
-    updateStatusBar();
-    toast(`已接入 Magpie：${model}`);
-  } catch (error) {
-    toast(error.message, "error");
+
+  const connected = m.status === "ok" && isMagpieBase($("#setApiBase").value) && $("#setAiMode").value === "api";
+  applyBtn.disabled = connected || probing;
+  applyBtn.classList.toggle("is-done", connected);
+  applyBtn.textContent = connected ? "已接入 ✓" : probing ? "检测中…" : "接入 Magpie";
+  applyBtn.title = connected
+    ? "当前正在走本机 Magpie 网关"
+    : "把 API 地址设为本机 Magpie 网关、清空 Key，并切到「只用 API」";
+
+  renderModelField();
+}
+
+/** 模型只保留一个入口：Magpie 可用且地址是 Magpie 网关时用下拉，否则退回手动输入框。 */
+function renderModelField() {
+  const input = $("#setApiModel");
+  const select = $("#apiModelSelect");
+  if (!input || !select) return;
+  const wrap = select.closest(".maitian-select") || select;
+  const models = state.magpie.models || [];
+  const useSelect = state.magpie.status === "ok" && models.length > 0 && isMagpieBase($("#setApiBase").value);
+
+  input.classList.toggle("hidden", useSelect);
+  wrap.classList.toggle("hidden", !useSelect);
+  if (!useSelect) return;
+
+  const current = input.value.trim();
+  if (current && !models.includes(current)) state.customModels.add(current);
+  const customs = [...state.customModels].filter((m) => !models.includes(m));
+
+  let html = "";
+  if (!current) html += `<option value="" data-ms-hidden="1">选一个模型</option>`;
+  html += customs
+    .map((m) => `<option value="${escapeHtml(m)}" data-group="自定义" data-short="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+    .join("");
+  html += models.map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`).join("");
+
+  const signature = `${current}\n${customs.join("|")}\n${models.join("|")}`;
+  if (select.dataset.signature !== signature) {
+    select.innerHTML = html;
+    select.dataset.signature = signature;
   }
+  select.value = current;
+  syncSelectLabel(select);
 }
 
 async function generateScript() {
@@ -817,6 +879,7 @@ function openCsvModal() {
 }
 
 function closeCsvModal() {
+  closeAllSelects();
   dismissModal($("#csvModal"));
 }
 
@@ -1327,7 +1390,12 @@ function fillSettings() {
   if ($("#setTikhubApiBase")) $("#setTikhubApiBase").value = s.tikhubApiBase || "https://api.tikhub.io";
   if ($("#setTikhubConcurrency")) $("#setTikhubConcurrency").value = s.tikhubConcurrency ?? 5;
   if ($("#workSearchAdapter") && s.tikhubApiKey) $("#workSearchAdapter").value = "tikhub-douyin";
+  // 用 .value 赋值不会触发 MutationObserver，需要手动同步自定义下拉的显示文字
+  ["#setAiMode", "#setWebhookType", "#workSearchAdapter"].forEach((sel) => {
+    if ($(sel)) syncSelectLabel($(sel));
+  });
   renderDyIndicator();
+  renderMagpieUi();
 }
 
 function renderDyIndicator() {
@@ -1401,9 +1469,11 @@ async function saveSettings({ silent = false } = {}) {
     refreshXhsStatus();
     setAutoSaveHint("✓ 已自动保存", "saved");
     if (!silent) toast("✓ 已自动保存");
+    return true;
   } catch (error) {
     setAutoSaveHint("保存失败", "");
     toast(error.message, "error");
+    return false;
   }
 }
 
@@ -1513,26 +1583,44 @@ function debounce(fn, ms) {
   };
 }
 
+/* ---------------- 自定义下拉（maitian-select） ----------------
+ * 浮层（.ms-panel）打开时挂到所在弹窗根节点（.modal）或 body 下，用 position:fixed 定位，
+ * 这样不会被设置弹窗的 overflow 裁掉，也不会被底栏盖住。
+ * 可选能力（写在 <select> 的 data 属性上）：
+ *   data-ms-search="1"  顶部搜索框，按全名不区分大小写包含匹配
+ *   data-ms-group="1"   按「斜杠前前缀」分组，组内只显示斜杠后的名字
+ *   data-ms-empty="…"   搜索无结果时的提示
+ *   <option data-ms-hidden="1"> 不出现在列表里（用作占位）
+ *   <option data-group="…" data-short="…"> 手动指定分组和显示名
+ */
+
+const MS_GAP = 6; // 列表与下拉框的间距
+const MS_EDGE = 12; // 列表与视口边缘的最小距离
+const MS_FLIP_THRESHOLD = 240; // 下方空间不足这个值且上方更大时向上弹
+
 function closeAllSelects(except) {
   $$(".maitian-select.open").forEach((wrap) => {
-    if (wrap !== except) wrap.classList.remove("open");
-    if (prefersReducedMotion()) return;
-    wrap.classList.add("closing");
-    setTimeout(() => wrap.classList.remove("closing"), 130);
+    if (wrap === except) return;
+    if (typeof wrap._msClose === "function") wrap._msClose();
   });
 }
 
 function syncSelectLabel(select) {
+  if (!select) return;
   const wrap = select.closest(".maitian-select");
   if (!wrap) return;
   const label = wrap.querySelector(".ms-label");
   const opt = select.options[select.selectedIndex];
-  if (label && opt) label.textContent = opt.textContent;
+  if (label) label.textContent = opt ? opt.textContent : "";
 }
 
 function initCustomSelects() {
   $$("select").forEach((select) => {
     if (select.closest(".maitian-select")) return;
+
+    const searchable = select.dataset.msSearch === "1";
+    const grouped = select.dataset.msGroup === "1";
+    const emptyText = select.dataset.msEmpty || "没有匹配项";
 
     const wrap = document.createElement("div");
     wrap.className = "maitian-select";
@@ -1544,6 +1632,8 @@ function initCustomSelects() {
     btn.type = "button";
     btn.className = "ms-btn";
     btn.setAttribute("aria-haspopup", "listbox");
+    btn.setAttribute("aria-expanded", "false");
+    if (select.getAttribute("aria-label")) btn.setAttribute("aria-label", select.getAttribute("aria-label"));
     const label = document.createElement("span");
     label.className = "ms-label";
     const caret = document.createElement("span");
@@ -1554,75 +1644,232 @@ function initCustomSelects() {
     wrap.appendChild(btn);
 
     const panel = document.createElement("div");
-    panel.className = "ms-panel";
-    panel.setAttribute("role", "listbox");
+    panel.className = "ms-panel" + (searchable ? " ms-searchable" : "");
+
+    let searchInput = null;
+    if (searchable) {
+      const box = document.createElement("div");
+      box.className = "ms-search";
+      searchInput = document.createElement("input");
+      searchInput.type = "text";
+      searchInput.autocomplete = "off";
+      searchInput.spellcheck = false;
+      searchInput.placeholder = "输入关键字筛选，如 glm";
+      searchInput.setAttribute("aria-label", "筛选选项");
+      box.appendChild(searchInput);
+      panel.appendChild(box);
+    }
+
+    const list = document.createElement("div");
+    list.className = "ms-list";
+    list.setAttribute("role", "listbox");
+    panel.appendChild(list);
+    // 初始放在 wrap 里，打开时再挂到弹窗根节点 / body
     wrap.appendChild(panel);
 
+    let visible = []; // [{ el, idx }]，idx 是 select.options 里的下标
     let highlightIdx = -1;
-    const setHighlight = (idx) => {
-      highlightIdx = idx;
-      [...panel.children].forEach((el, i) => el.classList.toggle("highlight", i === idx));
+
+    const ensureVisible = (el) => {
+      if (!el) return;
+      const top = el.offsetTop;
+      const bottom = top + el.offsetHeight;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
     };
-    const renderPanel = () => {
-      panel.innerHTML = "";
+
+    const setHighlight = (vi, scroll = true) => {
+      highlightIdx = vi;
+      visible.forEach((it, i) => it.el.classList.toggle("highlight", i === vi));
+      if (scroll && visible[vi]) ensureVisible(visible[vi].el);
+    };
+
+    const isOpen = () => wrap.classList.contains("open");
+
+    const close = ({ focusBtn = false } = {}) => {
+      if (!isOpen()) return;
+      wrap.classList.remove("open");
+      panel.classList.remove("open");
+      btn.setAttribute("aria-expanded", "false");
+      if (!prefersReducedMotion()) {
+        panel.classList.add("closing");
+        setTimeout(() => panel.classList.remove("closing"), 130);
+      }
+      if (focusBtn) btn.focus({ preventScroll: true });
+    };
+
+    const choose = (optIdx) => {
+      const changed = select.selectedIndex !== optIdx;
+      select.selectedIndex = optIdx;
+      if (changed) select.dispatchEvent(new Event("change", { bubbles: true }));
+      syncSelectLabel(select);
+      close({ focusBtn: true });
+    };
+
+    const renderList = (preferSelected) => {
+      const q = searchInput ? searchInput.value.trim().toLowerCase() : "";
+      list.innerHTML = "";
+      visible = [];
+      let lastGroup = null;
       [...select.options].forEach((opt, idx) => {
+        if (opt.dataset.msHidden === "1") return;
+        const full = opt.textContent;
+        if (q && !full.toLowerCase().includes(q) && !String(opt.value).toLowerCase().includes(q)) return;
+
+        let group = "";
+        let name = full;
+        if (grouped) {
+          if (opt.dataset.group !== undefined) {
+            group = opt.dataset.group;
+            name = opt.dataset.short || full;
+          } else {
+            const slash = full.indexOf("/");
+            if (slash > 0) {
+              group = full.slice(0, slash);
+              name = full.slice(slash + 1);
+            }
+          }
+          if (group !== lastGroup) {
+            if (group) {
+              const head = document.createElement("div");
+              head.className = "ms-group";
+              head.textContent = group;
+              list.appendChild(head);
+            }
+            lastGroup = group;
+          }
+        }
+
+        const selected = idx === select.selectedIndex;
         const item = document.createElement("div");
-        item.className = "ms-option" + (idx === select.selectedIndex ? " selected" : "");
+        item.className = "ms-option" + (selected ? " selected" : "");
         item.setAttribute("role", "option");
-        item.setAttribute("aria-selected", String(idx === select.selectedIndex));
-        item.textContent = opt.textContent;
-        item.addEventListener("mousemove", () => setHighlight(idx));
-        item.addEventListener("click", () => {
-          select.selectedIndex = idx;
-          select.dispatchEvent(new Event("change", { bubbles: true }));
-          syncSelectLabel(select);
-          close();
+        item.setAttribute("aria-selected", String(selected));
+        item.title = full;
+        const text = document.createElement("span");
+        text.className = "ms-opt-text";
+        text.textContent = name;
+        item.appendChild(text);
+        const vi = visible.length;
+        item.addEventListener("mousemove", () => {
+          if (highlightIdx !== vi) setHighlight(vi, false);
         });
-        panel.appendChild(item);
+        // 不让点击选项抢走搜索框焦点
+        item.addEventListener("mousedown", (event) => event.preventDefault());
+        item.addEventListener("click", () => choose(idx));
+        list.appendChild(item);
+        visible.push({ el: item, idx });
       });
-      setHighlight(select.selectedIndex >= 0 ? select.selectedIndex : 0);
+
+      if (!visible.length) {
+        const empty = document.createElement("div");
+        empty.className = "ms-empty";
+        empty.textContent = emptyText;
+        list.appendChild(empty);
+        highlightIdx = -1;
+        return;
+      }
+      const selVi = preferSelected ? visible.findIndex((v) => v.idx === select.selectedIndex) : -1;
+      setHighlight(selVi >= 0 ? selVi : 0, false);
+    };
+
+    const position = () => {
+      const r = btn.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const vw = window.innerWidth;
+      const below = vh - r.bottom - MS_GAP;
+      const above = r.top - MS_GAP;
+      const up = below < MS_FLIP_THRESHOLD && above > below;
+      const space = (up ? above : below) - MS_EDGE;
+      const cap = searchable ? 380 : 300;
+      panel.style.maxHeight = `${Math.max(96, Math.min(cap, space))}px`;
+      panel.style.minWidth = `${Math.min(r.width, vw - MS_EDGE * 2)}px`;
+      panel.style.maxWidth = `${Math.min(searchable ? 380 : 320, vw - MS_EDGE * 2)}px`;
+      const w = panel.offsetWidth;
+      const left = Math.max(MS_EDGE, Math.min(r.left, vw - MS_EDGE - w));
+      panel.style.left = `${left}px`;
+      if (up) {
+        panel.style.top = "auto";
+        panel.style.bottom = `${vh - r.top + MS_GAP}px`;
+      } else {
+        panel.style.bottom = "auto";
+        panel.style.top = `${r.bottom + MS_GAP}px`;
+      }
+      panel.classList.toggle("up", up);
     };
 
     const open = () => {
-      if (wrap.classList.contains("open")) return;
+      if (isOpen()) return;
       closeAllSelects();
-      wrap.classList.remove("closing");
-      renderPanel();
-      syncSelectLabel(select);
+      const host = wrap.closest(".modal") || document.body;
+      if (panel.parentNode !== host) host.appendChild(panel);
+      if (searchInput) searchInput.value = "";
+      renderList(true);
+      panel.classList.remove("closing");
       wrap.classList.add("open");
+      panel.classList.add("open");
       btn.setAttribute("aria-expanded", "true");
+      position();
+      if (visible[highlightIdx]) ensureVisible(visible[highlightIdx].el);
+      if (searchInput) searchInput.focus({ preventScroll: true });
     };
-    const close = () => {
-      btn.setAttribute("aria-expanded", "false");
-      closeAllSelects();
-    };
+
+    wrap._msClose = () => close();
+    wrap._msPosition = position;
 
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      if (wrap.classList.contains("open")) close();
+      if (isOpen()) close();
       else open();
     });
-    btn.addEventListener("keydown", (event) => {
-      if (!["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) return;
+
+    const onKey = (event) => {
+      if (event.key === "Escape") {
+        if (isOpen()) {
+          event.preventDefault();
+          event.stopPropagation(); // 只关下拉，不关设置弹窗
+          close({ focusBtn: true });
+        }
+        return;
+      }
+      if (event.key === "Tab") {
+        if (isOpen()) close();
+        return;
+      }
+      const isSpaceOnBtn = event.key === " " && event.currentTarget === btn;
+      if (!["ArrowDown", "ArrowUp", "Enter"].includes(event.key) && !isSpaceOnBtn) return;
       event.preventDefault();
-      if (!wrap.classList.contains("open")) {
+      if (!isOpen()) {
         open();
         return;
       }
-      const opts = [...panel.children];
-      if (!opts.length) return;
-      if (event.key === "ArrowDown") setHighlight((highlightIdx + 1) % opts.length);
-      else if (event.key === "ArrowUp") setHighlight((highlightIdx - 1 + opts.length) % opts.length);
-      else if (event.key === "Enter" || event.key === " ") {
-        const idx = highlightIdx >= 0 ? highlightIdx : select.selectedIndex;
-        if (opts[idx]) opts[idx].click();
+      if (!visible.length) return;
+      if (event.key === "ArrowDown") setHighlight((highlightIdx + 1) % visible.length);
+      else if (event.key === "ArrowUp") setHighlight((highlightIdx - 1 + visible.length) % visible.length);
+      else {
+        const it = visible[highlightIdx];
+        if (it) choose(it.idx);
       }
-    });
+    };
+    btn.addEventListener("keydown", onKey);
+    if (searchInput) {
+      searchInput.addEventListener("keydown", onKey);
+      searchInput.addEventListener("input", () => {
+        renderList(false);
+        list.scrollTop = 0;
+      });
+    }
 
     select.addEventListener("change", () => syncSelectLabel(select));
     if (window.MutationObserver) {
-      new MutationObserver(() => syncSelectLabel(select)).observe(select, {
+      new MutationObserver(() => {
+        syncSelectLabel(select);
+        if (isOpen()) {
+          renderList(true);
+          position();
+        }
+      }).observe(select, {
         attributes: true,
         childList: true,
       });
@@ -1641,11 +1888,24 @@ function initCustomSelects() {
 }
 
 document.addEventListener("click", (event) => {
-  if (!event.target.closest(".maitian-select")) closeAllSelects();
+  if (!event.target.closest(".maitian-select, .ms-panel")) closeAllSelects();
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") closeAllSelects();
 });
+window.addEventListener(
+  "resize",
+  debounce(() => $$(".maitian-select.open").forEach((wrap) => wrap._msPosition && wrap._msPosition()), 60),
+);
+// 外层容器滚动时，浮层会和下拉框脱节，直接收起；列表自身滚动不受影响
+document.addEventListener(
+  "scroll",
+  (event) => {
+    if (event.target instanceof Element && event.target.closest(".ms-panel")) return;
+    closeAllSelects();
+  },
+  true,
+);
 
 function bindEvents() {
   const themeToggle = $("#themeToggle");
@@ -1721,6 +1981,7 @@ function bindEvents() {
       if (!item || !settingsNav.contains(item)) return;
       const panel = item.dataset.panel;
       if (!panel) return;
+      closeAllSelects();
       $$("#settingsNav .settings-nav-item").forEach((navItem) => {
         navItem.classList.toggle("active", navItem === item);
       });
@@ -2012,21 +2273,38 @@ function bindEvents() {
         settingsDebounce = setTimeout(() => saveSettings({ silent: false }), 450);
       }
     };
+    // 地址或模式变了，「接入 Magpie」按钮和模型框的形态要跟着变
+    const syncMagpieOn = (el) => {
+      if (el.id === "setApiBase" || el.id === "setAiMode") renderMagpieUi();
+    };
     settingsModal.addEventListener("input", (event) => {
       const el = event.target;
       if (!el || !el.id || !el.id.startsWith("set")) return;
+      syncMagpieOn(el);
       scheduleAutoSave(false);
     });
     settingsModal.addEventListener("change", (event) => {
       const el = event.target;
       if (!el || !el.id || !el.id.startsWith("set")) return;
+      syncMagpieOn(el);
       scheduleAutoSave(true);
+    });
+  }
+  const apiModelSelect = $("#apiModelSelect");
+  if (apiModelSelect) {
+    // 选中即写入设置并生效，不需要再点按钮
+    apiModelSelect.addEventListener("change", () => {
+      const value = apiModelSelect.value;
+      if (!value) return;
+      $("#setApiModel").value = value;
+      saveSettings({ silent: true });
+      renderModelField();
     });
   }
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);
   $("#scriptGenBtn").addEventListener("click", generateScript);
-  if ($("#magpieProbeBtn")) $("#magpieProbeBtn").addEventListener("click", probeMagpie);
+  if ($("#magpieProbeBtn")) $("#magpieProbeBtn").addEventListener("click", () => probeMagpie({ manual: true }));
   if ($("#magpieApplyBtn")) $("#magpieApplyBtn").addEventListener("click", applyMagpie);
   $("#homeQuick").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-home-go]");
