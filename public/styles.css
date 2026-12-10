@@ -1478,6 +1478,16 @@ pre[data-draft-body] {
     border-radius: var(--r-pill);
     background: var(--accent);
   }
+
+  .topbar-right { gap: 6px; }
+  .topbar-dy span, .topbar-xhs span { display: none; }
+  .topbar-dy, .topbar-xhs {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+  }
+  .pill { padding: 0 9px; font-size: 11px; }
 }
 
 /* ---------- 键盘焦点环 ---------- */
