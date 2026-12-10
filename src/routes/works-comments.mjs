@@ -1,0 +1,198 @@
+import { Router } from "express";
+import { getDb, upsertWorks, upsertComments, queryComments } from "../db/index.mjs";
+import { getAdapter } from "../adapters/registry.mjs";
+
+/**
+ * T1.4 作品采集与评论采集两步解耦路由。
+ * 支持：单搜作品入库 -> 多选作品批量采评论（断点重试、自动去重）-> 评论池多维筛选。
+ */
+export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }) {
+  const router = Router();
+
+  router.get("/api/works", (req, res) => {
+    const db = getDb();
+    const platform = String(req.query.platform || "").trim();
+    const keyword = String(req.query.keyword || "").trim();
+    const synced = String(req.query.synced || "").trim(); // "yes" | "no" | ""
+    const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 150));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+
+    const where = [];
+    const params = [];
+    if (platform) {
+      where.push("w.platform = ?");
+      params.push(platform);
+    }
+    if (keyword) {
+      where.push("(w.keyword LIKE ? OR w.title LIKE ? OR w.author_name LIKE ?)");
+      const like = `%${keyword}%`;
+      params.push(like, like, like);
+    }
+    if (synced === "yes") where.push("w.comments_synced_at IS NOT NULL");
+    if (synced === "no") where.push("w.comments_synced_at IS NULL");
+
+    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const totalRow = db.prepare(`SELECT COUNT(*) AS n FROM works w ${whereSql}`).get(...params);
+    const items = db
+      .prepare(
+        `SELECT w.*,
+          (SELECT COUNT(*) FROM comments c WHERE c.work_id = w.id) AS stored_comments,
+          (SELECT COUNT(*) FROM comments c WHERE c.work_id = w.id AND c.ai_status = 'pending') AS pending_comments
+         FROM works w
+         ${whereSql}
+         ORDER BY w.collected_at DESC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...params, limit, offset);
+
+    res.json({
+      total: totalRow ? totalRow.n : 0,
+      works: items,
+    });
+  });
+
+  // 第一步：仅搜索作品并入库 works 表，不立刻拉评论
+  router.post("/api/works/search", (req, res) => {
+    const keyword = String(req.body?.keyword || "").trim();
+    if (!keyword) return res.status(400).json({ error: "请填写搜索关键词。" });
+    const adapterId = String(req.body?.adapterId || "douyin-dy");
+    const limit = Math.max(1, Math.min(150, Number(req.body?.limit) || 20));
+    const adapter = getAdapter(adapterId);
+    if (!adapter || !adapter.capabilities.searchWorks) {
+      return res.status(400).json({ error: `适配器 ${adapterId} 不支持作品搜索。` });
+    }
+
+    const job = newJob("search_works");
+    (async () => {
+      try {
+        logJob(job, `通过 ${adapter.name} 搜索「${keyword}」，最多取 ${limit} 篇作品`, 10);
+        const works = await adapter.searchWorks({ keyword, limit });
+        if (!works.length) {
+          throw new Error("未搜到作品。可能是没登录、触发了验证码，或关键词太窄。");
+        }
+        const ids = upsertWorks(works);
+        logJob(job, `作品已入库：共 ${ids.length} 篇（可勾选后进入评论采集）`, 95);
+        finishJob(job, { keyword, adapterId, count: ids.length, workIds: ids });
+      } catch (error) {
+        failJob(job, error);
+      }
+    })();
+
+    res.json({ job });
+  });
+
+  // 第二步：按勾选的 workIds 批量采集评论，支持单篇容错、自动去重与失败重试
+  router.post("/api/comments/collect", (req, res) => {
+    const workIds = Array.isArray(req.body?.workIds) ? [...new Set(req.body.workIds.map(String).filter(Boolean))] : [];
+    if (!workIds.length) return res.status(400).json({ error: "请先勾选至少 1 篇作品。" });
+    const limitPerWork = Math.max(5, Math.min(200, Number(req.body?.limitPerWork) || 50));
+    const adapterId = String(req.body?.adapterId || "douyin-dy");
+    const adapter = getAdapter(adapterId);
+    if (!adapter || !adapter.capabilities.fetchComments) {
+      return res.status(400).json({ error: `适配器 ${adapterId} 不支持评论采集。` });
+    }
+
+    const db = getDb();
+    const job = newJob("collect_comments");
+    (async () => {
+      const succeeded = [];
+      const failed = [];
+      let totalFetched = 0;
+      let totalInserted = 0;
+
+      try {
+        logJob(job, `准备采集 ${workIds.length} 篇作品的评论（每篇最多 ${limitPerWork} 条）`, 5);
+        for (let i = 0; i < workIds.length; i++) {
+          const workId = workIds[i];
+          const work = db.prepare("SELECT * FROM works WHERE id = ?").get(workId);
+          if (!work) {
+            failed.push({ workId, error: "作品不存在" });
+            logJob(job, `跳过不存在的作品：${workId}`);
+            continue;
+          }
+          const pct = Math.round(10 + ((i + 1) / workIds.length) * 85);
+          logJob(job, `[${i + 1}/${workIds.length}] 采集：${(work.title || work.platform_work_id).slice(0, 28)}`, pct);
+          try {
+            const items = await adapter.fetchComments({
+              platformWorkId: work.platform_work_id,
+              limit: limitPerWork,
+            });
+            const stat = upsertComments(items);
+            totalFetched += stat.total;
+            totalInserted += stat.inserted;
+            db.prepare("UPDATE works SET comments_synced_at = ?, comment_count = MAX(comment_count, ?) WHERE id = ?").run(
+              new Date().toISOString(),
+              stat.total,
+              workId,
+            );
+            succeeded.push({ workId, fetched: stat.total, inserted: stat.inserted });
+            logJob(job, `  ↳ 读到 ${stat.total} 条，新增入库 ${stat.inserted} 条（已自动去重）`);
+          } catch (error) {
+            failed.push({ workId, error: error.message });
+            logJob(job, `  ↳ 失败（保留已采进度，可稍后重试）：${error.message}`);
+          }
+        }
+
+        finishJob(job, {
+          totalWorks: workIds.length,
+          succeededCount: succeeded.length,
+          failedCount: failed.length,
+          totalFetched,
+          totalInserted,
+          failed,
+        });
+      } catch (error) {
+        failJob(job, error);
+      }
+    })();
+
+    res.json({ job });
+  });
+
+  // 评论池查询与统计
+  router.get("/api/comments", (req, res) => {
+    const db = getDb();
+    const workId = String(req.query.workId || "").trim();
+    const aiStatus = String(req.query.aiStatus || "").trim();
+    const ipLocation = String(req.query.ipLocation || "").trim();
+    const keyword = String(req.query.keyword || "").trim();
+    const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 100));
+    const offset = Math.max(0, Number(req.query.offset) || 0);
+
+    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, limit, offset });
+    const summary = db
+      .prepare(
+        `SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN ai_status = 'pending' THEN 1 ELSE 0 END) AS pending,
+          SUM(CASE WHEN ai_status = 'scored' THEN 1 ELSE 0 END) AS scored,
+          SUM(CASE WHEN ai_status = 'filtered_noise' THEN 1 ELSE 0 END) AS filteredNoise
+         FROM comments`,
+      )
+      .get();
+
+    const locations = db
+      .prepare(
+        `SELECT ip_location AS name, COUNT(*) AS count
+         FROM comments
+         WHERE ip_location != ''
+         GROUP BY ip_location
+         ORDER BY count DESC
+         LIMIT 20`,
+      )
+      .all();
+
+    res.json({
+      summary: {
+        total: summary?.total || 0,
+        pending: summary?.pending || 0,
+        scored: summary?.scored || 0,
+        filteredNoise: summary?.filteredNoise || 0,
+      },
+      locations,
+      comments,
+    });
+  });
+
+  return router;
+}

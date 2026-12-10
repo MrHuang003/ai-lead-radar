@@ -35,6 +35,7 @@ import {
 import { runAi, detectProviders, buildPrompt } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
+import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
 import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,14 @@ app.use(
   }),
 );
 app.use(createAdaptersRouter());
+app.use(
+  createWorksCommentsRouter({
+    newJob,
+    logJob: log,
+    finishJob,
+    failJob,
+  }),
+);
 
 const jobs = new Map();
 const sendQueue = [];
