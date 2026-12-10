@@ -34,6 +34,11 @@ export const DEFAULT_SETTINGS = {
   tikhubApiBase: "https://api.tikhub.io",
   tikhubConcurrency: 5,
   defaultSearchAdapter: "auto",
+  // 搜作品 / 采评论默认筛选：作品页面板、一步快扫、AI 助手、MCP、评论监控共用
+  collectFilters: {
+    work: { publishDays: 90, sortType: "0", contentType: "0", minComments: 10 },
+    comment: { sinceDays: 0, locations: [], includeWords: [], excludeWords: [] },
+  },
 };
 
 let dbInstance = null;

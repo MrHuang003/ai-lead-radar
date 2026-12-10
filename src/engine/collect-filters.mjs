@@ -38,6 +38,17 @@ export function normalizeCommentFilters(raw = {}) {
   };
 }
 
+/** 以设置里存的默认筛选为底，请求里带了哪项就覆盖哪项 */
+export function resolveWorkFilters(raw, settings) {
+  const base = settings?.collectFilters?.work || {};
+  return normalizeWorkFilters({ ...base, ...(raw && typeof raw === "object" ? raw : {}) });
+}
+
+export function resolveCommentFilters(raw, settings) {
+  const base = settings?.collectFilters?.comment || {};
+  return normalizeCommentFilters({ ...base, ...(raw && typeof raw === "object" ? raw : {}) });
+}
+
 export function hasWorkLocalFilter(f) {
   return Boolean(f && (f.publishDays || f.minComments));
 }
@@ -71,7 +82,8 @@ export function makeWorkPredicate(f, now = Date.now()) {
   };
 }
 
-export function makeCommentPredicate(f, now = Date.now()) {
+/** skipLocation：这条通道拿不到归属地时传 true，避免把评论全丢掉 */
+export function makeCommentPredicate(f, now = Date.now(), { skipLocation = false } = {}) {
   if (!hasCommentFilter(f)) return () => true;
   const cutoff = f.sinceDays ? now - f.sinceDays * DAY_MS : 0;
   const locs = f.locations.map((s) => s.toLowerCase());
@@ -82,7 +94,7 @@ export function makeCommentPredicate(f, now = Date.now()) {
       const t = Date.parse(c.commentedAt);
       if (Number.isFinite(t) && t < cutoff) return false;
     }
-    if (locs.length) {
+    if (locs.length && !skipLocation) {
       const ip = String(c.ipLocation || "").toLowerCase();
       // 归属地筛选开着时，没有归属地的评论也不要（没法判断是不是本地人）
       if (!ip || !locs.some((l) => ip.includes(l) || l.includes(ip))) return false;

@@ -2,8 +2,8 @@ import { Router } from "express";
 import { getDb, getSettings, upsertWorks, upsertComments, queryComments } from "../db/index.mjs";
 import { getAdapter } from "../adapters/registry.mjs";
 import {
-  normalizeWorkFilters,
-  normalizeCommentFilters,
+  resolveWorkFilters,
+  resolveCommentFilters,
   makeWorkPredicate,
   makeCommentPredicate,
   hasWorkLocalFilter,
@@ -67,7 +67,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     if (!keyword) return res.status(400).json({ error: "请填写搜索关键词。" });
     const adapterId = String(req.body?.adapterId || "douyin-dy");
     const limit = Math.max(1, Math.min(150, Number(req.body?.limit) || 20));
-    const filters = normalizeWorkFilters(req.body?.filters || {});
+    const filters = resolveWorkFilters(req.body?.filters, getSettings());
     const accept = makeWorkPredicate(filters);
     const adapter = getAdapter(adapterId);
     if (!adapter || !adapter.capabilities.searchWorks) {
@@ -118,7 +118,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     if (!workIds.length) return res.status(400).json({ error: "请先勾选至少 1 篇作品。" });
     const limitPerWork = Math.max(5, Math.min(500, Number(req.body?.limitPerWork) || 50));
     const overrideAdapterId = String(req.body?.adapterId || "").trim();
-    const commentFilters = normalizeCommentFilters(req.body?.filters || {});
+    const commentFilters = resolveCommentFilters(req.body?.filters, getSettings());
     const filterOn = hasCommentFilter(commentFilters);
     const acceptComment = filterOn ? makeCommentPredicate(commentFilters) : null;
 

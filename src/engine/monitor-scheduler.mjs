@@ -1,4 +1,11 @@
-import { getDb, upsertWorks, upsertComments, listLeads } from "../db/index.mjs";
+import { getDb, getSettings, upsertWorks, upsertComments, listLeads } from "../db/index.mjs";
+import {
+  resolveWorkFilters,
+  resolveCommentFilters,
+  makeWorkPredicate,
+  makeCommentPredicate,
+  hasCommentFilter,
+} from "./collect-filters.mjs";
 import { getAdapter } from "../adapters/registry.mjs";
 import { runChunkedScoringPipeline } from "./ai-pipeline.mjs";
 
@@ -146,6 +153,25 @@ export class MonitorScheduler {
       const adapter = this.adapterResolver(adapterId);
       if (!adapter) throw new Error(`找不到平台适配器：${adapterId}`);
 
+      // 用工作台里存的默认筛选（作品页「筛选条件」面板）
+      const settings = getSettings();
+      const workFilters = resolveWorkFilters(null, settings);
+      const commentFilters = resolveCommentFilters(null, settings);
+      const acceptWork = makeWorkPredicate(workFilters);
+      const commentFilterOn = hasCommentFilter(commentFilters);
+      const filterComments = (raw) => {
+        if (!commentFilterOn) return raw;
+        const accept = makeCommentPredicate(commentFilters, Date.now(), { skipLocation: !raw.some((c) => c.ipLocation) });
+        return raw.filter(accept);
+      };
+      const fetchFiltered = async (platformWorkId, limit) =>
+        filterComments(
+          await adapter.fetchComments({
+            platformWorkId,
+            limit,
+            accept: commentFilterOn ? makeCommentPredicate(commentFilters) : null,
+          }),
+        );
       const workIdsToScore = [];
       let worksFound = 0;
       let fetchedComments = 0;
@@ -154,12 +180,14 @@ export class MonitorScheduler {
       if (monitor.type === "keyword_radar") {
         if (!adapter.capabilities?.searchWorks) throw new Error(`适配器 ${adapterId} 不支持关键词搜索。`);
         onProgress({ phase: "雷达搜索", message: `搜索关键词「${monitor.target}」`, percent: 15 });
-        const works = await adapter.searchWorks({ keyword: monitor.target, limit: 5 });
+        const works = (
+          await adapter.searchWorks({ keyword: monitor.target, limit: 5, filters: workFilters, accept: acceptWork })
+        ).filter(acceptWork);
         worksFound = works.length;
         const ids = upsertWorks(works);
         for (const w of works) {
           if (!adapter.capabilities?.fetchComments) continue;
-          const comments = await adapter.fetchComments({ platformWorkId: w.platformWorkId, limit: 30 });
+          const comments = await fetchFiltered(w.platformWorkId, 30);
           const stat = upsertComments(comments);
           fetchedComments += stat.total;
           insertedComments += stat.inserted;
@@ -184,7 +212,7 @@ export class MonitorScheduler {
         ]);
         worksFound = 1;
         onProgress({ phase: "增量采评论", message: `拉取作品 ${parsed.platformWorkId} 最新评论`, percent: 25 });
-        const comments = await adapter.fetchComments({ platformWorkId: parsed.platformWorkId, limit: 50 });
+        const comments = await fetchFiltered(parsed.platformWorkId, 50);
         const stat = upsertComments(comments);
         fetchedComments = stat.total;
         insertedComments = stat.inserted;

@@ -279,7 +279,9 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 适配器收到 `accept` 时只把通过的条目计入 `limit`；TikHub 评论开筛选后最多翻 25 页（约 500 条）补够数；路由层对所有适配器的返回再过一遍 `accept`。
 - 拿不到对应字段时不丢弃（本地浏览器通道没有发布时间、评论数）；开了归属地筛选时，没有归属地的评论丢弃。
 - 抖音评论接口无排序参数，按平台默认顺序抓取。
-- 前端筛选条件存浏览器 `localStorage` 的 `aiLeadCollectFilters`，默认作品近 90 天、评论 ≥ 10。
+- 默认筛选存服务端设置 `collectFilters`（`{ work, comment }`，`POST /api/settings` 保存），默认作品近 90 天、评论 ≥ 10。作品页「筛选条件」面板改动后自动保存。
+- 各入口取用规则：以 `collectFilters` 为底，请求里带了哪项就覆盖哪项（`resolveWorkFilters` / `resolveCommentFilters`）。覆盖入口：`/api/works/search`、`/api/comments/collect`、`/api/collect`（一步快扫、首页快捷开始，`filters: { work, comment }`）、AI 助手动作（`collect` / `search_works` 可带 `publishDays`、`sortType`、`contentType`、`minComments`、`sinceDays`、`locations`、`includeWords`、`excludeWords`，前端先写进面板并保存再执行）、MCP 工具、评论监控（只用默认筛选）。
+- 通道整体没有归属地时（本地浏览器 `dy`），归属地条件跳过不生效，避免评论全被丢掉。
 
 ### 5.1 扫码登录接口（`lib/qr-login.mjs`）
 
@@ -329,8 +331,8 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 | 工具名 | 用途 | 关键入参 | 返回摘要 |
 | --- | --- | --- | --- |
 | `radar_get_status` | 查看工作台存储统计与适配器状态 | 无 | 作品/评论/线索总数、适配器列表与业务配置 |
-| `radar_search_works` | 按关键词采集作品入库 | `platform`, `keyword`, `limit` | 新增作品数与作品 ID 列表 |
-| `radar_collect_comments` | 采集指定作品的评论 | `workIds[]`, `limitPerWork` | 新增评论数与跳过重复数 |
+| `radar_search_works` | 按关键词采集作品入库 | `platform`, `keyword`, `limit`，可选 `publishDays`, `sortType`, `contentType`, `minComments` | 新增作品数与作品 ID 列表 |
+| `radar_collect_comments` | 采集指定作品的评论 | `workIds[]`, `limitPerWork`，可选 `sinceDays`, `locations`, `includeWords`, `excludeWords` | 新增评论数与跳过重复数 |
 | `radar_score_comments` | 触发 AI 分片筛选 | `workIds[]` 或 `allPending` | 扫描条数、新增高/中意向客户数 |
 | `radar_list_leads` | 查询本地线索池 | `intentLevel`, `status`, `keyword`, `limit` | 结构化线索列表（含草稿与主页链接） |
 | `radar_notify_leads` | 将指定线索推至群机器人或飞书表 | `leadIds[]`, `channel` | 推送成功/跳过统计 |

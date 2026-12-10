@@ -11,6 +11,15 @@ import { fileURLToPath } from "node:url";
 import { getDb, getDbStats, getSettings, listLeads, upsertWorks, upsertComments } from "../db/index.mjs";
 import { initDefaultAdapters, getAdapter, listAdapters } from "../adapters/registry.mjs";
 import { runChunkedScoringPipeline } from "../engine/ai-pipeline.mjs";
+import {
+  resolveWorkFilters,
+  resolveCommentFilters,
+  makeWorkPredicate,
+  makeCommentPredicate,
+  hasCommentFilter,
+  describeWorkFilters,
+  describeCommentFilters,
+} from "../engine/collect-filters.mjs";
 import { sendWebhookNotification, syncLeadsToFeishuBitable } from "../engine/notifiers.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -41,6 +50,10 @@ const TOOLS = [
         platform: { type: "string", description: "平台适配器 ID，默认 douyin-dy", default: "douyin-dy" },
         keyword: { type: "string", description: "搜索关键词，如：合肥驾校" },
         limit: { type: "number", description: "最多采集作品数（1-150），默认 10", default: 10 },
+        publishDays: { type: "number", description: "可选：只要近 N 天发布的作品，0 不限。四个筛选都不填时用工作台里存的默认筛选" },
+        sortType: { type: "string", description: "可选：0 综合 | 1 最多点赞 | 2 最新发布（仅 TikHub 通道生效）" },
+        contentType: { type: "string", description: "可选：0 不限 | 1 视频 | 2 图文（仅 TikHub 通道生效）" },
+        minComments: { type: "number", description: "可选：评论数少于这个数的作品不要" },
       },
       required: ["keyword"],
     },
@@ -57,6 +70,10 @@ const TOOLS = [
           description: "作品库 ID 列表（如 ['douyin:7529388849701735726']）",
         },
         limitPerWork: { type: "number", description: "每篇最多采评论数（5-200），默认 30", default: 30 },
+        sinceDays: { type: "number", description: "可选：只要近 N 天的评论，0 不限。四个筛选都不填时用工作台里存的默认筛选" },
+        locations: { type: "string", description: "可选：只要这些归属地，逗号分隔，如：安徽,江苏" },
+        includeWords: { type: "string", description: "可选：评论必须含其中一个词，逗号分隔，如：多少钱,怎么报" },
+        excludeWords: { type: "string", description: "可选：含这些词的评论不要，逗号分隔" },
       },
       required: ["workIds"],
     },
@@ -103,6 +120,19 @@ const TOOLS = [
   },
 ];
 
+/** 只挑出调用方真的传了的筛选字段；一个都没传返回 null，走工作台默认筛选 */
+function pickArgs(args, keys) {
+  const out = {};
+  let any = false;
+  for (const k of keys) {
+    if (args[k] !== undefined && args[k] !== null && args[k] !== "") {
+      out[k] = args[k];
+      any = true;
+    }
+  }
+  return any ? out : null;
+}
+
 async function executeTool(name, args = {}) {
   if (name === "radar_get_status") {
     const settings = getSettings();
@@ -122,15 +152,23 @@ async function executeTool(name, args = {}) {
     if (!adapter || !adapter.capabilities.searchWorks) {
       throw new Error(`适配器 ${adapterId} 不存在或不支持作品搜索`);
     }
-    const works = await adapter.searchWorks({ keyword, limit });
+    const picked = pickArgs(args, ["publishDays", "sortType", "contentType", "minComments"]);
+    const filters = resolveWorkFilters(picked, getSettings());
+    const accept = makeWorkPredicate(filters);
+    const works = (await adapter.searchWorks({ keyword, limit, filters, accept })).filter(accept);
     const ids = upsertWorks(works);
-    return { keyword, adapterId, count: ids.length, workIds: ids };
+    return { keyword, adapterId, filters: describeWorkFilters(filters) || "不限", count: ids.length, workIds: ids };
   }
 
   if (name === "radar_collect_comments") {
     const workIds = Array.isArray(args.workIds) ? args.workIds.map(String).filter(Boolean) : [];
     if (!workIds.length) throw new Error("workIds 不能为空");
     const limitPerWork = Math.max(5, Math.min(200, Number(args.limitPerWork) || 30));
+    const commentFilters = resolveCommentFilters(
+      pickArgs(args, ["sinceDays", "locations", "includeWords", "excludeWords"]),
+      getSettings(),
+    );
+    const filterOn = hasCommentFilter(commentFilters);
     const db = getDb();
     let totalFetched = 0;
     let totalInserted = 0;
@@ -149,7 +187,17 @@ async function executeTool(name, args = {}) {
         continue;
       }
       try {
-        const items = await adapter.fetchComments({ platformWorkId: work.platform_work_id, limit: limitPerWork });
+        const acceptStrict = filterOn ? makeCommentPredicate(commentFilters) : null;
+        const raw = await adapter.fetchComments({
+          platformWorkId: work.platform_work_id,
+          limit: limitPerWork,
+          accept: acceptStrict,
+        });
+        // 这条通道一条归属地都没有时，不按归属地丢，免得全丢光
+        const accept = filterOn
+          ? makeCommentPredicate(commentFilters, Date.now(), { skipLocation: !raw.some((c) => c.ipLocation) })
+          : null;
+        const items = accept ? raw.filter(accept) : raw;
         const stat = upsertComments(items);
         totalFetched += stat.total;
         totalInserted += stat.inserted;
@@ -162,7 +210,13 @@ async function executeTool(name, args = {}) {
         failed.push({ workId, error: err.message });
       }
     }
-    return { totalWorks: workIds.length, totalFetched, totalInserted, failed };
+    return {
+      totalWorks: workIds.length,
+      filters: describeCommentFilters(commentFilters) || "不限",
+      totalFetched,
+      totalInserted,
+      failed,
+    };
   }
 
   if (name === "radar_score_comments") {

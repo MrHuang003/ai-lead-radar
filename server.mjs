@@ -43,6 +43,17 @@ import { SendQueueEngine, buildSendReportCsv } from "./src/engine/send-queue.mjs
 import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
 import { sendWebhookNotification, syncLeadsToFeishuBitable } from "./src/engine/notifiers.mjs";
 import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
+import {
+  normalizeWorkFilters,
+  normalizeCommentFilters,
+  resolveWorkFilters,
+  resolveCommentFilters,
+  makeWorkPredicate,
+  makeCommentPredicate,
+  hasCommentFilter,
+  describeWorkFilters,
+  describeCommentFilters,
+} from "./src/engine/collect-filters.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -183,12 +194,18 @@ function finishJob(job, result) {
   log(job, "完成", 100);
 }
 
-function collect({ keyword, videoCount, commentLimit }) {
+function collect({ keyword, videoCount, commentLimit, workFilters, commentFilters }) {
   const job = newJob("collect");
   (async () => {
     try {
       log(job, `搜索「${keyword}」，取 ${videoCount} 条视频`, 5);
-      const videos = await searchVideos(keyword, videoCount);
+      const wDesc = describeWorkFilters(workFilters);
+      const cDesc = describeCommentFilters(commentFilters);
+      if (wDesc || cDesc) {
+        log(job, `筛选：${[wDesc && `作品 ${wDesc}`, cDesc && `评论 ${cDesc}`].filter(Boolean).join("；")}（本地浏览器通道拿不到发布时间、评论数，这几项不生效）`);
+      }
+      const acceptWork = makeWorkPredicate(workFilters);
+      const videos = (await searchVideos(keyword, videoCount)).filter((v) => acceptWork({ publishedAt: v.publishedAt || "" }));
       if (!videos.length) throw new Error("搜索没有返回视频。可能是没登录、被验证码挡住，或关键词太窄。");
       log(job, `搜到 ${videos.length} 条视频，开始逐条读评论`, 15);
 
@@ -197,8 +214,17 @@ function collect({ keyword, videoCount, commentLimit }) {
         log(job, `读第 ${i + 1}/${videos.length} 条：${video.title.slice(0, 30) || video.id}`, 15 + (i / videos.length) * 70);
         try {
           await openWork(video.id);
-          video.comments = await listComments(video.id, commentLimit);
-          log(job, `第 ${i + 1} 条读到 ${video.comments.length} 条评论`);
+          const raw = await listComments(video.id, commentLimit);
+          if (hasCommentFilter(commentFilters)) {
+            const toItem = (c) => ({ content: c.text, ipLocation: c.ipLocation || "", commentedAt: c.commentedAt || "" });
+            const skipLocation = !raw.some((c) => c.ipLocation);
+            const accept = makeCommentPredicate(commentFilters, Date.now(), { skipLocation });
+            video.comments = raw.filter((c) => accept(toItem(c)));
+            log(job, `第 ${i + 1} 条读到 ${raw.length} 条评论，筛完留 ${video.comments.length} 条${skipLocation && commentFilters.locations.length ? "（这条通道没有归属地，归属地筛选没生效）" : ""}`);
+          } else {
+            video.comments = raw;
+            log(job, `第 ${i + 1} 条读到 ${video.comments.length} 条评论`);
+          }
         } catch (error) {
           video.comments = [];
           log(job, `第 ${i + 1} 条评论没读到：${error.message}`);
@@ -376,6 +402,8 @@ app.post("/api/collect", (req, res) => {
     keyword,
     videoCount: Math.max(1, Math.min(10, Number(req.body?.videoCount) || 3)),
     commentLimit: Math.max(5, Math.min(80, Number(req.body?.commentLimit) || settings.commentLimit)),
+    workFilters: resolveWorkFilters(req.body?.filters?.work, settings),
+    commentFilters: resolveCommentFilters(req.body?.filters?.comment, settings),
   });
   res.json({ job });
 });
@@ -599,6 +627,12 @@ app.post("/api/settings", (req, res) => {
     }
     patch.defaultSearchAdapter = body.defaultSearchAdapter;
   }
+  if (body.collectFilters && typeof body.collectFilters === "object") {
+    patch.collectFilters = {
+      work: normalizeWorkFilters(body.collectFilters.work || {}),
+      comment: normalizeCommentFilters(body.collectFilters.comment || {}),
+    };
+  }
   if (typeof body.dryRun === "boolean") patch.dryRun = body.dryRun;
   if (typeof body.autoNotifyOnMonitor === "boolean") patch.autoNotifyOnMonitor = body.autoNotifyOnMonitor;
   res.json({ settings: setSettings(patch), providers: detectProviders(getSettings()) });
@@ -612,6 +646,10 @@ const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助�
 可用的动作类型（type）和参数：
 - collect：一步快扫。按关键词搜作品、采评论、AI 挑客户。参数 keyword（必填）、commentLimit（可选，30/50/100，默认 30）。
 - search_works：只搜作品入库，不采评论。参数 keyword（必填）。
+- collect 和 search_works 都可以带筛选参数（可选，用户提到才带，没提到就不带，沿用工作台当前筛选）：
+  publishDays（只要近 N 天发布的作品，0 不限）、sortType（"0" 综合 / "1" 最多点赞 / "2" 最新发布）、contentType（"0" 不限 / "1" 视频 / "2" 图文）、minComments（作品评论至少多少条）、
+  sinceDays（只要近 N 天的评论，0 不限）、locations（评论归属地，如 "安徽"）、includeWords（评论必须含的词，逗号分隔）、excludeWords（要排除的词，逗号分隔）。
+  例：用户说"搜合肥驾校最近一周的视频，只要安徽的评论" → {"type":"collect","keyword":"合肥驾校","publishDays":7,"contentType":"1","locations":"安徽"}
 - analyze_latest：对最新一批数据让 AI 挑客户。无参数。
 - nav：跳转到某个页面。参数 tab，取值 home/works/comments/leads/monitor/viral/settings。
 - prepare_send：涉及给客户发私信或关注时用它。无参数，前端只会带用户去客户库，绝不自动发送。
@@ -636,7 +674,12 @@ app.post("/api/chat", async (req, res) => {
     const leads = listLeads();
     const stats = getDbStats();
     const snapshot = {
-      settings: { industry: settings.industry, business: settings.business, aiMode: settings.aiMode },
+      settings: {
+        industry: settings.industry,
+        business: settings.business,
+        aiMode: settings.aiMode,
+        collectFilters: settings.collectFilters,
+      },
       counts: {
         works: stats.works || 0,
         comments: stats.comments || 0,

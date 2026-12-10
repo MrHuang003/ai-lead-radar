@@ -166,8 +166,9 @@ function openSettingsPanel(panel) {
   openSettingsModal(panel || "basic");
 }
 
-// ---------- 搜作品 / 采评论筛选条件（存在本机浏览器里，下次打开还在） ----------
-const FILTER_KEY = "aiLeadCollectFilters";
+// ---------- 搜作品 / 采评论筛选条件（存到服务端设置；快扫、AI 助手、MCP、评论监控共用） ----------
+let collectFiltersApplied = false;
+let collectFiltersSaveTimer = null;
 const FILTER_FIELDS = ["fWorkDays", "fWorkSort", "fWorkType", "fWorkMinComments", "fCommentDays", "fCommentLoc", "fCommentInclude", "fCommentExclude"];
 
 function readWorkFilters() {
@@ -207,28 +208,88 @@ function renderFilterSummary() {
   el.textContent = parts.length ? parts.join(" · ") : "未设置，按平台默认结果抓";
 }
 
-function initCollectFilters() {
-  let saved = {};
-  try {
-    saved = JSON.parse(localStorage.getItem(FILTER_KEY) || "{}") || {};
-  } catch {
-    saved = {};
-  }
-  const save = () => {
-    const data = {};
-    for (const k of FILTER_FIELDS) data[k] = $(`#${k}`)?.value ?? "";
-    localStorage.setItem(FILTER_KEY, JSON.stringify(data));
-    renderFilterSummary();
+function readCollectFilters() {
+  return { work: readWorkFilters(), comment: readCommentFilters() };
+}
+
+function saveCollectFilters({ immediate = false } = {}) {
+  renderFilterSummary();
+  clearTimeout(collectFiltersSaveTimer);
+  const run = async () => {
+    try {
+      const { settings } = await api("/api/settings", { method: "POST", body: { collectFilters: readCollectFilters() } });
+      if (settings) state.settings = settings;
+    } catch (error) {
+      toast(`筛选条件没保存上：${error.message}`, "error");
+    }
   };
+  if (immediate) return run();
+  collectFiltersSaveTimer = setTimeout(run, 600);
+  return Promise.resolve();
+}
+
+/** 把服务端存的筛选填回面板（只在首次载入时做，免得覆盖正在改的值） */
+function applyCollectFilters(saved) {
+  if (!saved) return;
+  const w = saved.work || {};
+  const c = saved.comment || {};
+  const join = (v) => (Array.isArray(v) ? v.join("，") : String(v || ""));
+  const values = {
+    fWorkDays: w.publishDays ?? 0,
+    fWorkSort: w.sortType ?? "0",
+    fWorkType: w.contentType ?? "0",
+    fWorkMinComments: w.minComments ?? 0,
+    fCommentDays: c.sinceDays ?? 0,
+    fCommentLoc: join(c.locations),
+    fCommentInclude: join(c.includeWords),
+    fCommentExclude: join(c.excludeWords),
+  };
+  for (const [id, v] of Object.entries(values)) {
+    const el = $(`#${id}`);
+    if (!el) continue;
+    el.value = String(v);
+    // 下拉里没有这个值（比如 AI 设了 14 天），就临时加一项
+    if (el.tagName === "SELECT") {
+      if (el.value !== String(v) && /Days$/.test(id) && Number(v) > 0) {
+        const opt = document.createElement("option");
+        opt.value = String(v);
+        opt.textContent = `近 ${v} 天`;
+        el.appendChild(opt);
+        el.value = String(v);
+      }
+      syncSelectLabel(el);
+    }
+  }
+  renderFilterSummary();
+}
+
+function initCollectFilters() {
   for (const id of FILTER_FIELDS) {
     const el = $(`#${id}`);
     if (!el) continue;
-    if (saved[id] != null) el.value = String(saved[id]);
-    if (el.tagName === "SELECT") syncSelectLabel(el);
-    el.addEventListener("change", save);
-    el.addEventListener("input", save);
+    el.addEventListener("change", () => saveCollectFilters());
+    el.addEventListener("input", () => saveCollectFilters());
   }
   renderFilterSummary();
+}
+
+/** AI 助手动作里带的筛选参数，写进面板并保存 */
+async function applyAiFilters(action) {
+  const workKeys = ["publishDays", "sortType", "contentType", "minComments"];
+  const commentKeys = ["sinceDays", "locations", "includeWords", "excludeWords"];
+  let touched = false;
+  const current = readCollectFilters();
+  for (const key of [...workKeys, ...commentKeys]) {
+    if (action[key] === undefined || action[key] === null) continue;
+    touched = true;
+    const v = Array.isArray(action[key]) ? action[key].join("，") : String(action[key]);
+    if (workKeys.includes(key)) current.work[key] = v;
+    else current.comment[key] = v;
+  }
+  if (!touched) return;
+  applyCollectFilters(current);
+  await saveCollectFilters({ immediate: true });
+  appendAiMessage("ai", `已按你说的改了筛选：${$("#filterSummary").textContent}`);
 }
 
 function fmtDay(value) {
@@ -621,6 +682,10 @@ async function loadState() {
     searchAdapterApplied = true;
     applyDefaultSearchAdapter();
   }
+  if (!collectFiltersApplied) {
+    collectFiltersApplied = true;
+    applyCollectFilters(state.settings?.collectFilters);
+  }
   renderBatches();
   updateStatusBar();
   if (state.activeTab === "settings") fillSettings();
@@ -715,6 +780,7 @@ async function startCollect(event) {
         keyword,
         videoCount: 3,
         commentLimit: Number($("#commentLimit").value) || 30,
+        filters: readCollectFilters(),
       },
     });
     const done = await pollJob(job.id);
@@ -761,6 +827,7 @@ async function quickRun() {
         keyword,
         videoCount: 3,
         commentLimit: Number($("#quickCommentLimit").value) || 30,
+        filters: readCollectFilters(),
       },
     });
     const done = await pollJob(job.id);
@@ -2790,6 +2857,7 @@ async function runAiActions(actions) {
         $("#workSearchAdapter").value = preferredSearchAdapter();
         syncSelectLabel($("#workSearchAdapter"));
         $("#commentLimit").value = String(action.commentLimit || 30);
+        await applyAiFilters(action);
         if (type === "search_works") {
           await startWorksSearch({ preventDefault() {} });
         } else {
