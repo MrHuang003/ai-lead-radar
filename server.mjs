@@ -380,15 +380,11 @@ app.post("/api/viral", (req, res) => {
 });
 
 app.get("/api/leads", (req, res) => {
-  let leads = listLeads();
-  const status = String(req.query.status || "");
-  if (status) leads = leads.filter((l) => l.status === status);
+  const status = String(req.query.status || "").trim();
+  const platform = String(req.query.platform || "").trim();
+  const intentLevel = String(req.query.intentLevel || "").trim();
   const q = String(req.query.q || "").trim();
-  if (q) {
-    leads = leads.filter(
-      (l) => l.nickname.includes(q) || l.comment.includes(q) || l.draft.includes(q) || l.keyword.includes(q),
-    );
-  }
+  const leads = listLeads({ status, platform, intentLevel, q });
   res.json({ leads });
 });
 
@@ -494,6 +490,7 @@ app.post("/api/settings", (req, res) => {
     "feishuAppSecret",
     "feishuBitableAppToken",
     "feishuBitableTableId",
+    "xhsMcpUrl",
   ]) {
     if (typeof body[key] === "string") patch[key] = body[key].trim();
   }

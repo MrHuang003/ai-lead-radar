@@ -81,16 +81,12 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     res.json({ job });
   });
 
-  // 第二步：按勾选的 workIds 批量采集评论，支持单篇容错、自动去重与失败重试
+  // 第二步：按勾选的 workIds 批量采集评论，按作品归属平台自动路由适配器，支持容错去重
   router.post("/api/comments/collect", (req, res) => {
     const workIds = Array.isArray(req.body?.workIds) ? [...new Set(req.body.workIds.map(String).filter(Boolean))] : [];
     if (!workIds.length) return res.status(400).json({ error: "请先勾选至少 1 篇作品。" });
     const limitPerWork = Math.max(5, Math.min(200, Number(req.body?.limitPerWork) || 50));
-    const adapterId = String(req.body?.adapterId || "douyin-dy");
-    const adapter = getAdapter(adapterId);
-    if (!adapter || !adapter.capabilities.fetchComments) {
-      return res.status(400).json({ error: `适配器 ${adapterId} 不支持评论采集。` });
-    }
+    const overrideAdapterId = String(req.body?.adapterId || "").trim();
 
     const db = getDb();
     const job = newJob("collect_comments");
@@ -110,8 +106,15 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
             logJob(job, `跳过不存在的作品：${workId}`);
             continue;
           }
+          const resolvedId = overrideAdapterId || (work.platform === "xhs" ? "xhs-mcp" : "douyin-dy");
+          const adapter = getAdapter(resolvedId);
+          if (!adapter || !adapter.capabilities.fetchComments) {
+            failed.push({ workId, error: `平台 ${work.platform} 暂无可用评论采集适配器` });
+            logJob(job, `跳过 ${workId}：适配器 ${resolvedId} 不支持评论采集`);
+            continue;
+          }
           const pct = Math.round(10 + ((i + 1) / workIds.length) * 85);
-          logJob(job, `[${i + 1}/${workIds.length}] 采集：${(work.title || work.platform_work_id).slice(0, 28)}`, pct);
+          logJob(job, `[${i + 1}/${workIds.length}] (${work.platform}) 采集：${(work.title || work.platform_work_id).slice(0, 26)}`, pct);
           try {
             const items = await adapter.fetchComments({
               platformWorkId: work.platform_work_id,

@@ -1,5 +1,6 @@
 import { validateAdapter } from "./base.mjs";
 import { DouyinDyAdapter } from "./douyin-dy.mjs";
+import { XhsMcpAdapter } from "./xhs-mcp.mjs";
 import { CsvImportAdapter } from "./csv-import.mjs";
 
 const registry = new Map();
@@ -26,6 +27,7 @@ export function listAdapters() {
 export function initDefaultAdapters() {
   if (!registry.size) {
     registerAdapter(new DouyinDyAdapter());
+    registerAdapter(new XhsMcpAdapter());
     registerAdapter(new CsvImportAdapter());
   }
   return listAdapters();

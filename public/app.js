@@ -20,6 +20,7 @@ const state = {
   dy: null,
   activeTab: "works",
   leadStatus: "",
+  leadPlatform: "",
   leadQuery: "",
   currentLead: null,
   pollTimer: null,
@@ -315,7 +316,11 @@ async function startWorksSearch(event) {
   try {
     const { job } = await api("/api/works/search", {
       method: "POST",
-      body: { keyword, limit: Number($("#workSearchLimit").value) || 20 },
+      body: {
+        keyword,
+        adapterId: $("#workSearchAdapter")?.value || "douyin-dy",
+        limit: Number($("#workSearchLimit").value) || 20,
+      },
     });
     const done = await pollJob(job.id);
     if (done.status === "error") {
@@ -528,6 +533,7 @@ async function runAnalyze(batchId) {
 async function loadLeads() {
   const params = new URLSearchParams();
   if (state.leadStatus) params.set("status", state.leadStatus);
+  if (state.leadPlatform) params.set("platform", state.leadPlatform);
   if (state.leadQuery) params.set("q", state.leadQuery);
   const [data, qState] = await Promise.all([api(`/api/leads?${params.toString()}`), api("/api/queue")]);
   state.leads = data.leads;
@@ -594,6 +600,7 @@ function renderLeads() {
         <div class="score" style="--score:${lead.score}"><span>${lead.score}</span></div>
         <div class="lead-main">
           <div class="lead-top">
+            ${platformBadge(lead.platform)}
             <span class="lead-name">${escapeHtml(lead.nickname)}</span>
             <span class="tag intent">${escapeHtml(lead.intent)}</span>
             <span class="tag">${escapeHtml(lead.keyword)}</span>
@@ -904,6 +911,7 @@ function fillSettings() {
   if ($("#setFeishuAppSecret")) $("#setFeishuAppSecret").value = s.feishuAppSecret || "";
   if ($("#setFeishuAppToken")) $("#setFeishuAppToken").value = s.feishuBitableAppToken || "";
   if ($("#setFeishuTableId")) $("#setFeishuTableId").value = s.feishuBitableTableId || "";
+  if ($("#setXhsMcpUrl")) $("#setXhsMcpUrl").value = s.xhsMcpUrl || "http://127.0.0.1:18060/mcp";
   renderDyIndicator();
 }
 
@@ -942,6 +950,7 @@ async function saveSettings() {
         feishuAppSecret: $("#setFeishuAppSecret")?.value || "",
         feishuBitableAppToken: $("#setFeishuAppToken")?.value || "",
         feishuBitableTableId: $("#setFeishuTableId")?.value || "",
+        xhsMcpUrl: $("#setXhsMcpUrl")?.value || "",
       },
     });
     state.settings = settings;
@@ -1216,6 +1225,20 @@ function bindEvents() {
       } catch (error) {
         toast(error.message, "error");
       }
+    }
+  });
+
+  $("#leadPlatformFilter").addEventListener("change", (event) => {
+    state.leadPlatform = event.target.value;
+    loadLeads();
+  });
+
+  $("#checkXhsBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/adapters/xhs-mcp/health");
+      toast(res.message || (res.ok ? "小红书 MCP 已连通" : "小红书 MCP 未连通"), res.ok ? "normal" : "error");
+    } catch (error) {
+      toast(error.message, "error");
     }
   });
 

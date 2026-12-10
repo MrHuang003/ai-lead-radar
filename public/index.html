@@ -79,6 +79,12 @@
             <form class="search-bar" id="worksSearchForm">
               <input id="keywordInput" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
               <div class="search-options">
+                <label>平台
+                  <select id="workSearchAdapter">
+                    <option value="douyin-dy" selected>抖音</option>
+                    <option value="xhs-mcp">小红书</option>
+                  </select>
+                </label>
                 <label>搜作品数
                   <select id="workSearchLimit">
                     <option value="10">10 篇</option>
@@ -229,6 +235,12 @@
               <button class="chip" data-status="ignored">不联系</button>
             </div>
             <div class="works-actions">
+              <select class="mini-select" id="leadPlatformFilter">
+                <option value="">全部平台</option>
+                <option value="douyin">抖音</option>
+                <option value="xhs">小红书</option>
+                <option value="csv">CSV</option>
+              </select>
               <input class="mini-search" id="leadSearch" type="search" placeholder="搜昵称、原话、草稿" />
               <button class="ghost-btn small" id="exportLeadsBtn">导出线索 CSV</button>
               <button class="ghost-btn small" id="exportSendReportBtn">演练/发送日志</button>
@@ -362,6 +374,13 @@
                 <strong>卡住了？</strong>
                 <p>弹验证码就去那个单独的 Chrome 窗口手动拖一下；扫码后还显示没登录，就再点一次登录。</p>
               </div>
+              <label class="field" style="margin-top:12px">
+                <span>小红书 MCP 地址（可选，默认本机 xiaohongshu-mcp）</span>
+                <div class="works-actions">
+                  <input id="setXhsMcpUrl" type="text" placeholder="http://127.0.0.1:18060/mcp" style="flex:1;min-width:140px" />
+                  <button class="ghost-btn small" id="checkXhsBtn" type="button">测连通</button>
+                </div>
+              </label>
             </section>
           </div>
 

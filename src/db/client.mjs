@@ -29,6 +29,7 @@ export const DEFAULT_SETTINGS = {
   feishuBitableAppToken: "",
   feishuBitableTableId: "",
   autoNotifyOnMonitor: true,
+  xhsMcpUrl: "http://127.0.0.1:18060/mcp",
 };
 
 let dbInstance = null;
@@ -491,7 +492,7 @@ function rowToLead(row) {
   };
 }
 
-export function listLeads({ status = "", intentLevel = "", q = "" } = {}) {
+export function listLeads({ status = "", intentLevel = "", platform = "", q = "" } = {}) {
   const db = getDb();
   const where = [];
   const params = [];
@@ -502,6 +503,10 @@ export function listLeads({ status = "", intentLevel = "", q = "" } = {}) {
   if (intentLevel) {
     where.push("intent_level = ?");
     params.push(intentLevel);
+  }
+  if (platform) {
+    where.push("platform = ?");
+    params.push(platform);
   }
   if (q) {
     where.push("(author_name LIKE ? OR comment_text LIKE ? OR draft_message LIKE ? OR keyword LIKE ?)");
