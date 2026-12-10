@@ -515,13 +515,15 @@ app.post("/api/settings", (req, res) => {
     "feishuBitableAppToken",
     "feishuBitableTableId",
     "xhsMcpUrl",
+    "tikhubApiKey",
+    "tikhubApiBase",
   ]) {
     if (typeof body[key] === "string") patch[key] = body[key].trim();
   }
   if (body.aiMode && !["auto", "claude", "codex", "api", "rules"].includes(body.aiMode)) {
     return res.status(400).json({ error: "AI 模式不对。" });
   }
-  for (const key of ["dailyLimit", "delayMin", "delayMax", "commentLimit"]) {
+  for (const key of ["dailyLimit", "delayMin", "delayMax", "commentLimit", "tikhubConcurrency"]) {
     if (body[key] !== undefined) {
       const value = Number(body[key]);
       if (!Number.isFinite(value) || value < 0) return res.status(400).json({ error: `${key} 不是有效数字。` });

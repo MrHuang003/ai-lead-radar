@@ -70,7 +70,8 @@
               <div class="search-options">
                 <label>平台
                   <select id="workSearchAdapter">
-                    <option value="douyin-dy" selected>抖音</option>
+                    <option value="tikhub-douyin">抖音（TikHub 高速）</option>
+                    <option value="douyin-dy" selected>抖音（本地浏览器）</option>
                     <option value="xhs-mcp">小红书</option>
                   </select>
                 </label>
@@ -492,7 +493,28 @@
                 </section>
                 <section class="settings-panel" data-panel="platform">
                   <section class="panel">
-                    <h2>抖音登录</h2>
+                    <h2>TikHub 高速免登录采集（推荐）</h2>
+                    <p class="panel-note">读写分离：搜作品与 5 路并发采评论走 TikHub（免登录、0 封号风控）；发私信仍走下方本地抖音小号安全触达。</p>
+                    <div class="field-row">
+                      <label class="field">
+                        <span>TikHub API Key（留空则走免费本地浏览器）</span>
+                        <input id="setTikhubApiKey" type="password" placeholder="填入你的 TikHub API Key" />
+                      </label>
+                      <label class="field">
+                        <span>评论采集并发数（1–10 路）</span>
+                        <input id="setTikhubConcurrency" type="number" min="1" max="10" value="5" />
+                      </label>
+                    </div>
+                    <label class="field">
+                      <span>TikHub 接口地址</span>
+                      <div class="works-actions">
+                        <input id="setTikhubApiBase" type="text" placeholder="https://api.tikhub.io" style="flex:1;min-width:140px" />
+                        <button class="ghost-btn small" id="checkTikhubBtn" type="button">测连通</button>
+                      </div>
+                    </label>
+                  </section>
+                  <section class="panel">
+                    <h2>抖音登录（本地小号发私信用）</h2>
                     <p class="panel-note">工具会单独开一个 Chrome 窗口，用抖音小号扫码。登录状态会记住。</p>
                     <div class="hint-box">
                       <strong>怎么接？</strong>

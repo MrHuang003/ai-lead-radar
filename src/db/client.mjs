@@ -30,6 +30,9 @@ export const DEFAULT_SETTINGS = {
   feishuBitableTableId: "",
   autoNotifyOnMonitor: true,
   xhsMcpUrl: "http://127.0.0.1:18060/mcp",
+  tikhubApiKey: "",
+  tikhubApiBase: "https://api.tikhub.io",
+  tikhubConcurrency: 5,
 };
 
 let dbInstance = null;

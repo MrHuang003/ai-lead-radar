@@ -99,7 +99,8 @@ flowchart TD
 │   ├── adapters/
 │   │   ├── base.mjs          # 适配器标准接口与类型约束
 │   │   ├── registry.mjs      # 适配器注册表
-│   │   ├── douyin-dy.mjs     # 抖音本地浏览器适配器（由 lib/dy.mjs 迁移）
+│   │   ├── tikhub-douyin.mjs # 抖音 TikHub 高速免登录适配器（读写分离读侧主力）
+│   │   ├── douyin-dy.mjs     # 抖音本地浏览器适配器（触达与免费采集兜底）
 │   │   ├── xhs-mcp.mjs       # 小红书合规适配器（对接 xiaohongshu-mcp）
 │   │   └── csv-import.mjs    # 通用 CSV/Excel 评论导入适配器
 │   ├── engine/

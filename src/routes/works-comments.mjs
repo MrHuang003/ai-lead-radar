@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getDb, upsertWorks, upsertComments, queryComments } from "../db/index.mjs";
+import { getDb, getSettings, upsertWorks, upsertComments, queryComments } from "../db/index.mjs";
 import { getAdapter } from "../adapters/registry.mjs";
 
 /**
@@ -81,40 +81,54 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     res.json({ job });
   });
 
-  // 第二步：按勾选的 workIds 批量采集评论，按作品归属平台自动路由适配器，支持容错去重
+  // 第二步：按勾选的 workIds 批量采集评论；已配 TikHub Key 时自动走 5 路并发高速拉评论
   router.post("/api/comments/collect", (req, res) => {
     const workIds = Array.isArray(req.body?.workIds) ? [...new Set(req.body.workIds.map(String).filter(Boolean))] : [];
     if (!workIds.length) return res.status(400).json({ error: "请先勾选至少 1 篇作品。" });
-    const limitPerWork = Math.max(5, Math.min(200, Number(req.body?.limitPerWork) || 50));
+    const limitPerWork = Math.max(5, Math.min(500, Number(req.body?.limitPerWork) || 50));
     const overrideAdapterId = String(req.body?.adapterId || "").trim();
 
     const db = getDb();
+    const settings = getSettings();
+    const hasTikHub = Boolean(String(settings.tikhubApiKey || process.env.TIKHUB_API_KEY || "").trim());
+    const concurrency = hasTikHub && overrideAdapterId !== "douyin-dy"
+      ? Math.max(1, Math.min(10, Number(settings.tikhubConcurrency) || 5))
+      : 1;
+
     const job = newJob("collect_comments");
     (async () => {
       const succeeded = [];
       const failed = [];
       let totalFetched = 0;
       let totalInserted = 0;
+      let completed = 0;
+      let cursorIdx = 0;
 
       try {
-        logJob(job, `准备采集 ${workIds.length} 篇作品的评论（每篇最多 ${limitPerWork} 条）`, 5);
-        for (let i = 0; i < workIds.length; i++) {
-          const workId = workIds[i];
+        logJob(
+          job,
+          `准备采集 ${workIds.length} 篇作品评论（每篇最多 ${limitPerWork} 条，${concurrency > 1 ? `TikHub ${concurrency} 路并发` : "单路串行"}）`,
+          5,
+        );
+
+        const processOne = async (workId) => {
           const work = db.prepare("SELECT * FROM works WHERE id = ?").get(workId);
           if (!work) {
             failed.push({ workId, error: "作品不存在" });
+            completed += 1;
             logJob(job, `跳过不存在的作品：${workId}`);
-            continue;
+            return;
           }
-          const resolvedId = overrideAdapterId || (work.platform === "xhs" ? "xhs-mcp" : "douyin-dy");
+          const resolvedId =
+            overrideAdapterId ||
+            (work.platform === "xhs" ? "xhs-mcp" : hasTikHub ? "tikhub-douyin" : "douyin-dy");
           const adapter = getAdapter(resolvedId);
           if (!adapter || !adapter.capabilities.fetchComments) {
             failed.push({ workId, error: `平台 ${work.platform} 暂无可用评论采集适配器` });
+            completed += 1;
             logJob(job, `跳过 ${workId}：适配器 ${resolvedId} 不支持评论采集`);
-            continue;
+            return;
           }
-          const pct = Math.round(10 + ((i + 1) / workIds.length) * 85);
-          logJob(job, `[${i + 1}/${workIds.length}] (${work.platform}) 采集：${(work.title || work.platform_work_id).slice(0, 26)}`, pct);
           try {
             const items = await adapter.fetchComments({
               platformWorkId: work.platform_work_id,
@@ -128,16 +142,33 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
               stat.total,
               workId,
             );
-            succeeded.push({ workId, fetched: stat.total, inserted: stat.inserted });
-            logJob(job, `  ↳ 读到 ${stat.total} 条，新增入库 ${stat.inserted} 条（已自动去重）`);
+            succeeded.push({ workId, adapter: resolvedId, fetched: stat.total, inserted: stat.inserted });
+            completed += 1;
+            const pct = Math.round(10 + (completed / workIds.length) * 85);
+            logJob(
+              job,
+              `[${completed}/${workIds.length}] (${resolvedId}) ${(work.title || work.platform_work_id).slice(0, 22)} → 新增 ${stat.inserted}/${stat.total} 条`,
+              pct,
+            );
           } catch (error) {
             failed.push({ workId, error: error.message });
-            logJob(job, `  ↳ 失败（保留已采进度，可稍后重试）：${error.message}`);
+            completed += 1;
+            const pct = Math.round(10 + (completed / workIds.length) * 85);
+            logJob(job, `[${completed}/${workIds.length}] 失败（可稍后重试）：${error.message}`, pct);
           }
-        }
+        };
+
+        const workers = Array.from({ length: Math.min(concurrency, workIds.length) }, async () => {
+          while (cursorIdx < workIds.length) {
+            const wid = workIds[cursorIdx++];
+            await processOne(wid);
+          }
+        });
+        await Promise.all(workers);
 
         finishJob(job, {
           totalWorks: workIds.length,
+          concurrency,
           succeededCount: succeeded.length,
           failedCount: failed.length,
           totalFetched,

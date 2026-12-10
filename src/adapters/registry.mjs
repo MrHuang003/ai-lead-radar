@@ -1,5 +1,6 @@
 import { validateAdapter } from "./base.mjs";
 import { DouyinDyAdapter } from "./douyin-dy.mjs";
+import { TikHubDouyinAdapter } from "./tikhub-douyin.mjs";
 import { XhsMcpAdapter } from "./xhs-mcp.mjs";
 import { CsvImportAdapter } from "./csv-import.mjs";
 
@@ -26,6 +27,7 @@ export function listAdapters() {
 
 export function initDefaultAdapters() {
   if (!registry.size) {
+    registerAdapter(new TikHubDouyinAdapter());
     registerAdapter(new DouyinDyAdapter());
     registerAdapter(new XhsMcpAdapter());
     registerAdapter(new CsvImportAdapter());

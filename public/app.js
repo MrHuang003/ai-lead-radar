@@ -1323,6 +1323,10 @@ function fillSettings() {
   if ($("#setFeishuAppToken")) $("#setFeishuAppToken").value = s.feishuBitableAppToken || "";
   if ($("#setFeishuTableId")) $("#setFeishuTableId").value = s.feishuBitableTableId || "";
   if ($("#setXhsMcpUrl")) $("#setXhsMcpUrl").value = s.xhsMcpUrl || "http://127.0.0.1:18060/mcp";
+  if ($("#setTikhubApiKey")) $("#setTikhubApiKey").value = s.tikhubApiKey || "";
+  if ($("#setTikhubApiBase")) $("#setTikhubApiBase").value = s.tikhubApiBase || "https://api.tikhub.io";
+  if ($("#setTikhubConcurrency")) $("#setTikhubConcurrency").value = s.tikhubConcurrency ?? 5;
+  if ($("#workSearchAdapter") && s.tikhubApiKey) $("#workSearchAdapter").value = "tikhub-douyin";
   renderDyIndicator();
 }
 
@@ -1386,6 +1390,9 @@ async function saveSettings({ silent = false } = {}) {
         feishuBitableAppToken: $("#setFeishuAppToken")?.value || "",
         feishuBitableTableId: $("#setFeishuTableId")?.value || "",
         xhsMcpUrl: $("#setXhsMcpUrl")?.value || "",
+        tikhubApiKey: $("#setTikhubApiKey")?.value || "",
+        tikhubApiBase: $("#setTikhubApiBase")?.value || "https://api.tikhub.io",
+        tikhubConcurrency: Number($("#setTikhubConcurrency")?.value) || 5,
       },
     });
     state.settings = settings;
@@ -1913,6 +1920,17 @@ function bindEvents() {
       toast(error.message, "error");
     }
   });
+  if ($("#checkTikhubBtn")) {
+    $("#checkTikhubBtn").addEventListener("click", async () => {
+      try {
+        await saveSettings({ silent: true });
+        const res = await api("/api/adapters/tikhub-douyin/health");
+        toast(res.message || (res.ok ? "TikHub 已连通" : "TikHub 未连通"), res.ok ? "normal" : "error");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
+  }
 
   $("#leadFilters").addEventListener("click", (event) => {
     const chip = event.target.closest(".chip");
