@@ -98,7 +98,9 @@ flowchart TD
 │   │   └── migrate-json.mjs  # 旧 data/db.json 一次性迁移工具
 │   ├── adapters/
 │   │   ├── base.mjs          # 适配器标准接口与类型约束
+│   │   ├── registry.mjs      # 适配器注册表
 │   │   ├── douyin-dy.mjs     # 抖音本地浏览器适配器（由 lib/dy.mjs 迁移）
+│   │   ├── xhs-mcp.mjs       # 小红书合规适配器（对接 xiaohongshu-mcp）
 │   │   └── csv-import.mjs    # 通用 CSV/Excel 评论导入适配器
 │   ├── engine/
 │   │   ├── ai-pipeline.mjs   # AI 分片并发挑客与断点续跑引擎
@@ -301,6 +303,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 | 工具名 | 用途 | 关键入参 | 返回摘要 |
 | --- | --- | --- | --- |
+| `radar_get_status` | 查看工作台存储统计与适配器状态 | 无 | 作品/评论/线索总数、适配器列表与业务配置 |
 | `radar_search_works` | 按关键词采集作品入库 | `platform`, `keyword`, `limit` | 新增作品数与作品 ID 列表 |
 | `radar_collect_comments` | 采集指定作品的评论 | `workIds[]`, `limitPerWork` | 新增评论数与跳过重复数 |
 | `radar_score_comments` | 触发 AI 分片筛选 | `workIds[]` 或 `allPending` | 扫描条数、新增高/中意向客户数 |

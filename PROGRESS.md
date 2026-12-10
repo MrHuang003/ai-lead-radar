@@ -1,23 +1,31 @@
 # AI自动获客工作台 · 进度交接单
 
-最后更新：2026-12-10 16:48
+最后更新：2026-12-10 16:57
 
 ## 1. 当前进度
 
-- 阶段一（6/6）、阶段二（4/4）与 **阶段三首项 `T3.1`（小红书适配器接入，11/12 任务已完成！）** 均已全量实测通过，整个路线图仅剩最后一项 `T3.2`（Tauri 桌面端打包）！
-- 本轮 `T3.1` 新增 `XhsMcpAdapter`（`src/adapters/xhs-mcp.mjs`，对接社区合规 `xiaohongshu-mcp`），工作台现内置 `douyin-dy`、`xhs-mcp`、`csv-import` 三大适配器；作品库支持切换抖音/小红书搜索、批量采评论按作品平台自动路由、客户池支持按平台筛选与红绿平台徽标区分、设置页支持配置与检测小红书 MCP 连通性。
-- 本地服务 `http://127.0.0.1:4173` 由 Windows WMI 独立常驻运行（PID `6656`）。
+- **主路线图 12 项已完成 11 项（阶段一 6/6 + 阶段二 4/4 + 阶段三 `T3.1` 全绿）**，仅剩最后一项 `T3.2`（Tauri 桌面端打包与发布）。
+- 仓库 `https://github.com/MrHuang003/ai-lead-radar.git`（私有仓库，默认分支 `main`，已登记在 34 号项目线第 10 项）与本地同步一致，成熟后再一键转公开开源。
+- 核心能力已全部落地并实测通过：Node 原生 `node:sqlite`（8 张表，万条检索 `1.63ms`）、三大适配器（`douyin-dy` / `xhs-mcp` / `csv-import`）、方案 A 独立作品库+评论池、每批 60 条 AI 分片并发筛选+断点续跑+CSV 导出、安全触达自动熔断与演练日志、定时雷达增量监控、飞书/企微/钉钉群卡片与飞书多维表格去重同步、爆款原创仿写与本地内容库、零依赖双帧兼容 stdio MCP Server（通吃 WorkBuddy / Codex / Claude Code / Cursor / Antigravity）。
+- 本地服务 `http://127.0.0.1:4173` 当前由 Windows WMI 独立常驻运行（PID `6656`），脱离对话会话不掉线。
 
 ## 2. 最近改动与提交号
 
-- 本轮提交（`T3.1` 小红书适配器与双平台线索池）：新增 `src/adapters/xhs-mcp.mjs`；更新 `src/adapters/registry.mjs`、`src/db/client.mjs`、`src/routes/works-comments.mjs`、`server.mjs`、`package.json`、`public/index.html`、`public/app.js`、`PLAN.md`、`PROGRESS.md`（提交号见 `git log -n 1`）。
-- `8d9b947` / `368b9b2` / `6b4e456` / `6ee0e63`：完成阶段二全部 4 项（MCP Server、原创仿写、群卡片/飞书多维表格、定时雷达监控）。
+- `7c899b4`：`T3.1` 新增小红书适配器 `XhsMcpAdapter`、双平台作品搜采自动路由与客户池平台筛选（三宽无头实测通过）。
+- `8d9b947`：`T2.4` 落地零依赖双帧兼容 stdio MCP Server（`src/mcp/server.mjs`）及 `docs/MCP接入指南.md`（阶段二收官）。
+- `368b9b2`：`T2.3` 新增 `content_drafts` 本地内容库表与爆款原创仿写引擎。
+- `6b4e456`：`T2.2` 新增飞书/企微/钉钉群机器人推送与飞书多维表格按主页链接去重同步，挂入定时监控回调。
+- `6ee0e63`：`T2.1` 新增定时雷达与评论增量监控调度器（三轮去重实测通过）。
+- `c3fc095`：`T1.6` 新增安全触达队列自动熔断引擎与演练日志导出（阶段一收官）。
+- `93427d0` / `64c96cb` / `8671233` / `f13af39` / `d18f979` / `aeddc1e` / `964fa50`：完成私有仓建库推送及 `T1.1`～`T1.5`。
 
 ## 3. 遗留卡点或风险
 
-- 小红书真实线上抓取需用户本机启动社区 `xiaohongshu-mcp` 并扫码登录（本地 Mock HTTP MCP 端到端全链路与双平台去重已 100% 实测通过）。
-- 根目录尚存未跟踪旧文件 `进度.md`（内容已并入本文件），待用户确认后删除。
+- 小红书真实线上抓取需本机启动社区 `xiaohongshu-mcp` 并扫码登录；飞书多维表格线上写入需在设置页填入真实飞书应用凭据（两者的本地 HTTP Mock 端到端全链路与去重均已实测通过）。
+- 根目录尚存未跟踪旧文件 `进度.md`（内容已并入本文件），待下次确认后清理。
+- 仅剩 `T3.2`（Tauri 桌面端打包与跨平台构建脚本）待开发。
 
 ## 4. 下次开工第一步
 
-1. 领取整个计划的最后一项 **`T3.2`（Tauri 桌面端打包与发布）**：初始化 `src-tauri/` 轻量桌面壳与 GitHub Actions 跨平台自动构建脚本（打包 Windows `.exe`/`.msi` 与 macOS `.dmg`），实现双击即用。
+1. 领取 `PLAN.md` 最后一项 **`T3.2`（Tauri 桌面端打包与发布）**：在项目中初始化轻量 Tauri 桌面壳与 GitHub Actions 自动构建配置，支持双击启动内置本地服务与前端窗口，产出 Windows 与 macOS 安装包。
+2. 如准备公开开源，在 GitHub 仓库设置切为 Public 前复核一遍 `.gitignore` 与 `README.md` / `README.en.md`。
