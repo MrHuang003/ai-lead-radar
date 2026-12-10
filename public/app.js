@@ -136,8 +136,9 @@ function fmtDate(value) {
 }
 
 function switchTab(tab) {
-  const normalized = tab === "collect" ? "works" : tab;
-  const order = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "settings", "help"];
+  const aliasMap = { collect: "works", quick: "works", dm: "leads", script: "viral", help: "settings" };
+  const normalized = aliasMap[tab] || tab;
+  const order = ["home", "works", "comments", "leads", "monitor", "viral", "settings"];
   const dir = order.indexOf(normalized) >= order.indexOf(state.activeTab) ? 1 : -1;
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
@@ -205,8 +206,8 @@ function renderHome() {
     homeQuick.innerHTML = `
       <button class="mini-btn solid" data-home-go="works">搜同行作品</button>
       <button class="mini-btn solid" data-home-go="comments">采评论挑客户</button>
-      <button class="mini-btn solid" data-home-go="quick">一键获客</button>
-      <button class="mini-btn solid" data-home-go="leads">看客户库</button>`;
+      <button class="mini-btn solid" data-home-go="leads">看客户库</button>
+      <button class="mini-btn solid" data-home-go="viral">爆款仿写</button>`;
   }
   const homeBatches = $("#homeBatches");
   if (homeBatches) {
@@ -1918,7 +1919,6 @@ function bindEvents() {
       await loadContentDrafts();
     }
   });
-  if ($("#saveSettings")) $("#saveSettings").addEventListener("click", saveSettings);
   if ($("#saveSettingsTop")) $("#saveSettingsTop").addEventListener("click", saveSettings);
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);

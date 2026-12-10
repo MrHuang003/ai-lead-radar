@@ -545,7 +545,7 @@ const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助�
 - collect：一步快扫。按关键词搜作品、采评论、AI 挑客户。参数 keyword（必填）、commentLimit（可选，30/50/100，默认 30）。
 - search_works：只搜作品入库，不采评论。参数 keyword（必填）。
 - analyze_latest：对最新一批数据让 AI 挑客户。无参数。
-- nav：跳转到某个页面。参数 tab，取值 home/works/comments/dm/leads/quick/settings。
+- nav：跳转到某个页面。参数 tab，取值 home/works/comments/leads/monitor/viral/settings。
 - prepare_send：涉及给客户发私信或关注时用它。无参数，前端只会带用户去客户库，绝不自动发送。
 
 硬规则：
