@@ -58,6 +58,7 @@ npm run check
 本项目采用 3+1 跨窗口协作文档结构：
 
 - 架构、SQLite 表结构、适配器契约与 MCP 协议：[docs/SPEC.md](./docs/SPEC.md)
+- MCP 智能体接入指南（WorkBuddy / Codex / Claude Code / Cursor）：[docs/MCP接入指南.md](./docs/MCP接入指南.md)
 - 分阶段开发路线图与任务清单：[PLAN.md](./PLAN.md)
 - 当前进度与交接快照：[PROGRESS.md](./PROGRESS.md)
 - AI 协作与开发红线：[AGENTS.md](./AGENTS.md)
