@@ -32,7 +32,7 @@ import {
   openProfile,
   sendChat,
 } from "./lib/dy.mjs";
-import { runAi, detectProviders, buildPrompt } from "./lib/ai.mjs";
+import { runAi, runChat, detectProviders, buildPrompt } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
@@ -510,6 +510,43 @@ app.post("/api/settings", (req, res) => {
   if (typeof body.dryRun === "boolean") patch.dryRun = body.dryRun;
   if (typeof body.autoNotifyOnMonitor === "boolean") patch.autoNotifyOnMonitor = body.autoNotifyOnMonitor;
   res.json({ settings: setSettings(patch), providers: detectProviders(getSettings()) });
+});
+
+const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助手。你的职责是：根据用户当前在工具里的数据，用大白话给下一步建议、解释怎么操作，或给出具体要跑的动作清单。
+
+重要规则：
+1. 你只能给方案和步骤，绝不直接执行任何对外动作（搜作品、采评论、私信、关注、推送群提醒等），也不声称自己已经执行了。
+2. 涉及私信、关注、对外推送时，必须提醒用户走「人在回路」：先演练、人工确认后才发；单号每日上限、随机延迟由工具自动控制。
+3. 不要说教、不写长篇背景，直接给可操作的一两步。
+4. 需要知道数据现状时，参考我随消息附带的最新工作台状态。
+5. 用中文回复。`;
+
+app.post("/api/chat", async (req, res) => {
+  const message = String(req.body?.message || "").trim();
+  if (!message) return res.status(400).json({ error: "消息不能为空。" });
+  try {
+    const settings = getSettings();
+    const leads = listLeads();
+    const stats = getDbStats();
+    const snapshot = {
+      settings: { industry: settings.industry, business: settings.business, aiMode: settings.aiMode },
+      counts: {
+        works: stats.works || 0,
+        comments: stats.comments || 0,
+        leads: leads.length,
+        new: leads.filter((l) => l.status === "new").length,
+        contacted: leads.filter((l) => l.status === "contacted").length,
+        sentToday: sendsToday(),
+      },
+      queue: sendEngine.getState().queue.length,
+      queuePaused: sendEngine.getState().paused,
+    };
+    const prompt = `${CHAT_SYSTEM_PROMPT}\n\n【当前工作台状态】\n${JSON.stringify(snapshot, null, 2)}\n\n【用户说的话】\n${message}`;
+    const result = await runChat({ settings, prompt, cwd: root });
+    res.json({ ok: true, provider: result.provider, text: result.text, snapshot });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 app.use((req, res, next) => {

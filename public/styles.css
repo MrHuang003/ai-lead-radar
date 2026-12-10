@@ -113,7 +113,7 @@ input, textarea { caret-color: var(--accent); }
 /* ---------- 布局骨架：悬浮毛玻璃侧栏 + 主区 ---------- */
 .app {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr) 360px;
   gap: 10px;
   align-items: start;
   padding: 10px;
@@ -204,7 +204,11 @@ input, textarea { caret-color: var(--accent); }
   transition: color .16s ease, background-color .16s ease;
 }
 .nav-item:hover { color: var(--ink); }
-.nav-item.active { color: var(--ink); font-weight: 500; }
+.nav-item.active {
+  color: var(--ink);
+  font-weight: 500;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
 .nav-icon { width: 18px; height: 18px; flex: none; color: inherit; }
 .nav-item.active .nav-icon { color: var(--accent); }
 
@@ -310,6 +314,112 @@ input, textarea { caret-color: var(--accent); }
 }
 .topbar-title { font-size: 12px; letter-spacing: .08em; color: var(--muted); }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
+
+/* ---------- 右侧常驻 AI 对话面板 ---------- */
+.ai-panel {
+  position: sticky;
+  top: 10px;
+  height: calc(100vh - 20px);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--r-side);
+  border: .5px solid var(--m-line);
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+  transition: width .28s cubic-bezier(.22, 1, .36, 1), opacity .2s ease;
+}
+.ai-panel.collapsed {
+  width: 46px;
+}
+.ai-panel.collapsed .ai-head-title span:last-child,
+.ai-panel.collapsed .ai-body,
+.ai-panel.collapsed .ai-foot {
+  display: none;
+}
+.ai-panel.collapsed .ai-head {
+  justify-content: center;
+  padding: 12px 0;
+}
+.ai-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 14px 10px;
+  flex: none;
+}
+.ai-head-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ai-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+.ai-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.ai-msg {
+  max-width: 92%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.ai-msg-ai {
+  align-self: flex-start;
+  background: var(--inner);
+  color: var(--ink);
+  border-top-left-radius: 4px;
+}
+.ai-msg-user {
+  align-self: flex-end;
+  background: var(--accent);
+  color: #fff;
+  border-top-right-radius: 4px;
+}
+.ai-msg p { margin: 0; }
+.ai-msg.error { background: color-mix(in srgb, var(--crit) 14%, transparent); color: var(--crit); }
+.ai-foot {
+  display: flex;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px 14px 14px;
+  flex: none;
+  border-top: .5px solid var(--m-line);
+}
+.ai-foot textarea {
+  flex: 1;
+  min-width: 0;
+  resize: none;
+  border: .5px solid var(--m-line);
+  border-radius: var(--r-ctrl);
+  background: var(--inner);
+  color: var(--ink);
+  padding: 9px 10px;
+  font: 13px/1.5 var(--font-sans);
+  outline: none;
+}
+.ai-foot textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+.ai-foot .primary-btn { flex: none; }
 
 .pill {
   padding: 5px 11px;
@@ -1098,6 +1208,7 @@ pre[data-draft-body] {
 
 /* ---------- 响应式：半屏（约 960） ---------- */
 @media (max-width: 960px) {
+  .app { grid-template-columns: 240px minmax(0, 1fr) 300px; }
   .main { padding: 0 16px 56px; }
   .topbar { margin: 0 -16px 14px; padding: 0 16px; }
   .page-head { flex-direction: column; align-items: flex-start; gap: 14px; }
@@ -1166,6 +1277,25 @@ pre[data-draft-body] {
   .topbar-title { display: none; }
   .brand-name { display: none; }
   .brand-mark { width: 30px; height: 30px; border-radius: 9px; }
+
+  .ai-panel {
+    position: fixed;
+    right: 12px;
+    bottom: 72px;
+    z-index: 60;
+    width: 300px;
+    max-width: calc(100vw - 24px);
+    height: auto;
+    max-height: 60vh;
+    top: auto;
+  }
+  .ai-panel.collapsed {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+  }
+  .ai-panel.collapsed .ai-head-title { display: none; }
+  .ai-panel.collapsed .ai-head { justify-content: center; padding: 0; height: 100%; }
 
   .search-bar { padding: 6px; gap: 6px; }
   .search-bar input { flex-basis: 100%; font-size: 16px; }

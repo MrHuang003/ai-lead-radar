@@ -119,7 +119,6 @@ function moveThumb(box, thSel = ".thumb", actSel = ".active", prev = false) {
 
 function refreshAllThumbs() {
   const reduce = prefersReducedMotion();
-  moveThumb($("#nav"), ".thumb", ".active", reduce);
   $$(".chips").forEach((box) => moveThumb(box, ".thumb", ".active", reduce));
 }
 
@@ -144,7 +143,6 @@ function switchTab(tab) {
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
   $$(".mobile-tab").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
-  moveThumb($("#nav"), ".thumb", ".active", prefersReducedMotion());
   $$(".view").forEach((view) => view.classList.add("hidden"));
   const nextView = $(`#view-${normalized}`);
   if (!nextView) return;
@@ -1537,6 +1535,15 @@ function initCustomSelects() {
         childList: true,
       });
     }
+    select.tabIndex = -1;
+    const ownerLabel = select.closest("label");
+    if (ownerLabel) {
+      ownerLabel.addEventListener("click", (event) => {
+        if (event.target.closest(".ms-btn, .ms-panel")) return;
+        event.preventDefault();
+        btn.click();
+      });
+    }
     syncSelectLabel(select);
   });
 }
@@ -1946,3 +1953,70 @@ async function boot() {
 }
 
 boot();
+
+/* ---------------- 右侧 AI 对话面板 ---------------- */
+
+function appendAiMessage(role, text, tone = "") {
+  const body = $("#aiBody");
+  if (!body) return;
+  const node = document.createElement("div");
+  node.className = `ai-msg ${role === "user" ? "ai-msg-user" : "ai-msg-ai"}${tone ? ` ${tone}` : ""}`;
+  const p = document.createElement("p");
+  p.textContent = text;
+  node.appendChild(p);
+  body.appendChild(node);
+  body.scrollTop = body.scrollHeight;
+  return node;
+}
+
+async function sendAiMessage() {
+  const input = $("#aiInput");
+  const button = $("#aiSendBtn");
+  const message = input.value.trim();
+  if (!message) return;
+  input.value = "";
+  appendAiMessage("user", message);
+  const thinking = appendAiMessage("ai", "正在想…");
+  button.disabled = true;
+  try {
+    const res = await api("/api/chat", { method: "POST", body: { message } });
+    thinking.querySelector("p").textContent = res.text || "（AI 没返回内容）";
+  } catch (error) {
+    thinking.querySelector("p").textContent = "";
+    thinking.classList.add("error");
+    thinking.querySelector("p").textContent = error.message;
+  } finally {
+    button.disabled = false;
+    input.focus();
+    const body = $("#aiBody");
+    if (body) body.scrollTop = body.scrollHeight;
+  }
+}
+
+function bindAiPanel() {
+  const panel = $("#aiPanel");
+  const collapseBtn = $("#aiCollapseBtn");
+  if (!panel || !collapseBtn) return;
+  const stateKey = "aiLeadPanelCollapsed";
+  const applyCollapsed = (collapsed) => {
+    panel.classList.toggle("collapsed", collapsed);
+    try {
+      localStorage.setItem(stateKey, collapsed ? "1" : "0");
+    } catch {}
+  };
+  try {
+    if (localStorage.getItem(stateKey) === "1") applyCollapsed(true);
+  } catch {}
+  collapseBtn.addEventListener("click", () => {
+    applyCollapsed(!panel.classList.contains("collapsed"));
+  });
+  $("#aiSendBtn").addEventListener("click", sendAiMessage);
+  $("#aiInput").addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      sendAiMessage();
+    }
+  });
+}
+
+bindAiPanel();
