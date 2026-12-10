@@ -707,3 +707,5 @@ button { cursor: pointer; }
   background: #fdf2f2;
   color: #7c2424;
 }
+#view-settings,
+#view-settings .panel { min-width: 0; max-width: 100%; overflow: hidden; }

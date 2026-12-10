@@ -87,7 +87,10 @@ function switchTab(tab) {
     fillViralBatches();
     loadViralPreview();
   }
-  if (normalized === "settings") fillSettings();
+  if (normalized === "settings") {
+    fillSettings();
+    loadMonitors();
+  }
 }
 
 function updateStatusBar() {
@@ -894,6 +897,87 @@ async function loginDy() {
   }
 }
 
+/* ---------------- monitors (T2.1) ---------------- */
+
+async function loadMonitors() {
+  const tbody = $("#monitorsTbody");
+  if (!tbody) return;
+  try {
+    const data = await api("/api/monitors");
+    const list = data.monitors || [];
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ink-3)">还没有监控任务。上面添加一个关键词雷达或作品链接即可定时自动跑。</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list
+      .map(
+        (m) => `
+        <tr>
+          <td><span class="plat-tag ${m.type === "keyword_radar" ? "" : "csv"}">${m.type === "keyword_radar" ? "关键词雷达" : "评论监控"}</span></td>
+          <td class="comment-content-cell">${escapeHtml(m.target)}</td>
+          <td>${escapeHtml(m.cron_expr)}</td>
+          <td>${escapeHtml(m.last_status || "未运行")}${m.last_run_at ? `<div class="work-kw-sub">${fmtDate(m.last_run_at)}</div>` : ""}</td>
+          <td>
+            <div class="works-actions" style="gap:6px">
+              <button class="mini-btn" data-mon-action="run" data-id="${escapeHtml(m.id)}">试跑</button>
+              <button class="mini-btn" data-mon-action="toggle" data-id="${escapeHtml(m.id)}" data-enabled="${m.enabled ? "1" : "0"}">${m.enabled ? "暂停" : "启用"}</button>
+              <button class="mini-btn" data-mon-action="delete" data-id="${escapeHtml(m.id)}">删</button>
+            </div>
+          </td>
+        </tr>`,
+      )
+      .join("");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+async function addMonitor() {
+  const target = $("#monTarget").value.trim();
+  if (!target) {
+    toast("请先填写监控关键词或作品链接", "error");
+    return;
+  }
+  try {
+    await api("/api/monitors", {
+      method: "POST",
+      body: {
+        type: $("#monType").value,
+        target,
+        cronExpr: $("#monCron").value,
+      },
+    });
+    $("#monTarget").value = "";
+    toast("监控任务已添加");
+    await loadMonitors();
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+async function onMonitorAction(action, id, enabled) {
+  try {
+    if (action === "toggle") {
+      await api(`/api/monitors/${id}`, { method: "PATCH", body: { enabled: enabled !== "1" } });
+      await loadMonitors();
+    } else if (action === "delete") {
+      await api(`/api/monitors/${id}`, { method: "DELETE" });
+      toast("已删除监控任务");
+      await loadMonitors();
+    } else if (action === "run") {
+      const { job } = await api(`/api/monitors/${id}/run`, { method: "POST" });
+      toast("监控试跑已启动，请稍候…");
+      const done = await pollJob(job.id);
+      if (done.status === "error") toast(done.error || "监控试跑失败", "error");
+      else toast(done.result?.summary || "监控试跑完成");
+      await loadMonitors();
+      await loadState();
+    }
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
 /* ---------------- events ---------------- */
 
 function bindEvents() {
@@ -1064,6 +1148,12 @@ function bindEvents() {
   $("#viralBatch").addEventListener("change", loadViralPreview);
   $("#saveSettings").addEventListener("click", saveSettings);
   $("#loginBtn").addEventListener("click", loginDy);
+  $("#addMonitorBtn").addEventListener("click", addMonitor);
+  $("#monitorsTbody").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-mon-action]");
+    if (!btn) return;
+    onMonitorAction(btn.dataset.monAction, btn.dataset.id, btn.dataset.enabled);
+  });
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {

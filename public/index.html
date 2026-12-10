@@ -352,6 +352,42 @@
               </div>
             </section>
           </div>
+
+          <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
+            <div class="toolbar" style="margin-bottom:12px">
+              <div>
+                <h2 style="margin:0">定时雷达与评论增量监控</h2>
+                <p class="panel-note" style="margin:4px 0 0">按周期只抓增量新评论并自动挑客，重复运行不重复入库、不重复提醒。</p>
+              </div>
+            </div>
+            <div class="works-actions" style="margin-bottom:14px">
+              <select class="mini-select" id="monType">
+                <option value="keyword_radar">关键词雷达</option>
+                <option value="work_comments">指定作品评论监控</option>
+              </select>
+              <input class="mini-search" id="monTarget" type="text" placeholder="填关键词或作品链接" style="flex:1;min-width:120px" />
+              <select class="mini-select" id="monCron">
+                <option value="every:60m">每 1 小时</option>
+                <option value="every:30m">每 30 分钟</option>
+                <option value="0 9,20 * * *">每天 9:00 与 20:00</option>
+              </select>
+              <button class="primary-btn small" id="addMonitorBtn">新增监控</button>
+            </div>
+            <div class="data-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width:110px">类型</th>
+                    <th>监控目标</th>
+                    <th style="width:120px">周期</th>
+                    <th style="width:180px">最近执行结果</th>
+                    <th style="width:168px">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="monitorsTbody"></tbody>
+              </table>
+            </div>
+          </section>
         </section>
       </main>
     </div>

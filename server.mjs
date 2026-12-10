@@ -37,12 +37,18 @@ import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
 import { createPipelineRouter } from "./src/routes/pipeline.mjs";
+import { createMonitorsRouter } from "./src/routes/monitors.mjs";
 import { SendQueueEngine, buildSendReportCsv } from "./src/engine/send-queue.mjs";
+import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
 import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT || 4173);
+const jobs = new Map();
+const sendEngine = new SendQueueEngine();
+const monitorScheduler = new MonitorScheduler({ cwd: root });
+let statusCache = { at: 0, value: null };
 
 initDefaultAdapters();
 app.use(express.json({ limit: "10mb" }));
@@ -72,10 +78,17 @@ app.use(
     rootDir: root,
   }),
 );
+app.use(
+  createMonitorsRouter({
+    scheduler: monitorScheduler,
+    newJob,
+    logJob: log,
+    finishJob,
+    failJob,
+  }),
+);
 
-const jobs = new Map();
-const sendEngine = new SendQueueEngine();
-let statusCache = { at: 0, value: null };
+// 状态与引擎实例已在顶部初始化
 
 function newJob(type) {
   const job = {
@@ -462,5 +475,6 @@ app.use((req, res, next) => {
 app.listen(PORT, "127.0.0.1", () => {
   const url = `http://127.0.0.1:${PORT}`;
   setMeta("lastStartAt", new Date().toISOString());
+  monitorScheduler.start(60_000);
   console.log(`AI 获客面板已启动：${url}`);
 });
