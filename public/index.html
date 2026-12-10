@@ -41,8 +41,8 @@
             <span class="nav-index">04</span>
             <span>爆款拆解</span>
           </button>
+          <div class="nav-divider"></div>
           <button class="nav-item" data-tab="settings">
-            <span class="nav-index">05</span>
             <span>设置</span>
           </button>
         </nav>
@@ -117,7 +117,10 @@
                 <div class="progress-label" id="progressPhase">准备中</div>
                 <div class="progress-sub" id="progressSub">正在连接抖音</div>
               </div>
-              <div class="progress-percent" id="progressPercent">0%</div>
+              <div class="progress-right">
+                <div class="progress-percent" id="progressPercent">0%</div>
+                <button class="progress-toggle" id="progressToggle" type="button" aria-expanded="false">过程</button>
+              </div>
             </div>
             <div class="progress-track"><i id="progressBar"></i></div>
             <div class="progress-log" id="progressLog"></div>
@@ -199,7 +202,10 @@
                 <div class="progress-label" id="commentProgressPhase">准备筛选</div>
                 <div class="progress-sub" id="commentProgressSub">每批 60 条分片处理，支持断点续跑</div>
               </div>
-              <div class="progress-percent" id="commentProgressPercent">0%</div>
+              <div class="progress-right">
+                <div class="progress-percent" id="commentProgressPercent">0%</div>
+                <button class="progress-toggle" id="commentProgressToggle" type="button" aria-expanded="false">过程</button>
+              </div>
             </div>
             <div class="progress-track"><i id="commentProgressBar"></i></div>
             <div class="progress-log" id="commentProgressLog"></div>
@@ -293,7 +299,6 @@
               <h1>设置</h1>
               <p>这些设置只存在这台电脑上，不会上传。</p>
             </div>
-            <button class="primary-btn small" id="saveSettings">保存设置</button>
           </div>
 
           <div class="settings-layout">
@@ -396,6 +401,10 @@
             <section class="panel">
               <h2>抖音登录</h2>
               <p class="panel-note">工具会单独开一个 Chrome 窗口，用抖音小号扫码。登录状态会记住。</p>
+              <div class="hint-box">
+                <strong>怎么接？</strong>
+                <p>抖音：点下面「打开扫码登录」，用抖音小号扫码即可，不用填任何地址。小红书：先在本机跑一条命令 <code>npx xiaohongshu-mcp</code> 启动本地服务，再在弹出窗口扫码；没跑就显示「未接」。</p>
+              </div>
               <div class="dy-panel">
                 <div class="dy-indicator" id="dyIndicator"><i></i><span>检查中</span></div>
                 <button class="ghost-btn" id="loginBtn">打开扫码登录</button>
@@ -417,6 +426,10 @@
           <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
             <h2 style="margin-top:0">群机器人提醒与飞书多维表格同步</h2>
             <p class="panel-note">配置后，雷达监控发现新客户时自动推送卡片并按主页链接去重追加到飞书多维表格。</p>
+            <div class="hint-box">
+              <strong>怎么接？三步就行（没有扫码，这类机器人本来就是地址制）</strong>
+              <p>① 在飞书 / 企业微信 / 钉钉的群里「添加群机器人」，复制它给的 Webhook 地址；② 粘贴到下面并保存；③ 点「发送测试卡片」，群里收到卡片就通了。</p>
+            </div>
             <div class="field-row">
               <label class="field">
                 <span>群机器人类型</span>
@@ -432,26 +445,29 @@
                 <input id="setWebhookUrl" type="text" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
               </label>
             </div>
-            <div class="field-row">
-              <label class="field">
-                <span>飞书 App ID</span>
-                <input id="setFeishuAppId" type="text" placeholder="cli_..." />
-              </label>
-              <label class="field">
-                <span>飞书 App Secret</span>
-                <input id="setFeishuAppSecret" type="password" placeholder="仅存本机 SQLite" />
-              </label>
-            </div>
-            <div class="field-row">
-              <label class="field">
-                <span>多维表格 App Token</span>
-                <input id="setFeishuAppToken" type="text" placeholder="bascn..." />
-              </label>
-              <label class="field">
-                <span>数据表 Table ID</span>
-                <input id="setFeishuTableId" type="text" placeholder="tbl..." />
-              </label>
-            </div>
+            <details class="settings-adv">
+              <summary>高级：同步到飞书多维表格（可选，不填不影响群提醒）</summary>
+              <div class="field-row">
+                <label class="field">
+                  <span>飞书 App ID</span>
+                  <input id="setFeishuAppId" type="text" placeholder="cli_..." />
+                </label>
+                <label class="field">
+                  <span>飞书 App Secret</span>
+                  <input id="setFeishuAppSecret" type="password" placeholder="仅存本机 SQLite" />
+                </label>
+              </div>
+              <div class="field-row">
+                <label class="field">
+                  <span>多维表格 App Token</span>
+                  <input id="setFeishuAppToken" type="text" placeholder="bascn..." />
+                </label>
+                <label class="field">
+                  <span>数据表 Table ID</span>
+                  <input id="setFeishuTableId" type="text" placeholder="tbl..." />
+                </label>
+              </div>
+            </details>
             <div class="works-actions" style="margin-top:10px">
               <button class="ghost-btn small" id="testWebhookBtn">发送测试卡片</button>
               <button class="ghost-btn small" id="syncBitableBtn">同步当前客户到飞书表</button>

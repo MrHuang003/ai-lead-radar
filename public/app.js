@@ -123,6 +123,12 @@ function refreshAllThumbs() {
   $$(".chips").forEach((box) => moveThumb(box, ".thumb", ".active", reduce));
 }
 
+function openSettingsPanel(panel) {
+  switchTab("settings");
+  const btn = document.querySelector(`#settingsNav [data-panel="${panel}"]`);
+  if (btn) btn.click();
+}
+
 function fmtDate(value) {
   if (!value) return "";
   const date = new Date(value);
@@ -279,7 +285,11 @@ function renderBatches() {
 function showProgress(job) {
   $("#progressCard").classList.remove("hidden");
   $("#progressPhase").textContent = job.phase || "处理中";
-  $("#progressSub").textContent = job.status === "error" ? "出错了" : job.status === "done" ? "完成" : "正在跑，别关页面";
+  $("#progressSub").textContent = job.status === "error"
+    ? "出错了"
+    : job.logs && job.logs.length
+      ? job.logs[job.logs.length - 1].message
+      : job.status === "done" ? "完成" : "正在跑，别关页面";
   $("#progressPercent").textContent = `${job.percent || 0}%`;
   $("#progressBar").style.width = `${job.percent || 0}%`;
   $("#progressLog").innerHTML = (job.logs || [])
@@ -571,7 +581,11 @@ async function submitCsvImport() {
 function showCommentProgress(job) {
   $("#commentProgressCard").classList.remove("hidden");
   $("#commentProgressPhase").textContent = job.phase || "分片筛选中";
-  $("#commentProgressSub").textContent = job.status === "error" ? "出错了（剩余分片保留 pending 可重跑）" : job.status === "done" ? "本轮分片筛选完成" : "每批 60 条分片处理中…";
+  $("#commentProgressSub").textContent = job.status === "error"
+    ? "出错了（剩余分片保留 pending 可重跑）"
+    : job.logs && job.logs.length
+      ? job.logs[job.logs.length - 1].message
+      : job.status === "done" ? "本轮分片筛选完成" : "每批 60 条分片处理中…";
   $("#commentProgressPercent").textContent = `${job.percent || 0}%`;
   $("#commentProgressBar").style.width = `${job.percent || 0}%`;
   $("#commentProgressLog").innerHTML = (job.logs || [])
@@ -1363,12 +1377,22 @@ function bindEvents() {
 
   const topbarDy = $("#topbarDy");
   if (topbarDy) {
-    topbarDy.addEventListener("click", () => switchTab("settings"));
+    topbarDy.addEventListener("click", () => openSettingsPanel("platform"));
   }
   const topbarXhs = $("#topbarXhs");
   if (topbarXhs) {
-    topbarXhs.addEventListener("click", () => switchTab("settings"));
+    topbarXhs.addEventListener("click", () => openSettingsPanel("platform"));
   }
+  [["#progressToggle", "#progressCard"], ["#commentProgressToggle", "#commentProgressCard"]].forEach(([toggleSel, cardSel]) => {
+    const toggle = $(toggleSel);
+    const card = $(cardSel);
+    if (toggle && card) {
+      toggle.addEventListener("click", () => {
+        const open = card.classList.toggle("open");
+        toggle.setAttribute("aria-expanded", String(open));
+      });
+    }
+  });
 
   window.addEventListener("resize", debounce(refreshAllThumbs, 120));
   if (document.fonts && document.fonts.ready) {
@@ -1647,7 +1671,7 @@ function bindEvents() {
       await loadContentDrafts();
     }
   });
-  $("#saveSettings").addEventListener("click", saveSettings);
+  if ($("#saveSettings")) $("#saveSettings").addEventListener("click", saveSettings);
   if ($("#saveSettingsBottom")) $("#saveSettingsBottom").addEventListener("click", saveSettings);
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);
