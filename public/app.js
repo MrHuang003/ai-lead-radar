@@ -137,7 +137,7 @@ function fmtDate(value) {
 
 function switchTab(tab) {
   const normalized = tab === "collect" ? "works" : tab;
-  const order = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "agent", "settings", "help"];
+  const order = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "settings", "help"];
   const dir = order.indexOf(normalized) >= order.indexOf(state.activeTab) ? 1 : -1;
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
@@ -166,7 +166,6 @@ function switchTab(tab) {
     leads: "客户库",
     quick: "一键获客",
     viral: "爆款仿写",
-    agent: "Agent 与接口",
     settings: "账号与设置",
     help: "使用说明",
   };
@@ -185,7 +184,6 @@ function switchTab(tab) {
     loadContentDrafts();
   }
   if (normalized === "monitor") loadMonitors();
-  if (normalized === "agent") fillSettings();
   if (normalized === "settings") {
     fillSettings();
     loadMonitors();
@@ -275,27 +273,6 @@ async function loadDm() {
   }
 }
 
-async function saveAgentSettings() {
-  try {
-    const { settings, providers } = await api("/api/settings", {
-      method: "POST",
-      body: {
-        aiMode: $("#setAiMode").value,
-        apiBase: $("#setApiBase").value,
-        apiModel: $("#setApiModel").value,
-        apiKey: $("#setApiKey").value,
-      },
-    });
-    state.settings = settings;
-    state.providers = providers;
-    updateStatusBar();
-    fillSettings();
-    toast("AI 与接口设置已保存");
-  } catch (error) {
-    toast(error.message, "error");
-  }
-}
-
 async function probeMagpie() {
   const status = $("#magpieStatus");
   const select = $("#magpieModel");
@@ -323,7 +300,7 @@ async function applyMagpie() {
     toast("先探测并选一个模型", "error");
     return;
   }
-  const base = $("#magpieBase").value.trim();
+  const base = "http://127.0.0.1:3425/v1";
   try {
     const { settings, providers } = await api("/api/settings", {
       method: "POST",
@@ -331,6 +308,10 @@ async function applyMagpie() {
     });
     state.settings = settings;
     state.providers = providers;
+    $("#setAiMode").value = "api";
+    $("#setApiBase").value = base;
+    $("#setApiModel").value = model;
+    $("#setApiKey").value = "";
     fillSettings();
     updateStatusBar();
     toast(`已接入 Magpie：${model}`);
@@ -440,7 +421,7 @@ async function loadState() {
   state.dy = data.dy;
   renderBatches();
   updateStatusBar();
-  if (state.activeTab === "settings" || state.activeTab === "agent") fillSettings();
+  if (state.activeTab === "settings") fillSettings();
   if (state.activeTab === "home") renderHome();
 }
 
@@ -1938,11 +1919,10 @@ function bindEvents() {
     }
   });
   if ($("#saveSettings")) $("#saveSettings").addEventListener("click", saveSettings);
-  if ($("#saveSettingsBottom")) $("#saveSettingsBottom").addEventListener("click", saveSettings);
+  if ($("#saveSettingsTop")) $("#saveSettingsTop").addEventListener("click", saveSettings);
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);
   $("#scriptGenBtn").addEventListener("click", generateScript);
-  if ($("#agentSaveBtn")) $("#agentSaveBtn").addEventListener("click", saveAgentSettings);
   if ($("#magpieProbeBtn")) $("#magpieProbeBtn").addEventListener("click", probeMagpie);
   if ($("#magpieApplyBtn")) $("#magpieApplyBtn").addEventListener("click", applyMagpie);
   $("#homeQuick").addEventListener("click", (event) => {
@@ -1989,7 +1969,7 @@ async function boot() {
     await Promise.all([loadWorks(), loadComments()]);
     refreshXhsStatus();
     const initial = location.hash.replace("#", "");
-    const valid = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "agent", "settings", "help", "collect"];
+    const valid = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "settings", "help", "collect"];
     switchTab(valid.includes(initial) ? initial : "home");
     refreshAllThumbs();
   } catch (error) {
@@ -2024,8 +2004,7 @@ async function sendAiMessage() {
   const thinking = appendAiMessage("ai", "正在想…");
   button.disabled = true;
   try {
-    const overrideModel = $("#aiModelSelect")?.value || "";
-    const res = await api("/api/chat", { method: "POST", body: { message, model: overrideModel } });
+    const res = await api("/api/chat", { method: "POST", body: { message } });
     thinking.querySelector("p").textContent = res.reply || "（AI 没返回内容）";
     if (res.actions && res.actions.length) await runAiActions(res.actions);
   } catch (error) {
@@ -2098,17 +2077,6 @@ function bindAiPanel() {
   collapseBtn.addEventListener("click", () => {
     applyCollapsed(!panel.classList.contains("collapsed"));
   });
-  const modelSelect = $("#aiModelSelect");
-  if (modelSelect) {
-    modelSelect.addEventListener("change", () => {
-      const value = modelSelect.value;
-      if (value) {
-        appendAiMessage("ai", `已切到 ${value}，下一条消息用这个模型。`, "warn");
-      } else {
-        appendAiMessage("ai", "已切回「跟随设置」模式。", "warn");
-      }
-    });
-  }
   $("#aiSendBtn").addEventListener("click", sendAiMessage);
   $("#aiInput").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
