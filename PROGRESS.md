@@ -11,8 +11,8 @@
 
 ## 2. 最近改动与提交号
 
-- 本轮提交（设置弹窗改版 + 仿写免 Key）：更新 `public/index.html`、`public/app.js`、`public/styles.css`、`src/engine/viral.mjs`、`PROGRESS.md`（提交号见 `git log -n 1`）。
-- 上一轮：接入 `TikHubDouyinAdapter` + 5 路并发评论采集。
+- `072d0b5`（设置弹窗改版 + 仿写免 Key）：更新 `public/index.html`、`public/app.js`、`public/styles.css`、`src/engine/viral.mjs`、`PROGRESS.md`。
+- `ac52c20`：接入 `TikHubDouyinAdapter` + 5 路并发评论采集。
 - `849c39b` / `abcf0ce` / `dc16210` / `d5b8c79`：完成 AI 折叠铺满修复、弹窗滚动锁与即时自动保存、8 项黄金导航与居中设置弹窗、方案 2 清修与 Magpie 实测。
 
 ## 3. 遗留卡点或风险
