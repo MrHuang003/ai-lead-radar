@@ -82,6 +82,26 @@ const monitorScheduler = new MonitorScheduler({
     }
   },
 });
+
+const MAGPIE_BASE = "http://127.0.0.1:3425";
+
+async function probeMagpie() {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const response = await fetch(`${MAGPIE_BASE}/v1/models`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!response.ok) return { ok: false, error: `Magpie 返回 ${response.status}` };
+    const json = await response.json();
+    const models = (json.data || [])
+      .map((m) => m.id)
+      .filter((id) => /^(trae-cn|codearts|workbuddy|codex)\//.test(id) || /^group\//.test(id))
+      .sort();
+    return { ok: true, base: MAGPIE_BASE, models };
+  } catch (error) {
+    return { ok: false, error: error.name === "AbortError" ? "本机没有 Magpie 在跑（127.0.0.1:3425 连不上）" : error.message };
+  }
+}
 let statusCache = { at: 0, value: null };
 
 initDefaultAdapters();
@@ -472,6 +492,10 @@ app.post("/api/dy/login", async (_req, res) => {
 
 app.get("/api/settings", (_req, res) => {
   res.json({ settings: getSettings(), providers: detectProviders(getSettings()) });
+});
+
+app.get("/api/magpie/probe", async (_req, res) => {
+  res.json(await probeMagpie());
 });
 
 app.post("/api/settings", (req, res) => {

@@ -296,6 +296,49 @@ async function saveAgentSettings() {
   }
 }
 
+async function probeMagpie() {
+  const status = $("#magpieStatus");
+  const select = $("#magpieModel");
+  status.textContent = "探测中…";
+  try {
+    const res = await api("/api/magpie/probe");
+    if (!res.ok) {
+      status.textContent = `不可用：${res.error || "未知错误"}`;
+      select.innerHTML = `<option value="">先探测再选</option>`;
+      return;
+    }
+    status.textContent = `已连接，${res.models.length} 个可用模型`;
+    select.innerHTML = res.models
+      .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+      .join("");
+    toast("Magpie 已连接");
+  } catch (error) {
+    status.textContent = `不可用：${error.message}`;
+  }
+}
+
+async function applyMagpie() {
+  const model = $("#magpieModel").value;
+  if (!model) {
+    toast("先探测并选一个模型", "error");
+    return;
+  }
+  const base = $("#magpieBase").value.trim();
+  try {
+    const { settings, providers } = await api("/api/settings", {
+      method: "POST",
+      body: { aiMode: "api", apiBase: base, apiModel: model, apiKey: "" },
+    });
+    state.settings = settings;
+    state.providers = providers;
+    fillSettings();
+    updateStatusBar();
+    toast(`已接入 Magpie：${model}`);
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
 async function generateScript() {
   const topic = $("#scriptTopic").value.trim() || state.settings.industry || "本地服务";
   const button = $("#scriptGenBtn");
@@ -1900,6 +1943,8 @@ function bindEvents() {
   $("#addMonitorBtn").addEventListener("click", addMonitor);
   $("#scriptGenBtn").addEventListener("click", generateScript);
   if ($("#agentSaveBtn")) $("#agentSaveBtn").addEventListener("click", saveAgentSettings);
+  if ($("#magpieProbeBtn")) $("#magpieProbeBtn").addEventListener("click", probeMagpie);
+  if ($("#magpieApplyBtn")) $("#magpieApplyBtn").addEventListener("click", applyMagpie);
   $("#homeQuick").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-home-go]");
     if (btn) switchTab(btn.dataset.homeGo);

@@ -316,7 +316,25 @@
 
         <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列状态与今日额度。默认演练，确认后才会真发。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日已私信</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><p class="panel-note" id="dmDryRunNote"></p><div id="dmQueueList"></div></section>
         <section class="view hidden" id="view-script"><div class="page-head"><div><h1>评论话术</h1><p>只生成话术，你手动去发（不做无人值守自动发评论）。</p></div></div><div class="panel quick-bar"><input id="scriptTopic" placeholder="比如：合肥驾校招学员" /><button class="primary-btn" id="scriptGenBtn">生成话术</button></div><div id="scriptList"></div></section>
-        <section class="view hidden" id="view-agent"><div class="page-head"><div><h1>Agent 与接口</h1><p>工具接 AI 与外部 AI 接工具（MCP）。</p></div><button class="primary-btn small" id="agentSaveBtn">保存</button></div><div class="settings-grid">            <section class="panel">
+        <section class="view hidden" id="view-agent"><div class="page-head"><div><h1>Agent 与接口</h1><p>工具接 AI 与外部 AI 接工具（MCP）。</p></div><button class="primary-btn small" id="agentSaveBtn">保存</button></div><div class="settings-grid"><section class="panel">
+              <h2>Magpie 本地网关（国产模型订阅额度）</h2>
+              <p class="panel-note">本机跑着 Magpie 时，可直接用它内置的国产模型，不用填 API Key，走你现有订阅额度。</p>
+              <div class="works-actions" style="margin-bottom:10px">
+                <button class="ghost-btn small" id="magpieProbeBtn">探测本机 Magpie</button>
+                <span class="section-note" id="magpieStatus">未探测</span>
+              </div>
+              <label class="field">
+                <span>API 地址</span>
+                <input id="magpieBase" type="text" value="http://127.0.0.1:3425/v1" readonly />
+              </label>
+              <label class="field">
+                <span>选择模型</span>
+                <select id="magpieModel">
+                  <option value="">先探测再选</option>
+                </select>
+              </label>
+              <button class="primary-btn small" id="magpieApplyBtn">接入 Magpie</button>
+            </section><section class="panel">
               <h2>AI 分析</h2>
               <p class="panel-note">按顺序自动选：本机 codex → claude → API → 关键词规则。</p>
               <label class="field">
