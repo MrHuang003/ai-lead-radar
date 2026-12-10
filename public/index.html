@@ -27,9 +27,10 @@
           <button class="nav-item" data-tab="works"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg><span>作品采集</span><span class="nav-count" id="navWorkCount">0</span></button>
           <button class="nav-item" data-tab="comments"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></svg><span>评论采集</span><span class="nav-count" id="navCommentCount">0</span></button>
           <button class="nav-item" data-tab="leads"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0m2-15a3.5 3.5 0 0 1 0 7m1 2a5.5 5.5 0 0 1 3 5"/></svg><span>客户库</span><span class="nav-count" id="navLeadCount">0</span></button>
+          <button class="nav-item" data-tab="dm"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4 20-7Z"/></svg><span>私信队列</span></button>
           <button class="nav-item" data-tab="monitor"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>评论监控</span></button>
           <div class="nav-group-label">内容</div>
-          <button class="nav-item" data-tab="viral"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg><span>爆款仿写</span></button>
+          <button class="nav-item" data-tab="viral"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg><span>爆款与话术</span></button>
           <div class="nav-group-label">设置</div>
           <button class="nav-item" data-tab="settings"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 13a7 7 0 0 0 0-2l2-1-2-4-2 1a7 7 0 0 0-2-1l-.3-2h-5L9 6a7 7 0 0 0-2 1L5 6l-2 4 2 1a7 7 0 0 0 0 2l-2 1 2 4 2-1a7 7 0 0 0 2 1l.7 2h5L15 18a7 7 0 0 0 2-1l2 1 2-4z"/></svg><span>账号与设置</span></button>
         </nav>
@@ -347,225 +348,247 @@
             </div>
           </section>
         </section>
-        <section class="view hidden" id="view-help"><div class="page-head"><div><h1>使用说明</h1><p>怎么用这个工作台。</p></div></div><div class="panel"><ol><li>作品采集：搜同行作品入库。</li><li>评论采集：勾选作品，采集评论。</li><li>AI 挑客户：评论池里点「AI 分片挑客户」。</li><li>客户库：看挑出的客户，改话术。</li><li>自动私信：人在回路确认后发送。</li></ol></div></section>
-        <section class="view hidden" id="view-settings">
-          <div class="page-head">
-            <div>
-              <h1>设置</h1>
-              <p>这些设置只存在这台电脑上，不会上传。</p>
-            </div>
-            <button class="primary-btn" id="saveSettingsTop">保存设置</button>
-          </div>
-
-          <div class="settings-layout">
-            <nav class="settings-nav" id="settingsNav">
-              <button class="settings-nav-item active" data-panel="basic">基础</button>
-              <button class="settings-nav-item" data-panel="ai">AI 与模型</button>
-              <button class="settings-nav-item" data-panel="send">发送</button>
-              <button class="settings-nav-item" data-panel="platform">平台接入</button>
-              <button class="settings-nav-item" data-panel="notify">通知同步</button>
-            </nav>
-            <div class="settings-panels">
-              <section class="settings-panel active" data-panel="basic">
-            <section class="panel">
-              <h2>业务设定</h2>
-              <p class="panel-note">AI 靠这两行判断谁是客户、草稿怎么写。</p>
-              <label class="field">
-                <span>行业关键词</span>
-                <input id="setIndustry" type="text" placeholder="合肥驾校" />
-              </label>
-              <label class="field">
-                <span>你的业务情况</span>
-                <textarea id="setBusiness" rows="4" placeholder="城市、卖什么、优势、价格区间、不能承诺什么"></textarea>
-              </label>
-            </section>
-
-              </section>
-              <section class="settings-panel" data-panel="ai">
-            <section class="panel">
-              <h2>AI 对话模型</h2>
-              <p class="panel-note">右侧 AI 助手用哪个模型说话，在这里统一设。Magpie 本机网关免填 Key，走订阅额度。</p>
-              <div class="works-actions" style="margin-bottom:10px">
-                <button class="ghost-btn small" id="magpieProbeBtn">探测本机 Magpie</button>
-                <span class="section-note" id="magpieStatus">未探测</span>
-              </div>
-              <div class="field-row">
-                <label class="field">
-                  <span>用哪个</span>
-                  <select id="setAiMode">
-                    <option value="auto">自动选</option>
-                    <option value="claude">只用 claude 命令</option>
-                    <option value="codex">只用 codex 命令</option>
-                    <option value="api">只用 API</option>
-                    <option value="rules">只用关键词规则</option>
-                  </select>
-                </label>
-                <label class="field">
-                  <span>API 地址</span>
-                  <input id="setApiBase" type="text" placeholder="http://127.0.0.1:3425/v1" />
-                </label>
-              </div>
-              <div class="field-row">
-                <label class="field">
-                  <span>模型</span>
-                  <input id="setApiModel" type="text" placeholder="trae-cn/glm-5.3-max" />
-                </label>
-                <label class="field">
-                  <span>API Key（Magpie 留空）</span>
-                  <input id="setApiKey" type="password" placeholder="sk-..." />
-                </label>
-              </div>
-              <div class="hint-box">
-                <strong>一键接入 Magpie</strong>
-                <p>点「探测本机 Magpie」，从下拉选一个国产模型，点「接入」会自动填好地址和模型名（Key 留空）。</p>
-              </div>
-              <label class="field">
-                <span>Magpie 模型</span>
-                <select id="magpieModel">
-                  <option value="">先探测再选</option>
-                </select>
-              </label>
-              <button class="primary-btn small" id="magpieApplyBtn">接入 Magpie</button>
-            </section>
-            <section class="panel">
-              <h2>外部 AI 接工具（MCP）</h2>
-              <p class="panel-note">跑 <code>node src/mcp/server.mjs</code>，步骤见 <code>docs/MCP接入指南.md</code>。</p>
-            </section>
-              </section>
-              <section class="settings-panel" data-panel="send">
-          <section class="panel run-status">
-            <h2 style="margin-top:0">今日运行状态</h2>
-            <div class="run-status-row">
-              <div class="quota-box">
-                <div class="quota-title">今日私信额度</div>
-                <div class="quota-number"><span id="sentToday">0</span><small id="dailyLimit">/ 20</small></div>
-                <div class="quota-track"><i id="quotaBar"></i></div>
-                <div class="quota-note" id="dryRunNote">当前是演练模式，不会真的发</div>
-              </div>
-              <p class="panel-note" style="margin:0;align-self:center">抖音登录状态显示在右上角，需要扫码或查看详情请到下方「抖音登录」卡片。</p>
-            </div>
-          </section>
-
-            <section class="panel">
-              <h2>发送规则</h2>
-              <p class="panel-note">默认演练，确认没问题再关掉演练。</p>
-              <div class="field-row three">
-                <label class="field">
-                  <span>每天最多</span>
-                  <input id="setDailyLimit" type="number" min="1" max="50" />
-                </label>
-                <label class="field">
-                  <span>最短等待（秒）</span>
-                  <input id="setDelayMin" type="number" min="10" max="300" />
-                </label>
-                <label class="field">
-                  <span>最长等待（秒）</span>
-                  <input id="setDelayMax" type="number" min="10" max="600" />
-                </label>
-              </div>
-              <label class="switch">
-                <input id="setDryRun" type="checkbox" />
-                <span class="switch-ui"></span>
-                <span class="switch-text">演练模式（只生成发送计划，不真的关注和私信）</span>
-              </label>
-            </section>
-
-              </section>
-              <section class="settings-panel" data-panel="platform">
-            <section class="panel">
-              <h2>抖音登录</h2>
-              <p class="panel-note">工具会单独开一个 Chrome 窗口，用抖音小号扫码。登录状态会记住。</p>
-              <div class="hint-box">
-                <strong>怎么接？</strong>
-                <p>抖音：点下面「打开扫码登录」，用抖音小号扫码即可，不用填任何地址。小红书：先在本机跑一条命令 <code>npx xiaohongshu-mcp</code> 启动本地服务，再在弹出窗口扫码；没跑就显示「未接」。</p>
-              </div>
-              <div class="dy-panel">
-                <div class="dy-indicator" id="dyIndicator"><i></i><span>检查中</span></div>
-                <button class="ghost-btn" id="loginBtn">打开扫码登录</button>
-              </div>
-              <div class="hint-box">
-                <strong>卡住了？</strong>
-                <p>弹验证码就去那个单独的 Chrome 窗口手动拖一下；扫码后还显示没登录，就再点一次登录。</p>
-              </div>
-              <label class="field" style="margin-top:12px">
-                <span>小红书 MCP 地址（可选，默认本机 xiaohongshu-mcp）</span>
-                <div class="works-actions">
-                  <input id="setXhsMcpUrl" type="text" placeholder="http://127.0.0.1:18060/mcp" style="flex:1;min-width:140px" />
-                  <button class="ghost-btn small" id="checkXhsBtn" type="button">测连通</button>
-                </div>
-              </label>
-            </section>
-              </section>
-              <section class="settings-panel" data-panel="notify">
-          <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
-            <h2 style="margin-top:0">群机器人提醒与飞书多维表格同步</h2>
-            <p class="panel-note">配置后，雷达监控发现新客户时自动推送卡片并按主页链接去重追加到飞书多维表格。</p>
-            <div class="hint-box">
-              <strong>怎么接？三步就行（没有扫码，这类机器人本来就是地址制）</strong>
-              <p>① 在飞书 / 企业微信 / 钉钉的群里「添加群机器人」，复制它给的 Webhook 地址；② 粘贴到下面并保存；③ 点「发送测试卡片」，群里收到卡片就通了。</p>
-            </div>
-            <div class="field-row">
-              <label class="field">
-                <span>群机器人类型</span>
-                <select id="setWebhookType">
-                  <option value="auto">自动识别（飞书 / 企微 / 钉钉）</option>
-                  <option value="feishu">飞书群机器人</option>
-                  <option value="wecom">企业微信群机器人</option>
-                  <option value="dingtalk">钉钉群机器人</option>
-                </select>
-              </label>
-              <label class="field">
-                <span>Webhook 地址</span>
-                <input id="setWebhookUrl" type="text" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
-              </label>
-            </div>
-            <details class="settings-adv">
-              <summary>高级：同步到飞书多维表格（可选，不填不影响群提醒）</summary>
-              <div class="field-row">
-                <label class="field">
-                  <span>飞书 App ID</span>
-                  <input id="setFeishuAppId" type="text" placeholder="cli_..." />
-                </label>
-                <label class="field">
-                  <span>飞书 App Secret</span>
-                  <input id="setFeishuAppSecret" type="password" placeholder="仅存本机 SQLite" />
-                </label>
-              </div>
-              <div class="field-row">
-                <label class="field">
-                  <span>多维表格 App Token</span>
-                  <input id="setFeishuAppToken" type="text" placeholder="bascn..." />
-                </label>
-                <label class="field">
-                  <span>数据表 Table ID</span>
-                  <input id="setFeishuTableId" type="text" placeholder="tbl..." />
-                </label>
-              </div>
-            </details>
-            <div class="works-actions" style="margin-top:10px">
-              <button class="ghost-btn small" id="testWebhookBtn">发送测试卡片</button>
-              <button class="ghost-btn small" id="syncBitableBtn">同步当前客户到飞书表</button>
-            </div>
-          </section>
-
-              </section>
-            </div>
-          </div>
-        </section>
+        <section class="view hidden" id="view-help"></section>
       </main>
       <nav class="mobile-tabbar" id="mobileTabbar">
         <button class="mobile-tab active" data-tab="home">首页</button>
         <button class="mobile-tab" data-tab="works">作品</button>
         <button class="mobile-tab" data-tab="comments">评论</button>
-        <button class="mobile-tab" data-tab="dm">私信</button>
-        <button class="mobile-tab" data-tab="script">话术</button>
-        <button class="mobile-tab" data-tab="monitor">监控</button>
         <button class="mobile-tab" data-tab="leads">客户</button>
-        <button class="mobile-tab" data-tab="quick">一键</button>
+        <button class="mobile-tab" data-tab="dm">私信</button>
+        <button class="mobile-tab" data-tab="monitor">监控</button>
         <button class="mobile-tab" data-tab="viral">仿写</button>
         <button class="mobile-tab" data-tab="settings">设置</button>
-        <button class="mobile-tab" data-tab="help">说明</button>
       </nav>
+
+      <!-- 居中苹果风设置弹窗（保存按钮固定在弹窗右下角底栏） -->
+      <div class="modal modal-settings hidden" id="settingsModal" role="dialog" aria-modal="true" aria-label="账号与设置">
+        <div class="modal-backdrop" data-close-settings="1"></div>
+        <div class="modal-card settings-modal-card">
+          <div class="modal-head settings-modal-head">
+            <div>
+              <div class="eyebrow">SETTINGS</div>
+              <h3>账号与设置</h3>
+            </div>
+            <button class="icon-btn" data-close-settings="1" aria-label="关闭设置">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18" /></svg>
+            </button>
+          </div>
+          <div class="settings-modal-body">
+            <div class="settings-layout">
+              <nav class="settings-nav" id="settingsNav">
+                <button class="settings-nav-item active" data-panel="basic">基础业务</button>
+                <button class="settings-nav-item" data-panel="ai">AI 与模型</button>
+                <button class="settings-nav-item" data-panel="send">发送红线</button>
+                <button class="settings-nav-item" data-panel="platform">平台接入</button>
+                <button class="settings-nav-item" data-panel="notify">通知同步</button>
+                <button class="settings-nav-item" data-panel="help">使用说明</button>
+              </nav>
+              <div class="settings-panels">
+                <section class="settings-panel active" data-panel="basic">
+                  <section class="panel">
+                    <h2>业务设定</h2>
+                    <p class="panel-note">AI 靠这两行判断谁是客户、草稿怎么写。</p>
+                    <label class="field">
+                      <span>行业关键词</span>
+                      <input id="setIndustry" type="text" placeholder="合肥驾校" />
+                    </label>
+                    <label class="field">
+                      <span>你的业务情况</span>
+                      <textarea id="setBusiness" rows="4" placeholder="城市、卖什么、优势、价格区间、不能承诺什么"></textarea>
+                    </label>
+                  </section>
+                </section>
+                <section class="settings-panel" data-panel="ai">
+                  <section class="panel">
+                    <h2>AI 对话模型</h2>
+                    <p class="panel-note">右侧 AI 助手用哪个模型说话，在这里统一设。Magpie 本机网关免填 Key，走订阅额度。</p>
+                    <div class="works-actions" style="margin-bottom:10px">
+                      <button class="ghost-btn small" id="magpieProbeBtn">探测本机 Magpie</button>
+                      <span class="section-note" id="magpieStatus">未探测</span>
+                    </div>
+                    <div class="field-row">
+                      <label class="field">
+                        <span>用哪个</span>
+                        <select id="setAiMode">
+                          <option value="auto">自动选</option>
+                          <option value="claude">只用 claude 命令</option>
+                          <option value="codex">只用 codex 命令</option>
+                          <option value="api">只用 API</option>
+                          <option value="rules">只用关键词规则</option>
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span>API 地址</span>
+                        <input id="setApiBase" type="text" placeholder="http://127.0.0.1:3425/v1" />
+                      </label>
+                    </div>
+                    <div class="field-row">
+                      <label class="field">
+                        <span>模型</span>
+                        <input id="setApiModel" type="text" placeholder="trae-cn/glm-5.3-max" />
+                      </label>
+                      <label class="field">
+                        <span>API Key（Magpie 留空）</span>
+                        <input id="setApiKey" type="password" placeholder="sk-..." />
+                      </label>
+                    </div>
+                    <div class="hint-box">
+                      <strong>一键接入 Magpie</strong>
+                      <p>点「探测本机 Magpie」，从下拉选一个国产模型，点「接入」会自动填好地址和模型名（Key 留空）。</p>
+                    </div>
+                    <label class="field">
+                      <span>Magpie 模型</span>
+                      <select id="magpieModel">
+                        <option value="">先探测再选</option>
+                      </select>
+                    </label>
+                    <button class="primary-btn small" id="magpieApplyBtn">接入 Magpie</button>
+                  </section>
+                  <section class="panel">
+                    <h2>外部 AI 接工具（MCP）</h2>
+                    <p class="panel-note">跑 <code>node src/mcp/server.mjs</code>，步骤见 <code>docs/MCP接入指南.md</code>。</p>
+                  </section>
+                </section>
+                <section class="settings-panel" data-panel="send">
+                  <section class="panel run-status">
+                    <h2 style="margin-top:0">今日运行状态</h2>
+                    <div class="run-status-row">
+                      <div class="quota-box">
+                        <div class="quota-title">今日私信额度</div>
+                        <div class="quota-number"><span id="sentToday">0</span><small id="dailyLimit">/ 20</small></div>
+                        <div class="quota-track"><i id="quotaBar"></i></div>
+                        <div class="quota-note" id="dryRunNote">当前是演练模式，不会真的发</div>
+                      </div>
+                      <p class="panel-note" style="margin:0;align-self:center">抖音登录状态显示在右上角，需要扫码或查看详情请切到「平台接入」。</p>
+                    </div>
+                  </section>
+                  <section class="panel">
+                    <h2>发送规则</h2>
+                    <p class="panel-note">默认演练，确认没问题再关掉演练。</p>
+                    <div class="field-row three">
+                      <label class="field">
+                        <span>每天最多</span>
+                        <input id="setDailyLimit" type="number" min="1" max="50" />
+                      </label>
+                      <label class="field">
+                        <span>最短等待（秒）</span>
+                        <input id="setDelayMin" type="number" min="10" max="300" />
+                      </label>
+                      <label class="field">
+                        <span>最长等待（秒）</span>
+                        <input id="setDelayMax" type="number" min="10" max="600" />
+                      </label>
+                    </div>
+                    <label class="switch">
+                      <input id="setDryRun" type="checkbox" />
+                      <span class="switch-ui"></span>
+                      <span class="switch-text">演练模式（只生成发送计划，不真的关注和私信）</span>
+                    </label>
+                  </section>
+                </section>
+                <section class="settings-panel" data-panel="platform">
+                  <section class="panel">
+                    <h2>抖音登录</h2>
+                    <p class="panel-note">工具会单独开一个 Chrome 窗口，用抖音小号扫码。登录状态会记住。</p>
+                    <div class="hint-box">
+                      <strong>怎么接？</strong>
+                      <p>抖音：点下面「打开扫码登录」，用抖音小号扫码即可，不用填任何地址。小红书：先在本机跑 <code>npx xiaohongshu-mcp</code> 启动本地服务并扫码。</p>
+                    </div>
+                    <div class="dy-panel">
+                      <div class="dy-indicator" id="dyIndicator"><i></i><span>检查中</span></div>
+                      <button class="ghost-btn" id="loginBtn">打开扫码登录</button>
+                    </div>
+                    <div class="hint-box">
+                      <strong>卡住了？</strong>
+                      <p>弹验证码就去那个单独的 Chrome 窗口手动拖一下；扫码后还显示没登录，就再点一次登录。</p>
+                    </div>
+                    <label class="field" style="margin-top:12px">
+                      <span>小红书 MCP 地址（可选，默认本机 xiaohongshu-mcp）</span>
+                      <div class="works-actions">
+                        <input id="setXhsMcpUrl" type="text" placeholder="http://127.0.0.1:18060/mcp" style="flex:1;min-width:140px" />
+                        <button class="ghost-btn small" id="checkXhsBtn" type="button">测连通</button>
+                      </div>
+                    </label>
+                  </section>
+                </section>
+                <section class="settings-panel" data-panel="notify">
+                  <section class="panel" style="min-width:0;max-width:100%">
+                    <h2 style="margin-top:0">群机器人提醒与飞书多维表格同步</h2>
+                    <p class="panel-note">配置后，雷达监控发现新客户时自动推送卡片并按主页链接去重追加到飞书多维表格。</p>
+                    <div class="hint-box">
+                      <strong>怎么接？三步就行</strong>
+                      <p>① 在飞书 / 企业微信 / 钉钉群里添加群机器人并复制 Webhook 地址；② 粘贴到下面并保存；③ 点「发送测试卡片」。</p>
+                    </div>
+                    <div class="field-row">
+                      <label class="field">
+                        <span>群机器人类型</span>
+                        <select id="setWebhookType">
+                          <option value="auto">自动识别（飞书 / 企微 / 钉钉）</option>
+                          <option value="feishu">飞书群机器人</option>
+                          <option value="wecom">企业微信群机器人</option>
+                          <option value="dingtalk">钉钉群机器人</option>
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span>Webhook 地址</span>
+                        <input id="setWebhookUrl" type="text" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
+                      </label>
+                    </div>
+                    <details class="settings-adv">
+                      <summary>高级：同步到飞书多维表格（可选，不填不影响群提醒）</summary>
+                      <div class="field-row">
+                        <label class="field">
+                          <span>飞书 App ID</span>
+                          <input id="setFeishuAppId" type="text" placeholder="cli_..." />
+                        </label>
+                        <label class="field">
+                          <span>飞书 App Secret</span>
+                          <input id="setFeishuAppSecret" type="password" placeholder="仅存本机 SQLite" />
+                        </label>
+                      </div>
+                      <div class="field-row">
+                        <label class="field">
+                          <span>多维表格 App Token</span>
+                          <input id="setFeishuAppToken" type="text" placeholder="bascn..." />
+                        </label>
+                        <label class="field">
+                          <span>数据表 Table ID</span>
+                          <input id="setFeishuTableId" type="text" placeholder="tbl..." />
+                        </label>
+                      </div>
+                    </details>
+                    <div class="works-actions" style="margin-top:10px">
+                      <button class="ghost-btn small" id="testWebhookBtn">发送测试卡片</button>
+                      <button class="ghost-btn small" id="syncBitableBtn">同步当前客户到飞书表</button>
+                    </div>
+                  </section>
+                </section>
+                <section class="settings-panel" data-panel="help">
+                  <section class="panel">
+                    <h2>使用说明</h2>
+                    <p class="panel-note">本地优先、人在回路获客工作流五步闭环：</p>
+                    <ol style="line-height:1.9;font-size:13.5px;padding-left:20px">
+                      <li><b>作品采集</b>：输入行业关键词搜同行作品入库，支持 Shift 连选。</li>
+                      <li><b>评论采集</b>：勾选作品批量采评论，或免登录直接导入外部 CSV 表格。</li>
+                      <li><b>AI 分片挑客户</b>：在评论池点「AI 分片挑客户」，自动过滤同行广告并挑出高意向客户。</li>
+                      <li><b>客户库与私信队列</b>：人工审阅并改好私信草稿，演练确认后按 30–90 秒拟人化节奏发送。</li>
+                      <li><b>爆款与话术</b>：拆解同行标题钩子，一键生成原创仿写稿保存到本地内容库。</li>
+                    </ol>
+                  </section>
+                </section>
+              </div>
+            </div>
+          </div>
+          <div class="modal-foot settings-modal-foot">
+            <span class="settings-foot-note">所有配置仅存在这台电脑的 SQLite 中，不会上传</span>
+            <div class="works-actions">
+              <button class="ghost-btn" data-close-settings="1">取消</button>
+              <button class="primary-btn" id="saveSettingsTop">保存设置</button>
+            </div>
+          </div>
+        </div>
+      </div>
 
       <aside class="ai-panel" id="aiPanel">
         <div class="ai-head">

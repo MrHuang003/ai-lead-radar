@@ -122,10 +122,32 @@ function refreshAllThumbs() {
   $$(".chips").forEach((box) => moveThumb(box, ".thumb", ".active", reduce));
 }
 
+function openSettingsModal(panel = "basic") {
+  const modal = $("#settingsModal");
+  if (!modal) return;
+  fillSettings();
+  modal.classList.remove("closing");
+  modal.classList.remove("hidden");
+  const targetBtn = document.querySelector(`#settingsNav [data-panel="${panel}"]`);
+  if (targetBtn) targetBtn.click();
+  else {
+    const active = document.querySelector("#settingsNav .settings-nav-item.active");
+    if (active) active.click();
+  }
+}
+
+function closeSettingsModal() {
+  const modal = $("#settingsModal");
+  if (!modal || modal.classList.contains("hidden")) return;
+  modal.classList.add("closing");
+  setTimeout(() => {
+    modal.classList.add("hidden");
+    modal.classList.remove("closing");
+  }, 180);
+}
+
 function openSettingsPanel(panel) {
-  switchTab("settings");
-  const btn = document.querySelector(`#settingsNav [data-panel="${panel}"]`);
-  if (btn) btn.click();
+  openSettingsModal(panel || "basic");
 }
 
 function fmtDate(value) {
@@ -136,9 +158,17 @@ function fmtDate(value) {
 }
 
 function switchTab(tab) {
-  const aliasMap = { collect: "works", quick: "works", dm: "leads", script: "viral", help: "settings" };
+  if (tab === "settings") {
+    openSettingsModal("basic");
+    return;
+  }
+  if (tab === "help") {
+    openSettingsModal("help");
+    return;
+  }
+  const aliasMap = { collect: "works", quick: "works", script: "viral" };
   const normalized = aliasMap[tab] || tab;
-  const order = ["home", "works", "comments", "leads", "monitor", "viral", "settings"];
+  const order = ["home", "works", "comments", "leads", "dm", "monitor", "viral"];
   const dir = order.indexOf(normalized) >= order.indexOf(state.activeTab) ? 1 : -1;
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
@@ -1919,7 +1949,16 @@ function bindEvents() {
       await loadContentDrafts();
     }
   });
-  if ($("#saveSettingsTop")) $("#saveSettingsTop").addEventListener("click", saveSettings);
+  if ($("#saveSettingsTop")) $("#saveSettingsTop").addEventListener("click", async () => {
+    await saveSettings();
+    closeSettingsModal();
+  });
+  const settingsModal = $("#settingsModal");
+  if (settingsModal) {
+    settingsModal.addEventListener("click", (event) => {
+      if (event.target.closest("[data-close-settings]")) closeSettingsModal();
+    });
+  }
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);
   $("#scriptGenBtn").addEventListener("click", generateScript);
@@ -1957,6 +1996,7 @@ function bindEvents() {
     if (event.key === "Escape") {
       if (!$("#sendModal").classList.contains("hidden")) closeSendModal();
       if (!$("#csvModal").classList.contains("hidden")) closeCsvModal();
+      if ($("#settingsModal") && !$("#settingsModal").classList.contains("hidden")) closeSettingsModal();
     }
   });
 }
