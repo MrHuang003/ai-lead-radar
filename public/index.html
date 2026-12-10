@@ -186,6 +186,22 @@
               <button class="primary-btn small" id="runChunkScoreBtn">AI 分片挑客户</button>
             </div>
           </div>
+          <div class="live-collect hidden" id="liveCollectCard" aria-live="polite">
+            <div class="live-collect-head">
+              <div class="live-collect-title">
+                <span class="live-dot" id="liveCollectDot"></span>
+                <strong id="liveCollectTitle">正在采评论</strong>
+                <span class="live-collect-count"><b id="liveCollectInserted">0</b> 条新评论</span>
+              </div>
+              <div class="works-actions">
+                <button class="primary-btn small hidden" id="liveCollectScoreBtn" type="button">下一步：AI 挑客户</button>
+                <button class="ghost-btn small hidden" id="liveCollectCloseBtn" type="button">收起</button>
+              </div>
+            </div>
+            <div class="live-collect-line" id="liveCollectLine">准备开始…</div>
+            <div class="progress-track"><i id="liveCollectBar"></i></div>
+            <div class="live-collect-works" id="liveCollectWorks"></div>
+          </div>
           <div class="progress-card hidden" id="commentProgressCard">
             <div class="progress-head">
               <div>
@@ -445,7 +461,14 @@
                   </section>
                   <section class="panel">
                     <h2>外部 AI 接工具（MCP）</h2>
-                    <p class="panel-note">跑 <code>node src/mcp/server.mjs</code>，步骤见 <code>docs/MCP接入指南.md</code>。</p>
+                    <p class="panel-note">让 Claude Code、Codex、Cursor、WorkBuddy 这些 AI 直接调用本工作台：搜作品、采评论、挑客户、查客户、推群通知。最省事的办法是点「复制给 AI 的一段话」，粘贴给你的 AI，它会自己配好并测一次。不用开网页也能用，不需要 Key。</p>
+                    <div class="mcp-copy-list" id="mcpCopyList">
+                      <div class="mcp-copy-row"><div><strong>复制给 AI 的一段话</strong><span>粘给任意 AI，让它帮你接好</span></div><button class="primary-btn small" type="button" data-mcp-copy="prompt">复制</button></div>
+                      <div class="mcp-copy-row"><div><strong>JSON 配置</strong><span>Claude Code / Cursor / WorkBuddy / Antigravity</span></div><button class="ghost-btn small" type="button" data-mcp-copy="json">复制</button></div>
+                      <div class="mcp-copy-row"><div><strong>Codex 配置</strong><span>贴进 ~/.codex/config.toml</span></div><button class="ghost-btn small" type="button" data-mcp-copy="toml">复制</button></div>
+                      <div class="mcp-copy-row"><div><strong>Claude Code 一行命令</strong><span>在终端里跑一次</span></div><button class="ghost-btn small" type="button" data-mcp-copy="claudeCmd">复制</button></div>
+                    </div>
+                    <p class="panel-note" id="mcpPathNote">接好后对 AI 说「调用 radar_get_status 看看工作台状态」，能回出作品和评论数就算接通。详细步骤见 <code>docs/MCP接入指南.md</code>。</p>
                   </section>
                 </section>
                 <section class="settings-panel" data-panel="send">

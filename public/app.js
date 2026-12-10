@@ -793,6 +793,10 @@ async function collectSelectedComments(overrideWorkIds = null) {
     toast("请先勾选至少 1 篇作品（支持 Shift 连选）", "error");
     return;
   }
+  if (state.liveCollect?.running) {
+    toast("上一轮评论采集还没结束，等它跑完再开下一轮", "error");
+    return;
+  }
   const btn = $("#collectSelectedBtn");
   btn.disabled = true;
   $("#progressCard").classList.remove("hidden");
@@ -804,7 +808,20 @@ async function collectSelectedComments(overrideWorkIds = null) {
         limitPerWork: Number($("#commentLimit").value) || 30,
       },
     });
-    const done = await pollJob(job.id);
+    // 跳到评论池并清空筛选，边采边把新评论插进表格
+    state.commentAiStatus = "";
+    state.commentLoc = "";
+    state.commentQuery = "";
+    $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", !c.dataset.aiStatus));
+    if ($("#commentSearchInput")) $("#commentSearchInput").value = "";
+    state.liveCollect = { running: true, jobId: job.id, since: job.createdAt, lastDone: -1, lastFetchAt: 0 };
+    state.liveNewIds = new Set();
+    renderLiveCollect(job);
+    switchTab("comments");
+    const done = await pollJob(job.id, (j) => onLiveCollectTick(j));
+    state.liveCollect.running = false;
+    await fetchLiveComments();
+    renderLiveCollect(done);
     if (done.status === "error") {
       toast(done.error || "批量采评论失败", "error");
       return;
@@ -813,13 +830,91 @@ async function collectSelectedComments(overrideWorkIds = null) {
     state.failedWorkIds = (r.failed || []).map((f) => f.workId);
     $("#retryFailedWorksBtn").classList.toggle("hidden", !state.failedWorkIds.length);
     toast(`采完 ${r.succeededCount || 0}/${r.totalWorks || workIds.length} 篇，新增 ${r.totalInserted || 0} 条评论`);
-    await loadWorks();
-    await loadComments();
+    loadWorks();
   } catch (error) {
+    if (state.liveCollect) state.liveCollect.running = false;
     toast(error.message, "error");
   } finally {
     btn.disabled = false;
   }
+}
+
+async function onLiveCollectTick(job) {
+  renderLiveCollect(job);
+  const live = state.liveCollect;
+  if (!live || job.status !== "running") return;
+  const doneCount = (job.stats?.done || 0) + (job.stats?.failed || 0);
+  // 每读完一篇拉一次增量；长时间没读完也每 6 秒兜底拉一次
+  if (doneCount !== live.lastDone || Date.now() - live.lastFetchAt > 6000) {
+    live.lastDone = doneCount;
+    await fetchLiveComments();
+  }
+}
+
+async function fetchLiveComments() {
+  const live = state.liveCollect;
+  if (!live?.since) return;
+  live.lastFetchAt = Date.now();
+  try {
+    const params = new URLSearchParams({ since: live.since, limit: "500" });
+    const data = await api(`/api/comments?${params.toString()}`);
+    const known = new Set(state.comments.map((c) => c.id));
+    const fresh = (data.comments || []).filter((c) => !known.has(c.id));
+    state.commentSummary = data.summary || state.commentSummary;
+    state.commentLocations = data.locations || state.commentLocations;
+    if (fresh.length) {
+      state.liveEnterIds = new Set(fresh.map((c) => c.id));
+      fresh.forEach((c) => state.liveNewIds.add(c.id));
+      state.comments = [...fresh, ...state.comments].slice(0, 600);
+    }
+    if (state.activeTab === "comments") renderComments();
+    state.liveEnterIds = null;
+  } catch {
+    /* 增量刷新失败不影响采集，下一拍再试 */
+  }
+}
+
+function renderLiveCollect(job) {
+  const card = $("#liveCollectCard");
+  if (!card || !job) return;
+  card.classList.remove("hidden");
+  const works = Array.isArray(job.works) ? job.works : [];
+  const st = job.stats || { total: works.length, done: 0, failed: 0, inserted: 0 };
+  const finished = job.status === "done" || job.status === "error";
+  const readCount = st.done + st.failed;
+  const running = works.filter((w) => w.status === "running");
+  card.classList.toggle("is-done", finished);
+  $("#liveCollectDot").classList.toggle("off", finished);
+  $("#liveCollectInserted").textContent = st.inserted || 0;
+  $("#liveCollectBar").style.width = `${st.total ? Math.round((readCount / st.total) * 100) : job.percent || 0}%`;
+  if (job.status === "error") {
+    $("#liveCollectTitle").textContent = "评论采集出错了";
+    $("#liveCollectLine").textContent = job.error || "采集中断，已采到的评论都已保存。";
+  } else if (finished) {
+    $("#liveCollectTitle").textContent = "评论采集完成";
+    const noNew = works.filter((w) => w.status === "done" && !w.inserted).length;
+    $("#liveCollectLine").textContent =
+      `读完 ${st.done}/${st.total} 篇，新增 ${st.inserted} 条评论` +
+      (noNew ? `（${noNew} 篇没有新评论，可能之前采过）` : "") +
+      (st.failed ? `，失败 ${st.failed} 篇，可回作品库点「重试失败」` : "") +
+      "。下一步：点「AI 挑客户」。";
+  } else {
+    $("#liveCollectTitle").textContent = "正在采评论";
+    const now = running.length
+      ? `正在读：${running.slice(0, 2).map((w) => `「${w.title.slice(0, 18)}」`).join("、")}${running.length > 2 ? ` 等 ${running.length} 篇` : ""}`
+      : "排队中…";
+    $("#liveCollectLine").textContent = `已读 ${readCount}/${st.total} 篇 · ${now}`;
+  }
+  $("#liveCollectScoreBtn").classList.toggle("hidden", !(job.status === "done" && st.inserted > 0));
+  $("#liveCollectCloseBtn").classList.toggle("hidden", !finished);
+  const label = { pending: "待采", running: "读取中", done: "已采", failed: "失败" };
+  $("#liveCollectWorks").innerHTML = works
+    .map((w) => {
+      const tail = w.status === "done" ? `+${w.inserted}` : label[w.status] || "";
+      const tip = w.status === "failed" ? w.error : w.status === "done" ? `读到 ${w.fetched} 条，新增 ${w.inserted} 条` : label[w.status];
+      return `<span class="lc-work lc-${escapeHtml(w.status)}" title="${escapeHtml(tip || "")}"><i></i><em>${escapeHtml(w.title)}</em><b>${escapeHtml(tail)}</b></span>`;
+    })
+    .join("");
 }
 
 async function loadComments() {
@@ -861,8 +956,9 @@ function renderComments() {
       const authorHtml = c.author_url
         ? `<a class="author-link" href="${escapeHtml(c.author_url)}" target="_blank" rel="noopener">${escapeHtml(c.author_name || "匿名")}</a>`
         : escapeHtml(c.author_name || "匿名");
+      const rowCls = [state.liveNewIds?.has(c.id) ? "row-new" : "", state.liveEnterIds?.has(c.id) ? "row-enter" : ""].filter(Boolean).join(" ");
       return `
-        <tr>
+        <tr${rowCls ? ` class="${rowCls}"` : ""}>
           <td>${platformBadge(c.platform)}</td>
           <td class="comment-content-cell">${escapeHtml(c.content)}</td>
           <td>${authorHtml}</td>
@@ -2105,6 +2201,46 @@ function bindEvents() {
   });
   $("#csvSubmitBtn").addEventListener("click", submitCsvImport);
   $("#runChunkScoreBtn").addEventListener("click", runChunkScore);
+  $("#liveCollectScoreBtn")?.addEventListener("click", runChunkScore);
+  // MCP 接入：按本机路径取配置后复制
+  $("#mcpCopyList")?.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-mcp-copy]");
+    if (!btn) return;
+    const names = { prompt: "给 AI 的一段话", json: "JSON 配置", toml: "Codex 配置", claudeCmd: "Claude Code 命令" };
+    try {
+      state.mcpConfig = state.mcpConfig || (await api("/api/mcp/config"));
+    } catch (error) {
+      toast(`读取接入配置失败：${error.message}`, "error");
+      return;
+    }
+    const text = state.mcpConfig[btn.dataset.mcpCopy] || "";
+    const name = names[btn.dataset.mcpCopy] || "";
+    try {
+      await navigator.clipboard.writeText(text);
+      $("#mcpCopyFallback")?.remove();
+      toast(`已复制${name}`);
+    } catch {
+      // 剪贴板不可用（页面没拿到焦点或浏览器限制）时，把内容摆出来让用户手动复制
+      let box = $("#mcpCopyFallback");
+      if (!box) {
+        box = document.createElement("textarea");
+        box.id = "mcpCopyFallback";
+        box.className = "mcp-copy-fallback";
+        box.readOnly = true;
+        $("#mcpCopyList").after(box);
+      }
+      box.value = text;
+      box.rows = Math.min(14, text.split("\n").length + 1);
+      box.focus();
+      box.select();
+      toast(`没能自动复制，${name}已显示在下方并选中，按 Ctrl+C 复制`, "warn");
+    }
+  });
+  $("#liveCollectCloseBtn")?.addEventListener("click", () => {
+    $("#liveCollectCard").classList.add("hidden");
+    state.liveNewIds = new Set();
+    renderComments();
+  });
   $("#exportLeadsBtn").addEventListener("click", exportLeadsCsv);
   $("#exportSendReportBtn").addEventListener("click", () => {
     window.location.href = "/api/queue/report.csv";

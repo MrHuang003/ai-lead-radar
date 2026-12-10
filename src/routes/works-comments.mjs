@@ -96,11 +96,27 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       : 1;
 
     const job = newJob("collect_comments");
+    // 逐篇进度：前端用来实时划掉已采作品、显示每篇新增条数
+    const titleStmt = db.prepare("SELECT title, platform_work_id FROM works WHERE id = ?");
+    job.works = workIds.map((id) => {
+      const row = titleStmt.get(id);
+      return { id, title: String(row?.title || row?.platform_work_id || id).slice(0, 60), status: "pending", fetched: 0, inserted: 0, error: "" };
+    });
+    job.stats = { total: workIds.length, done: 0, failed: 0, fetched: 0, inserted: 0 };
+    const workState = (id) => job.works.find((w) => w.id === id);
+    const markWork = (id, patch) => {
+      const w = workState(id);
+      if (w) Object.assign(w, patch);
+      job.stats.done = job.works.filter((x) => x.status === "done").length;
+      job.stats.failed = job.works.filter((x) => x.status === "failed").length;
+      job.stats.fetched = totalFetched;
+      job.stats.inserted = totalInserted;
+    };
+    let totalFetched = 0;
+    let totalInserted = 0;
     (async () => {
       const succeeded = [];
       const failed = [];
-      let totalFetched = 0;
-      let totalInserted = 0;
       let completed = 0;
       let cursorIdx = 0;
 
@@ -116,6 +132,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
           if (!work) {
             failed.push({ workId, error: "作品不存在" });
             completed += 1;
+            markWork(workId, { status: "failed", error: "作品不存在" });
             logJob(job, `跳过不存在的作品：${workId}`);
             return;
           }
@@ -126,9 +143,11 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
           if (!adapter || !adapter.capabilities.fetchComments) {
             failed.push({ workId, error: `平台 ${work.platform} 暂无可用评论采集适配器` });
             completed += 1;
+            markWork(workId, { status: "failed", error: "没有可用的采集方式" });
             logJob(job, `跳过 ${workId}：适配器 ${resolvedId} 不支持评论采集`);
             return;
           }
+          markWork(workId, { status: "running" });
           try {
             const items = await adapter.fetchComments({
               platformWorkId: work.platform_work_id,
@@ -144,6 +163,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
             );
             succeeded.push({ workId, adapter: resolvedId, fetched: stat.total, inserted: stat.inserted });
             completed += 1;
+            markWork(workId, { status: "done", fetched: stat.total, inserted: stat.inserted });
             const pct = Math.round(10 + (completed / workIds.length) * 85);
             logJob(
               job,
@@ -153,6 +173,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
           } catch (error) {
             failed.push({ workId, error: error.message });
             completed += 1;
+            markWork(workId, { status: "failed", error: String(error.message || error).slice(0, 80) });
             const pct = Math.round(10 + (completed / workIds.length) * 85);
             logJob(job, `[${completed}/${workIds.length}] 失败（可稍后重试）：${error.message}`, pct);
           }
@@ -192,8 +213,11 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const keyword = String(req.query.keyword || "").trim();
     const limit = Math.max(1, Math.min(500, Number(req.query.limit) || 100));
     const offset = Math.max(0, Number(req.query.offset) || 0);
+    // since：只取这个时间点之后新入库的评论（ISO 时间），采集时增量刷新表格用
+    const sinceRaw = String(req.query.since || "").trim();
+    const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw).toISOString() : "";
 
-    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, limit, offset });
+    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, since, limit, offset });
     const summary = db
       .prepare(
         `SELECT

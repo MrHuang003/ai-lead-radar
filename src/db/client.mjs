@@ -285,7 +285,7 @@ export function upsertComments(comments) {
   return { total: Array.isArray(comments) ? comments.length : 0, inserted };
 }
 
-export function queryComments({ workId = "", aiStatus = "", ipLocation = "", keyword = "", limit = 100, offset = 0 } = {}) {
+export function queryComments({ workId = "", aiStatus = "", ipLocation = "", keyword = "", since = "", limit = 100, offset = 0 } = {}) {
   const db = getDb();
   const where = [];
   const params = [];
@@ -304,6 +304,10 @@ export function queryComments({ workId = "", aiStatus = "", ipLocation = "", key
   if (keyword) {
     where.push("content LIKE ?");
     params.push(`%${keyword}%`);
+  }
+  if (since) {
+    where.push("collected_at > ?");
+    params.push(since);
   }
   const sql = `SELECT * FROM comments ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY collected_at DESC LIMIT ? OFFSET ?`;
   params.push(Number(limit) || 100, Number(offset) || 0);

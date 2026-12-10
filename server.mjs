@@ -498,6 +498,28 @@ app.get("/api/magpie/probe", async (_req, res) => {
   res.json(await probeMagpie());
 });
 
+// 按本机真实路径生成 MCP 接入配置，设置页一键复制用
+app.get("/api/mcp/config", (_req, res) => {
+  const slash = (p) => p.replace(/\\/g, "/");
+  const serverPath = slash(path.join(root, "src", "mcp", "server.mjs"));
+  const nodePath = slash(process.execPath);
+  const json = JSON.stringify({ mcpServers: { "ai-lead-radar": { command: nodePath, args: [serverPath] } } }, null, 2);
+  const toml = `[mcp_servers.ai_lead_radar]\ncommand = "${nodePath}"\nargs = ["${serverPath}"]`;
+  const claudeCmd = `claude mcp add ai-lead-radar --scope user -- "${nodePath}" "${serverPath}"`;
+  const prompt = [
+    "请帮我把本机的「AI 获客雷达」接成你的 MCP 工具（本地 stdio 方式，不需要联网，不需要 Key）。",
+    `启动命令：${nodePath}`,
+    `参数：${serverPath}`,
+    "服务名：ai-lead-radar",
+    "如果你用 JSON 配置（Claude Code / Cursor / WorkBuddy 等），在 mcpServers 里加入：",
+    json,
+    "如果你是 Codex，在 ~/.codex/config.toml 里加入：",
+    toml,
+    "接好后请调用 radar_get_status 工具，告诉我作品、评论、线索各有多少条，确认接通。",
+  ].join("\n");
+  res.json({ serverPath, nodePath, json, toml, claudeCmd, prompt });
+});
+
 app.post("/api/settings", (req, res) => {
   const body = req.body || {};
   const patch = {};
