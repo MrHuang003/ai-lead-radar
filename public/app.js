@@ -69,6 +69,25 @@ function prefersReducedMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function animateNumber(el, to) {
+  if (!el) return;
+  const from = Number(el.textContent) || 0;
+  const target = Number(to) || 0;
+  if (from === target || prefersReducedMotion()) {
+    el.textContent = target;
+    return;
+  }
+  const start = performance.now();
+  const dur = 380;
+  const step = (now) => {
+    const p = Math.min(1, (now - start) / dur);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = Math.round(from + (target - from) * eased);
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 function moveThumb(box, thSel = ".thumb", actSel = ".active", prev = false) {
   if (!box) return;
   let thumb = box.querySelector(thSel);
@@ -144,22 +163,24 @@ function updateStatusBar() {
   const percent = Math.min(100, ((state.counts.sentToday || 0) / Math.max(1, settings.dailyLimit || 20)) * 100);
   $("#quotaBar").style.width = `${percent}%`;
   $("#dryRunNote").textContent = settings.dryRun ? "当前是演练模式，不会真的发" : "演练已关闭，确认后会真发";
-  $("#dryRunNote").style.color = settings.dryRun ? "" : "#8f3a3a";
+  $("#dryRunNote").classList.toggle("warn", !settings.dryRun);
   $("#navLeadCount").textContent = state.counts.leads || 0;
   if ($("#navWorkCount")) $("#navWorkCount").textContent = state.worksTotal || 0;
   if ($("#navCommentCount")) $("#navCommentCount").textContent = state.commentSummary.total || 0;
 
   const dy = state.dy || {};
   const dyOk = dy.ok && dy.authenticated;
-  const dyState = $("#dyState");
-  dyState.className = `dy-state ${dy.ok ? (dyOk ? "ok" : "bad") : ""}`;
-  dyState.querySelector("span").textContent = dy.ok
-    ? dyOk
-      ? "抖音已登录"
-      : dy.verificationRequired
-        ? "需要过验证码"
-        : "抖音未登录"
-    : "dy 不可用";
+  const dyState = $("#topbarDy");
+  if (dyState) {
+    dyState.className = `topbar-dy ${!dy.ok ? "bad" : dyOk ? "ok" : "warn"}`;
+    dyState.querySelector("span").textContent = dy.ok
+      ? dyOk
+        ? "抖音已登录"
+        : dy.verificationRequired
+          ? "需过验证码"
+          : "抖音未登录"
+      : "抖音不可用";
+  }
 
   const ai = state.providers || {};
   const mode = settings.aiMode || "auto";
@@ -429,9 +450,9 @@ async function loadComments() {
 }
 
 function renderComments() {
-  $("#commentStatTotal").textContent = state.commentSummary.total || 0;
-  $("#commentStatPending").textContent = state.commentSummary.pending || 0;
-  $("#commentStatScored").textContent = state.commentSummary.scored || 0;
+  animateNumber($("#commentStatTotal"), state.commentSummary.total || 0);
+  animateNumber($("#commentStatPending"), state.commentSummary.pending || 0);
+  animateNumber($("#commentStatScored"), state.commentSummary.scored || 0);
 
   const locSelect = $("#commentLocFilter");
   const currentLoc = state.commentLoc;
@@ -467,10 +488,11 @@ function renderComments() {
 
 function openCsvModal() {
   $("#csvModal").classList.remove("hidden");
+  $("#csvModal").classList.remove("closing");
 }
 
 function closeCsvModal() {
-  $("#csvModal").classList.add("hidden");
+  dismissModal($("#csvModal"));
 }
 
 async function submitCsvImport() {
@@ -581,9 +603,9 @@ async function loadLeads() {
   state.leads = data.leads;
   renderLeads();
   renderQueueBanner(qState);
-  $("#statTotal").textContent = state.counts.leads || state.leads.length;
-  $("#statNew").textContent = state.counts.new || 0;
-  $("#statContacted").textContent = state.counts.contacted || 0;
+  animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
+  animateNumber($("#statNew"), state.counts.new || 0);
+  animateNumber($("#statContacted"), state.counts.contacted || 0);
 }
 
 function renderQueueBanner(qState) {
@@ -689,11 +711,25 @@ function openSendModal(id) {
     ? "现在开着演练模式：只会生成计划，不会关注、不会私信。"
     : "演练已关闭：点确认后会先关注对方，再等一会儿发出私信。";
   $("#sendModal").classList.remove("hidden");
+  $("#sendModal").classList.remove("closing");
 }
 
 function closeSendModal() {
-  $("#sendModal").classList.add("hidden");
+  dismissModal($("#sendModal"));
   state.currentLead = null;
+}
+
+function dismissModal(el) {
+  if (!el || el.classList.contains("hidden")) return;
+  if (prefersReducedMotion()) {
+    el.classList.add("hidden");
+    return;
+  }
+  el.classList.add("closing");
+  setTimeout(() => {
+    el.classList.remove("closing");
+    el.classList.add("hidden");
+  }, 180);
 }
 
 async function confirmSend() {
@@ -962,13 +998,21 @@ function renderDyIndicator() {
   const ok = dy.ok && dy.authenticated;
   const node = $("#dyIndicator");
   node.className = `dy-indicator ${dy.ok ? (ok ? "ok" : "bad") : ""}`;
+  let failText = "dy 不可用";
+  const raw = dy.error || "";
+  if (raw) {
+    if (/browser_not_running|not running|浏览器/i.test(raw)) failText = "本地浏览器未启动";
+    else if (/login|登录|未登录/i.test(raw)) failText = "抖音未登录";
+    else if (/verify|验证码|verify/i.test(raw)) failText = "需要过验证码";
+    else if (raw.length <= 24) failText = raw;
+  }
   node.querySelector("span").textContent = ok
     ? "已登录"
     : dy.ok
       ? dy.verificationRequired
         ? "需要先过验证码"
         : "未登录"
-      : dy.error || "dy 不可用";
+      : failText;
 }
 
 async function saveSettings() {
@@ -1103,15 +1147,133 @@ async function onMonitorAction(action, id, enabled) {
 
 /* ---------------- events ---------------- */
 
+function debounce(fn, ms) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), ms);
+  };
+}
+
+function closeAllSelects(except) {
+  $$(".maitian-select.open").forEach((wrap) => {
+    if (wrap !== except) wrap.classList.remove("open");
+  });
+}
+
+function syncSelectLabel(select) {
+  const wrap = select.closest(".maitian-select");
+  if (!wrap) return;
+  const label = wrap.querySelector(".ms-label");
+  const opt = select.options[select.selectedIndex];
+  if (label && opt) label.textContent = opt.textContent;
+}
+
+function initCustomSelects() {
+  $$("select").forEach((select) => {
+    if (select.closest(".maitian-select")) return;
+
+    const wrap = document.createElement("div");
+    wrap.className = "maitian-select";
+    select.parentNode.insertBefore(wrap, select);
+    wrap.appendChild(select);
+    select.classList.add("ms-native");
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "ms-btn";
+    btn.setAttribute("aria-haspopup", "listbox");
+    const label = document.createElement("span");
+    label.className = "ms-label";
+    const caret = document.createElement("span");
+    caret.className = "ms-caret";
+    caret.innerHTML =
+      '<svg viewBox="0 0 10 6" width="10" height="6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    btn.append(label, caret);
+    wrap.appendChild(btn);
+
+    const panel = document.createElement("div");
+    panel.className = "ms-panel";
+    panel.setAttribute("role", "listbox");
+    wrap.appendChild(panel);
+
+    const renderPanel = () => {
+      panel.innerHTML = "";
+      [...select.options].forEach((opt, idx) => {
+        const item = document.createElement("div");
+        item.className = "ms-option" + (idx === select.selectedIndex ? " selected" : "");
+        item.setAttribute("role", "option");
+        item.setAttribute("aria-selected", String(idx === select.selectedIndex));
+        item.textContent = opt.textContent;
+        item.addEventListener("click", () => {
+          select.selectedIndex = idx;
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+          syncSelectLabel(select);
+          closeAllSelects();
+        });
+        panel.appendChild(item);
+      });
+    };
+
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (wrap.classList.contains("open")) {
+        closeAllSelects();
+        return;
+      }
+      closeAllSelects();
+      renderPanel();
+      syncSelectLabel(select);
+      wrap.classList.add("open");
+    });
+
+    select.addEventListener("change", () => syncSelectLabel(select));
+    if (window.MutationObserver) {
+      new MutationObserver(() => syncSelectLabel(select)).observe(select, {
+        attributes: true,
+        childList: true,
+      });
+    }
+    syncSelectLabel(select);
+  });
+}
+
+document.addEventListener("click", (event) => {
+  if (!event.target.closest(".maitian-select")) closeAllSelects();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeAllSelects();
+});
+
 function bindEvents() {
   const themeToggle = $("#themeToggle");
   if (themeToggle) {
     themeToggle.addEventListener("click", () => {
-      const isDark = document.documentElement.classList.toggle("theme-dark");
-      try {
-        localStorage.setItem("aiLeadTheme", isDark ? "dark" : "light");
-      } catch {}
+      const root = document.documentElement;
+      const toDark = !root.classList.contains("theme-dark");
+      const apply = () => {
+        root.classList.toggle("theme-dark", toDark);
+        try {
+          localStorage.setItem("aiLeadTheme", toDark ? "dark" : "light");
+        } catch {}
+      };
+      if (!prefersReducedMotion() && document.startViewTransition) {
+        document.startViewTransition(apply);
+      } else {
+        apply();
+      }
     });
+  }
+
+  const topbarDy = $("#topbarDy");
+  if (topbarDy) {
+    topbarDy.addEventListener("click", () => switchTab("settings"));
+  }
+
+  window.addEventListener("resize", debounce(refreshAllThumbs, 120));
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => refreshAllThumbs());
   }
 
   $$(".nav-item, .text-btn").forEach((item) => {
@@ -1380,6 +1542,7 @@ function bindEvents() {
 
 async function boot() {
   bindEvents();
+  initCustomSelects();
   try {
     await loadState();
     await Promise.all([loadWorks(), loadComments()]);

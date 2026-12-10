@@ -1108,6 +1108,137 @@ pre[data-draft-body] {
   .hero-foot { gap: 10px; }
 }
 
+/* ---------- 顶栏抖音状态位 ---------- */
+.topbar-dy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: .5px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+  color: var(--t2);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease, transform .16s cubic-bezier(.34, 1.56, .64, 1);
+}
+.topbar-dy i { width: 6px; height: 6px; border-radius: 50%; background: var(--t3); flex: none; }
+.topbar-dy:active { transform: scale(.96); }
+.topbar-dy.ok { border: 0; background: color-mix(in srgb, var(--good) 11%, transparent); color: var(--good); }
+.topbar-dy.ok i { background: var(--good); }
+.topbar-dy.bad { border: 0; background: color-mix(in srgb, var(--crit) 12%, transparent); color: var(--crit); }
+.topbar-dy.bad i { background: var(--crit); }
+.topbar-dy.warn { border: 0; background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--warn); }
+.topbar-dy.warn i { background: var(--warn); }
+
+/* ---------- 设置页运行状态 ---------- */
+.run-status { margin-bottom: 14px; }
+.run-status-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+.quota-box { flex: 1 1 240px; min-width: 0; }
+.quota-note.warn { color: var(--warn); }
+
+/* ---------- 自定义下拉（苹果风 maitian-select） ---------- */
+.maitian-select { position: relative; display: inline-flex; align-items: stretch; }
+.maitian-select .ms-native {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.maitian-select .ms-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-width: 96px;
+  max-width: 100%;
+  padding: 9px 12px;
+  border: .5px solid color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: var(--r-ctrl);
+  background: color-mix(in srgb, var(--card) 55%, transparent);
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, box-shadow .16s ease, background-color .16s ease;
+}
+.maitian-select .ms-btn:hover { border-color: var(--t2); }
+.maitian-select .ms-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-tint);
+}
+.maitian-select .ms-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.maitian-select .ms-caret { display: inline-flex; flex: none; color: var(--t3); transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
+.maitian-select.open .ms-caret { transform: rotate(180deg); }
+.maitian-select .ms-panel {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  max-width: min(320px, calc(100vw - 24px));
+  max-height: 300px;
+  overflow: auto;
+  padding: 6px;
+  border: .5px solid var(--m-line);
+  border-radius: var(--r-card);
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: 0 12px 40px -12px rgba(0, 0, 0, .35);
+  animation: msIn .18s cubic-bezier(.22, 1, .36, 1);
+}
+.maitian-select .ms-option {
+  padding: 8px 10px;
+  border-radius: var(--r-ctrl);
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.maitian-select .ms-option:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.maitian-select .ms-option.selected { background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent); }
+@keyframes msIn {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.field .maitian-select { width: 100%; }
+.field .ms-btn { padding: 9px 12px; font-size: 14px; }
+.viral-picker .maitian-select { flex: 1 1 200px; min-width: 0; }
+.search-options .maitian-select { min-width: 0; }
+
+/* ---------- 弹窗退场 ---------- */
+.modal.closing .modal-backdrop { animation: backdropOut .18s cubic-bezier(.4, 0, .2, 1) forwards; }
+.modal.closing .modal-card { animation: modalOut .18s cubic-bezier(.4, 0, .2, 1) forwards; }
+@keyframes backdropOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes modalOut {
+  from { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  to { opacity: 0; transform: translate3d(0, 6px, 0) scale(.982); }
+}
+
+/* ---------- 灵动岛 Toast 上移 + 面板不裁切下拉 ---------- */
+.toast { top: 18px; bottom: auto; }
+.panel { overflow: visible; }
+.nav .thumb { box-shadow: var(--shadow-card), inset 0 0 0 .5px var(--m-line); }
+
+/* ---------- 键盘焦点环 ---------- */
+button:focus-visible, .nav-item:focus-visible, .chip:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-tint);
+}
+
 /* ---------- 动效降级 ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
