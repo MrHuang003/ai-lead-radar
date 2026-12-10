@@ -359,6 +359,15 @@ input, textarea { caret-color: var(--accent); }
   font-weight: 600;
   color: var(--ink);
 }
+.ai-model-select {
+  flex: 1 1 auto;
+  margin: 0 8px;
+  min-width: 0;
+  max-width: 168px;
+  padding: 6px 24px 6px 10px;
+  font-size: 12px;
+}
+.ai-panel.collapsed .ai-model-select { display: none; }
 .ai-dot {
   width: 8px;
   height: 8px;

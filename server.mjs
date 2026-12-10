@@ -536,20 +536,35 @@ app.post("/api/settings", (req, res) => {
   res.json({ settings: setSettings(patch), providers: detectProviders(getSettings()) });
 });
 
-const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助手。你的职责是：根据用户当前在工具里的数据，用大白话给下一步建议、解释怎么操作，或给出具体要跑的动作清单。
+const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助手。用户会用大白话指挥你操作工作台，你要听懂他的意图，并输出一个 JSON，让前端照着执行动作。
 
-重要规则：
-1. 你只能给方案和步骤，绝不直接执行任何对外动作（搜作品、采评论、私信、关注、推送群提醒等），也不声称自己已经执行了。
-2. 涉及私信、关注、对外推送时，必须提醒用户走「人在回路」：先演练、人工确认后才发；单号每日上限、随机延迟由工具自动控制。
-3. 不要说教、不写长篇背景，直接给可操作的一两步。
-4. 需要知道数据现状时，参考我随消息附带的最新工作台状态。
-5. 用中文回复。`;
+只能输出下面这一种 JSON，不要输出任何解释、前后缀或 Markdown 代码块围栏：
+{"reply":"用一句话告诉用户你要做什么","actions":[{"type":"动作类型","keyword":"关键词"}]}
+
+可用的动作类型（type）和参数：
+- collect：一步快扫。按关键词搜作品、采评论、AI 挑客户。参数 keyword（必填）、commentLimit（可选，30/50/100，默认 30）。
+- search_works：只搜作品入库，不采评论。参数 keyword（必填）。
+- analyze_latest：对最新一批数据让 AI 挑客户。无参数。
+- nav：跳转到某个页面。参数 tab，取值 home/works/comments/dm/leads/quick/settings。
+- prepare_send：涉及给客户发私信或关注时用它。无参数，前端只会带用户去客户库，绝不自动发送。
+
+硬规则：
+1. 搜作品、采评论、挑客户这类「读取数据」的动作可以直接给动作；私信、关注、对外推送一律用 prepare_send，绝不自动发送。
+2. 用户只是问问题、要建议、要看数据时，actions 用空数组 []，把答案写进 reply。
+3. 用户话里带了明确关键词（比如"合肥驾校"）且要"扫/搜/采/获客/跑一下"时，才给 collect 或 search_works；没有关键词就 nav 到对应页面让用户填。
+4. reply 用中文大白话，一句话，不要长篇。`;
 
 app.post("/api/chat", async (req, res) => {
   const message = String(req.body?.message || "").trim();
   if (!message) return res.status(400).json({ error: "消息不能为空。" });
   try {
     const settings = getSettings();
+    const overrideModel = String(req.body?.model || "").trim();
+    if (overrideModel) {
+      settings.apiBase = "http://127.0.0.1:3425/v1";
+      settings.apiModel = overrideModel;
+      settings.aiMode = "api";
+    }
     const leads = listLeads();
     const stats = getDbStats();
     const snapshot = {
@@ -565,13 +580,29 @@ app.post("/api/chat", async (req, res) => {
       queue: sendEngine.getState().queue.length,
       queuePaused: sendEngine.getState().paused,
     };
-    const prompt = `${CHAT_SYSTEM_PROMPT}\n\n【当前工作台状态】\n${JSON.stringify(snapshot, null, 2)}\n\n【用户说的话】\n${message}`;
+    const prompt = `${CHAT_SYSTEM_PROMPT}\n\n【当前工作台状态】\n${JSON.stringify(snapshot)}\n\n【用户说的话】\n${message}`;
     const result = await runChat({ settings, prompt, cwd: root });
-    res.json({ ok: true, provider: result.provider, text: result.text, snapshot });
+    const parsed = parseChatActions(result.text);
+    res.json({ ok: true, provider: result.provider, reply: parsed.reply, actions: parsed.actions, snapshot });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
+
+function parseChatActions(text) {
+  const raw = String(text || "").trim();
+  const match = raw.match(/\{[\s\S]*\}/);
+  if (match) {
+    try {
+      const json = JSON.parse(match[0]);
+      const actions = Array.isArray(json.actions) ? json.actions.filter((a) => a && typeof a.type === "string") : [];
+      return { reply: String(json.reply || "").trim() || "我这就去办。", actions };
+    } catch {
+      /* 落到下面的兜底 */
+    }
+  }
+  return { reply: raw || "（AI 没返回内容）", actions: [] };
+}
 
 app.use((req, res, next) => {
   if (req.method === "GET" && !req.path.startsWith("/api")) {

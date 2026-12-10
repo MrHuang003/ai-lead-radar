@@ -2024,8 +2024,10 @@ async function sendAiMessage() {
   const thinking = appendAiMessage("ai", "正在想…");
   button.disabled = true;
   try {
-    const res = await api("/api/chat", { method: "POST", body: { message } });
-    thinking.querySelector("p").textContent = res.text || "（AI 没返回内容）";
+    const overrideModel = $("#aiModelSelect")?.value || "";
+    const res = await api("/api/chat", { method: "POST", body: { message, model: overrideModel } });
+    thinking.querySelector("p").textContent = res.reply || "（AI 没返回内容）";
+    if (res.actions && res.actions.length) await runAiActions(res.actions);
   } catch (error) {
     thinking.querySelector("p").textContent = "";
     thinking.classList.add("error");
@@ -2035,6 +2037,47 @@ async function sendAiMessage() {
     input.focus();
     const body = $("#aiBody");
     if (body) body.scrollTop = body.scrollHeight;
+  }
+}
+
+async function runAiActions(actions) {
+  for (const action of actions) {
+    const type = action.type;
+    try {
+      if (type === "collect" || type === "search_works") {
+        const keyword = String(action.keyword || "").trim();
+        if (!keyword) {
+          appendAiMessage("ai", "你要扫哪个关键词？先在作品采集页填一下关键词。", "warn");
+          switchTab("works");
+          return;
+        }
+        switchTab("works");
+        $("#keywordInput").value = keyword;
+        $("#workSearchAdapter").value = "douyin-dy";
+        $("#commentLimit").value = String(action.commentLimit || 30);
+        if (type === "search_works") {
+          await startWorksSearch({ preventDefault() {} });
+        } else {
+          await startCollect({ preventDefault() {} });
+        }
+      } else if (type === "analyze_latest") {
+        const batch = state.batches && state.batches[0];
+        if (!batch) {
+          appendAiMessage("ai", "还没有可分析的数据，先扫一批再让我挑客户。", "warn");
+          switchTab("works");
+          return;
+        }
+        await runAnalyze(batch.id);
+      } else if (type === "nav") {
+        const tab = ["home", "works", "comments", "dm", "leads", "quick", "settings"].includes(action.tab) ? action.tab : "works";
+        switchTab(tab);
+      } else if (type === "prepare_send") {
+        appendAiMessage("ai", "私信和关注我不会自动发。已带你到客户库，你勾选后点「确认发送」，走人工确认。", "warn");
+        switchTab("leads");
+      }
+    } catch (error) {
+      appendAiMessage("ai", `这步没执行成：${error.message}`, "error");
+    }
   }
 }
 
@@ -2055,6 +2098,17 @@ function bindAiPanel() {
   collapseBtn.addEventListener("click", () => {
     applyCollapsed(!panel.classList.contains("collapsed"));
   });
+  const modelSelect = $("#aiModelSelect");
+  if (modelSelect) {
+    modelSelect.addEventListener("change", () => {
+      const value = modelSelect.value;
+      if (value) {
+        appendAiMessage("ai", `已切到 ${value}，下一条消息用这个模型。`, "warn");
+      } else {
+        appendAiMessage("ai", "已切回「跟随设置」模式。", "warn");
+      }
+    });
+  }
   $("#aiSendBtn").addEventListener("click", sendAiMessage);
   $("#aiInput").addEventListener("keydown", (event) => {
     if (event.key === "Enter" && !event.shiftKey) {
