@@ -59,10 +59,41 @@ let toastTimer = null;
 function toast(message, tone = "normal") {
   const node = $("#toast");
   node.textContent = message;
-  node.style.background = tone === "error" ? "#8f3a3a" : "";
+  node.classList.toggle("error", tone === "error");
   node.classList.remove("hidden");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => node.classList.add("hidden"), 4200);
+}
+
+function prefersReducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function moveThumb(box, thSel = ".thumb", actSel = ".active", prev = false) {
+  if (!box) return;
+  let thumb = box.querySelector(thSel);
+  if (!thumb) {
+    thumb = document.createElement("span");
+    thumb.className = (thSel.startsWith(".") ? thSel.slice(1) : thSel).trim();
+    thumb.setAttribute("aria-hidden", "true");
+    box.prepend(thumb);
+  }
+  const active = box.querySelector(actSel);
+  if (!active) {
+    thumb.style.opacity = "0";
+    return;
+  }
+  thumb.style.transition = prev ? "none" : "";
+  thumb.style.width = `${active.offsetWidth}px`;
+  thumb.style.height = `${active.offsetHeight}px`;
+  thumb.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
+  thumb.style.opacity = "1";
+}
+
+function refreshAllThumbs() {
+  const reduce = prefersReducedMotion();
+  moveThumb($("#nav"), ".thumb", ".active", reduce);
+  $$(".chips").forEach((box) => moveThumb(box, ".thumb", ".active", reduce));
 }
 
 function fmtDate(value) {
@@ -77,8 +108,19 @@ function switchTab(tab) {
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
+  moveThumb($("#nav"), ".thumb", ".active", prefersReducedMotion());
   $$(".view").forEach((view) => view.classList.add("hidden"));
-  $(`#view-${normalized}`).classList.remove("hidden");
+  const nextView = $(`#view-${normalized}`);
+  nextView.classList.remove("hidden");
+  if (!prefersReducedMotion()) {
+    nextView.animate(
+      [
+        { transform: "translate3d(42px, 0, 0)", opacity: 0.86 },
+        { transform: "translate3d(0, 0, 0)", opacity: 1 },
+      ],
+      { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" },
+    );
+  }
   const titles = { works: "作品库", comments: "评论池", leads: "客户池", viral: "爆款拆解", settings: "设置" };
   $("#pageTitle").textContent = titles[normalized] || "";
   if (normalized === "works") loadWorks();
@@ -1062,6 +1104,16 @@ async function onMonitorAction(action, id, enabled) {
 /* ---------------- events ---------------- */
 
 function bindEvents() {
+  const themeToggle = $("#themeToggle");
+  if (themeToggle) {
+    themeToggle.addEventListener("click", () => {
+      const isDark = document.documentElement.classList.toggle("theme-dark");
+      try {
+        localStorage.setItem("aiLeadTheme", isDark ? "dark" : "light");
+      } catch {}
+    });
+  }
+
   $$(".nav-item, .text-btn").forEach((item) => {
     if (item.dataset.tab) item.addEventListener("click", () => switchTab(item.dataset.tab));
   });
@@ -1080,6 +1132,7 @@ function bindEvents() {
     const chip = event.target.closest(".chip");
     if (!chip) return;
     $$("#workSyncFilters .chip").forEach((c) => c.classList.toggle("active", c === chip));
+    moveThumb(event.currentTarget, ".thumb", ".active", prefersReducedMotion());
     state.workSyncedFilter = chip.dataset.synced || "";
     loadWorks();
   });
@@ -1125,6 +1178,7 @@ function bindEvents() {
     const chip = event.target.closest(".chip");
     if (!chip) return;
     $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", c === chip));
+    moveThumb(event.currentTarget, ".thumb", ".active", prefersReducedMotion());
     state.commentAiStatus = chip.dataset.aiStatus || "";
     loadComments();
   });
@@ -1246,6 +1300,7 @@ function bindEvents() {
     const chip = event.target.closest(".chip");
     if (!chip) return;
     $$("#leadFilters .chip").forEach((item) => item.classList.toggle("active", item === chip));
+    moveThumb(event.currentTarget, ".thumb", ".active", prefersReducedMotion());
     state.leadStatus = chip.dataset.status || "";
     loadLeads();
   });
@@ -1332,6 +1387,7 @@ async function boot() {
     if (["works", "comments", "leads", "viral", "settings", "collect"].includes(initial)) {
       switchTab(initial);
     }
+    refreshAllThumbs();
   } catch (error) {
     toast(`连不上本地服务：${error.message}`, "error");
   }
