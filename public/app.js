@@ -18,7 +18,7 @@ const state = {
   counts: {},
   providers: {},
   dy: null,
-  activeTab: "works",
+  activeTab: "home",
   leadStatus: "",
   leadPlatform: "",
   leadQuery: "",
@@ -138,7 +138,7 @@ function fmtDate(value) {
 
 function switchTab(tab) {
   const normalized = tab === "collect" ? "works" : tab;
-  const order = ["works", "comments", "leads", "viral", "quick", "settings"];
+  const order = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "agent", "settings", "help"];
   const dir = order.indexOf(normalized) >= order.indexOf(state.activeTab) ? 1 : -1;
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
@@ -147,6 +147,7 @@ function switchTab(tab) {
   moveThumb($("#nav"), ".thumb", ".active", prefersReducedMotion());
   $$(".view").forEach((view) => view.classList.add("hidden"));
   const nextView = $(`#view-${normalized}`);
+  if (!nextView) return;
   nextView.classList.remove("hidden");
   if (!prefersReducedMotion()) {
     nextView.animate(
@@ -157,19 +158,175 @@ function switchTab(tab) {
       { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" },
     );
   }
-  const titles = { works: "作品库", comments: "评论池", leads: "客户池", viral: "爆款拆解", quick: "一键获客", settings: "设置" };
+  const titles = {
+    home: "首页",
+    works: "作品采集",
+    comments: "评论采集",
+    dm: "自动私信",
+    script: "评论话术",
+    monitor: "评论监控",
+    leads: "客户库",
+    quick: "一键获客",
+    viral: "爆款仿写",
+    agent: "Agent 与接口",
+    settings: "账号与设置",
+    help: "使用说明",
+  };
   $("#pageTitle").textContent = titles[normalized] || "";
+  if (normalized === "home") renderHome();
   if (normalized === "works") loadWorks();
   if (normalized === "comments") loadComments();
+  if (normalized === "dm") loadDm();
   if (normalized === "leads") loadLeads();
+  if (normalized === "quick") {
+    /* 一键获客页面无需额外初始化 */
+  }
   if (normalized === "viral") {
     fillViralBatches();
     loadViralPreview();
     loadContentDrafts();
   }
+  if (normalized === "monitor") loadMonitors();
+  if (normalized === "agent") fillSettings();
   if (normalized === "settings") {
     fillSettings();
     loadMonitors();
+  }
+}
+
+function renderHome() {
+  const counts = state.counts || {};
+  const homeStats = $("#homeStats");
+  if (homeStats) {
+    homeStats.innerHTML = `
+      <div class="home-stat"><strong>${counts.leads || 0}</strong><span>客户</span></div>
+      <div class="home-stat"><strong>${state.worksTotal || state.works.length || 0}</strong><span>作品</span></div>
+      <div class="home-stat"><strong>${state.commentSummary.total || 0}</strong><span>评论</span></div>
+      <div class="home-stat"><strong>${counts.sentToday || 0}</strong><span>今日私信</span></div>`;
+  }
+  const homeQuick = $("#homeQuick");
+  if (homeQuick) {
+    homeQuick.innerHTML = `
+      <button class="mini-btn solid" data-home-go="works">搜同行作品</button>
+      <button class="mini-btn solid" data-home-go="comments">采评论挑客户</button>
+      <button class="mini-btn solid" data-home-go="quick">一键获客</button>
+      <button class="mini-btn solid" data-home-go="leads">看客户库</button>`;
+  }
+  const homeBatches = $("#homeBatches");
+  if (homeBatches) {
+    const batches = state.batches || [];
+    homeBatches.innerHTML = batches.length
+      ? batches
+          .slice(0, 3)
+          .map(
+            (b) => `
+        <article class="batch-card">
+          <div class="batch-top">
+            <div class="batch-keyword">${escapeHtml(b.keyword)}</div>
+            <div class="batch-date">${fmtDate(b.createdAt)}</div>
+          </div>
+          <div class="batch-stats">
+            <div><b>${b.videoCount}</b>条视频</div>
+            <div><b>${b.commentCount}</b>条评论</div>
+            <div><b>${b.leadCount}</b>个客户</div>
+          </div>
+        </article>`,
+          )
+          .join("")
+      : `<div class="empty"><div class="empty-mark">01</div><h3>还没有采集批次</h3><p>去「作品采集」输入关键词开始。</p></div>`;
+  }
+}
+
+async function loadDm() {
+  const banner = $("#dmQueueBanner");
+  const list = $("#dmQueueList");
+  if (!banner || !list) return;
+  try {
+    const qState = await api("/api/queue");
+    const queued = (qState.queue || []).length;
+    const paused = Boolean(qState.paused);
+    $("#dmSentToday").textContent = state.counts.sentToday || 0;
+    $("#dmQueued").textContent = queued;
+    $("#dmDryRunNote").textContent = state.settings.dryRun
+      ? "当前是演练模式：只会生成发送计划，不会真的发。"
+      : "演练已关闭：确认后才会真发，单号每日限 20 条。";
+    if (!paused && !queued) {
+      banner.classList.add("hidden");
+      list.innerHTML = `<div class="empty"><div class="empty-mark">02</div><h3>队列是空的</h3><p>去「客户库」勾选客户，确认发送后会排到这里。</p></div>`;
+      return;
+    }
+    banner.classList.remove("hidden");
+    banner.classList.toggle("paused", paused);
+    $("#dmQueueText").textContent = paused
+      ? `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条）`
+      : `发送队列运行中：剩余 ${queued} 条，按 30–90 秒拟人化间隔执行`;
+    $("#dmResumeBtn").classList.toggle("hidden", !paused);
+    list.innerHTML = (qState.queue || [])
+      .slice(0, 20)
+      .map(
+        (item) => `
+        <div class="queue-item">
+          <span class="tag">${escapeHtml(item.nickname)}</span>
+          <span>${item.dryRun ? "演练" : "真发"} · ${escapeHtml(item.phase || item.status || "排队")}</span>
+          ${item.error ? `<span class="status-note">${escapeHtml(item.error)}</span>` : ""}
+        </div>`,
+      )
+      .join("");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+async function saveAgentSettings() {
+  try {
+    const { settings, providers } = await api("/api/settings", {
+      method: "POST",
+      body: {
+        aiMode: $("#setAiMode").value,
+        apiBase: $("#setApiBase").value,
+        apiModel: $("#setApiModel").value,
+        apiKey: $("#setApiKey").value,
+      },
+    });
+    state.settings = settings;
+    state.providers = providers;
+    updateStatusBar();
+    fillSettings();
+    toast("AI 与接口设置已保存");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+async function generateScript() {
+  const topic = $("#scriptTopic").value.trim() || state.settings.industry || "本地服务";
+  const button = $("#scriptGenBtn");
+  button.disabled = true;
+  button.textContent = "生成中…";
+  try {
+    const res = await api("/api/viral/rewrite", {
+      method: "POST",
+      body: {
+        templateName: "评论回复话术",
+        structure: "一句接住对方 → 顺势引出业务 → 轻互动收尾",
+        targetPlatform: "douyin",
+        extraContext: `给评论区写人工回复话术，主题：${topic}。只给 3~5 条可直接复制去回复的短话术，每条一两句，别写成文章。`,
+        autoSave: false,
+      },
+    });
+    const body = String(res.draft?.body || "").trim();
+    const lines = body.split(/\n+/).map((s) => s.trim()).filter(Boolean);
+    $("#scriptList").innerHTML = `
+      <div class="panel">
+        <h2 style="margin-top:0">回复话术（${escapeHtml(res.provider || "AI")}）</h2>
+        ${lines.map((l) => `<div class="viral-item">${escapeHtml(l)}</div>`).join("") || `<div class="viral-item">这次没生成出来。</div>`}
+        <p class="panel-note">这些话术手动复制去评论里回复，不会自动发。</p>
+      </div>`;
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "生成话术";
   }
 }
 
@@ -242,7 +399,8 @@ async function loadState() {
   state.dy = data.dy;
   renderBatches();
   updateStatusBar();
-  if (state.activeTab === "settings") fillSettings();
+  if (state.activeTab === "settings" || state.activeTab === "agent") fillSettings();
+  if (state.activeTab === "home") renderHome();
 }
 
 /* ---------------- collect ---------------- */
@@ -1733,6 +1891,30 @@ function bindEvents() {
   if ($("#saveSettingsBottom")) $("#saveSettingsBottom").addEventListener("click", saveSettings);
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);
+  $("#scriptGenBtn").addEventListener("click", generateScript);
+  if ($("#agentSaveBtn")) $("#agentSaveBtn").addEventListener("click", saveAgentSettings);
+  $("#homeQuick").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-home-go]");
+    if (btn) switchTab(btn.dataset.homeGo);
+  });
+  $("#dmResumeBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/queue/resume", { method: "POST" });
+      toast("已解除熔断，队列恢复执行");
+      await loadDm();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+  $("#dmPauseBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/queue/pause", { method: "POST", body: { reason: "已手动暂停队列" } });
+      toast("队列已暂停");
+      await loadDm();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
   $("#monitorsTbody").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-mon-action]");
     if (!btn) return;
@@ -1755,9 +1937,8 @@ async function boot() {
     await Promise.all([loadWorks(), loadComments()]);
     refreshXhsStatus();
     const initial = location.hash.replace("#", "");
-    if (["works", "comments", "leads", "viral", "quick", "settings", "collect"].includes(initial)) {
-      switchTab(initial);
-    }
+    const valid = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "agent", "settings", "help", "collect"];
+    switchTab(valid.includes(initial) ? initial : "home");
     refreshAllThumbs();
   } catch (error) {
     toast(`连不上本地服务：${error.message}`, "error");
