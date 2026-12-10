@@ -38,8 +38,10 @@ import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
 import { createPipelineRouter } from "./src/routes/pipeline.mjs";
 import { createMonitorsRouter } from "./src/routes/monitors.mjs";
+import { createNotifyRouter } from "./src/routes/notify.mjs";
 import { SendQueueEngine, buildSendReportCsv } from "./src/engine/send-queue.mjs";
 import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
+import { sendWebhookNotification, syncLeadsToFeishuBitable } from "./src/engine/notifiers.mjs";
 import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -47,7 +49,38 @@ const app = express();
 const PORT = Number(process.env.PORT || 4173);
 const jobs = new Map();
 const sendEngine = new SendQueueEngine();
-const monitorScheduler = new MonitorScheduler({ cwd: root });
+const monitorScheduler = new MonitorScheduler({
+  cwd: root,
+  onNewLeads: async (newLeads, monitor) => {
+    const s = getSettings();
+    if (!s.autoNotifyOnMonitor || !newLeads.length) return;
+    if (s.webhookUrl) {
+      try {
+        await sendWebhookNotification({
+          webhookUrl: s.webhookUrl,
+          webhookType: s.webhookType === "auto" ? "" : s.webhookType,
+          leads: newLeads,
+          title: `雷达监控「${monitor?.target || ""}」发现新客户`,
+        });
+      } catch {
+        /* 推送失败不阻断监控主流程 */
+      }
+    }
+    if (s.feishuAppId && s.feishuAppSecret && s.feishuBitableAppToken && s.feishuBitableTableId) {
+      try {
+        await syncLeadsToFeishuBitable({
+          leads: newLeads,
+          appId: s.feishuAppId,
+          appSecret: s.feishuAppSecret,
+          appToken: s.feishuBitableAppToken,
+          tableId: s.feishuBitableTableId,
+        });
+      } catch {
+        /* 同步失败不阻断监控主流程 */
+      }
+    }
+  },
+});
 let statusCache = { at: 0, value: null };
 
 initDefaultAdapters();
@@ -87,6 +120,7 @@ app.use(
     failJob,
   }),
 );
+app.use(createNotifyRouter());
 
 // 状态与引擎实例已在顶部初始化
 
@@ -445,7 +479,20 @@ app.get("/api/settings", (_req, res) => {
 app.post("/api/settings", (req, res) => {
   const body = req.body || {};
   const patch = {};
-  for (const key of ["industry", "business", "aiMode", "apiBase", "apiKey", "apiModel"]) {
+  for (const key of [
+    "industry",
+    "business",
+    "aiMode",
+    "apiBase",
+    "apiKey",
+    "apiModel",
+    "webhookUrl",
+    "webhookType",
+    "feishuAppId",
+    "feishuAppSecret",
+    "feishuBitableAppToken",
+    "feishuBitableTableId",
+  ]) {
     if (typeof body[key] === "string") patch[key] = body[key].trim();
   }
   if (body.aiMode && !["auto", "claude", "codex", "api", "rules"].includes(body.aiMode)) {
@@ -462,6 +509,7 @@ app.post("/api/settings", (req, res) => {
     return res.status(400).json({ error: "最长等待不能小于最短等待。" });
   }
   if (typeof body.dryRun === "boolean") patch.dryRun = body.dryRun;
+  if (typeof body.autoNotifyOnMonitor === "boolean") patch.autoNotifyOnMonitor = body.autoNotifyOnMonitor;
   res.json({ settings: setSettings(patch), providers: detectProviders(getSettings()) });
 });
 

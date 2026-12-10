@@ -232,6 +232,7 @@
               <input class="mini-search" id="leadSearch" type="search" placeholder="搜昵称、原话、草稿" />
               <button class="ghost-btn small" id="exportLeadsBtn">导出线索 CSV</button>
               <button class="ghost-btn small" id="exportSendReportBtn">演练/发送日志</button>
+              <button class="ghost-btn small" id="pushLeadsWebhookBtn">推送群提醒</button>
             </div>
           </div>
           <div class="queue-banner hidden" id="queueBanner">
@@ -352,6 +353,50 @@
               </div>
             </section>
           </div>
+
+          <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
+            <h2 style="margin-top:0">群机器人提醒与飞书多维表格同步</h2>
+            <p class="panel-note">配置后，雷达监控发现新客户时自动推送卡片并按主页链接去重追加到飞书多维表格。</p>
+            <div class="field-row">
+              <label class="field">
+                <span>群机器人类型</span>
+                <select id="setWebhookType">
+                  <option value="auto">自动识别（飞书 / 企微 / 钉钉）</option>
+                  <option value="feishu">飞书群机器人</option>
+                  <option value="wecom">企业微信群机器人</option>
+                  <option value="dingtalk">钉钉群机器人</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Webhook 地址</span>
+                <input id="setWebhookUrl" type="text" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>飞书 App ID</span>
+                <input id="setFeishuAppId" type="text" placeholder="cli_..." />
+              </label>
+              <label class="field">
+                <span>飞书 App Secret</span>
+                <input id="setFeishuAppSecret" type="password" placeholder="仅存本机 SQLite" />
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>多维表格 App Token</span>
+                <input id="setFeishuAppToken" type="text" placeholder="bascn..." />
+              </label>
+              <label class="field">
+                <span>数据表 Table ID</span>
+                <input id="setFeishuTableId" type="text" placeholder="tbl..." />
+              </label>
+            </div>
+            <div class="works-actions" style="margin-top:10px">
+              <button class="ghost-btn small" id="testWebhookBtn">发送测试卡片</button>
+              <button class="ghost-btn small" id="syncBitableBtn">同步当前客户到飞书表</button>
+            </div>
+          </section>
 
           <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
             <div class="toolbar" style="margin-bottom:12px">

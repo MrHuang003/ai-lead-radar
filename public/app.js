@@ -838,6 +838,12 @@ function fillSettings() {
   $("#setDelayMin").value = s.delayMin;
   $("#setDelayMax").value = s.delayMax;
   $("#setDryRun").checked = Boolean(s.dryRun);
+  if ($("#setWebhookType")) $("#setWebhookType").value = s.webhookType || "auto";
+  if ($("#setWebhookUrl")) $("#setWebhookUrl").value = s.webhookUrl || "";
+  if ($("#setFeishuAppId")) $("#setFeishuAppId").value = s.feishuAppId || "";
+  if ($("#setFeishuAppSecret")) $("#setFeishuAppSecret").value = s.feishuAppSecret || "";
+  if ($("#setFeishuAppToken")) $("#setFeishuAppToken").value = s.feishuBitableAppToken || "";
+  if ($("#setFeishuTableId")) $("#setFeishuTableId").value = s.feishuBitableTableId || "";
   renderDyIndicator();
 }
 
@@ -870,6 +876,12 @@ async function saveSettings() {
         delayMin: Number($("#setDelayMin").value),
         delayMax: Number($("#setDelayMax").value),
         dryRun: $("#setDryRun").checked,
+        webhookType: $("#setWebhookType")?.value || "auto",
+        webhookUrl: $("#setWebhookUrl")?.value || "",
+        feishuAppId: $("#setFeishuAppId")?.value || "",
+        feishuAppSecret: $("#setFeishuAppSecret")?.value || "",
+        feishuBitableAppToken: $("#setFeishuAppToken")?.value || "",
+        feishuBitableTableId: $("#setFeishuTableId")?.value || "",
       },
     });
     state.settings = settings;
@@ -1082,6 +1094,45 @@ function bindEvents() {
     window.location.href = "/api/queue/report.csv";
   });
   $("#resumeQueueBtn").addEventListener("click", resumeSendQueue);
+  $("#pushLeadsWebhookBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/notify/webhook", { method: "POST", body: {} });
+      toast(`已推送 ${res.sent || 0} 位客户到群机器人（${res.channel || "webhook"}）`);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+  $("#testWebhookBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/notify/webhook", {
+        method: "POST",
+        body: {
+          testOnly: true,
+          webhookUrl: $("#setWebhookUrl").value.trim(),
+          webhookType: $("#setWebhookType").value === "auto" ? "" : $("#setWebhookType").value,
+        },
+      });
+      toast(`测试卡片发送成功（${res.channel}）`);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
+  $("#syncBitableBtn").addEventListener("click", async () => {
+    try {
+      const res = await api("/api/notify/feishu-bitable", {
+        method: "POST",
+        body: {
+          appId: $("#setFeishuAppId").value.trim(),
+          appSecret: $("#setFeishuAppSecret").value.trim(),
+          appToken: $("#setFeishuAppToken").value.trim(),
+          tableId: $("#setFeishuTableId").value.trim(),
+        },
+      });
+      toast(`同步完成：新增 ${res.created} 条，跳过重复 ${res.skippedDuplicates} 条`);
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  });
 
   $("#batchList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");

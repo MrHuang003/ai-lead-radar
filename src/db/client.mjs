@@ -22,6 +22,13 @@ export const DEFAULT_SETTINGS = {
   delayMax: 90,
   dryRun: true,
   commentLimit: 30,
+  webhookUrl: "",
+  webhookType: "auto",
+  feishuAppId: "",
+  feishuAppSecret: "",
+  feishuBitableAppToken: "",
+  feishuBitableTableId: "",
+  autoNotifyOnMonitor: true,
 };
 
 let dbInstance = null;
