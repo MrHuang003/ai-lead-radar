@@ -39,6 +39,7 @@ import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
 import { createPipelineRouter } from "./src/routes/pipeline.mjs";
 import { createMonitorsRouter } from "./src/routes/monitors.mjs";
 import { createNotifyRouter } from "./src/routes/notify.mjs";
+import { createViralRouter } from "./src/routes/viral.mjs";
 import { SendQueueEngine, buildSendReportCsv } from "./src/engine/send-queue.mjs";
 import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
 import { sendWebhookNotification, syncLeadsToFeishuBitable } from "./src/engine/notifiers.mjs";
@@ -121,6 +122,7 @@ app.use(
   }),
 );
 app.use(createNotifyRouter());
+app.use(createViralRouter({ rootDir: root }));
 
 // 状态与引擎实例已在顶部初始化
 

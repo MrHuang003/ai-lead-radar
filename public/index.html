@@ -253,15 +253,26 @@
           </div>
           <div class="viral-picker">
             <select id="viralBatch"></select>
+            <select class="mini-select" id="rewritePlatform">
+              <option value="douyin">仿写体裁：抖音口播</option>
+              <option value="xhs">仿写体裁：小红书笔记</option>
+              <option value="video_channel">仿写体裁：视频号</option>
+            </select>
             <button class="primary-btn" id="viralBtn">拆这一批</button>
+            <button class="ghost-btn" id="quickRewriteBtn">直接按业务生成原创仿写</button>
           </div>
           <div class="viral-result" id="viralResult">
             <div class="empty">
-              <div class="empty-mark">03</div>
+              <div class="empty-mark">04</div>
               <h3>还没有拆解结果</h3>
-              <p>先在上面选一批采集数据，再点「拆这一批」。</p>
+              <p>先在上面选一批采集数据点「拆这一批」，或直接点「按业务生成原创仿写」。</p>
             </div>
           </div>
+          <div class="section-head" style="margin-top:26px">
+            <h2>本地内容库（原创仿写稿）</h2>
+            <span class="section-note">只学结构不抄原文，自动持久化到本地 SQLite</span>
+          </div>
+          <div id="contentDraftList"></div>
         </section>
 
         <section class="view hidden" id="view-settings">

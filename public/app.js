@@ -86,6 +86,7 @@ function switchTab(tab) {
   if (normalized === "viral") {
     fillViralBatches();
     loadViralPreview();
+    loadContentDrafts();
   }
   if (normalized === "settings") {
     fillSettings();
@@ -791,7 +792,7 @@ function renderViral(data, provider) {
       <h3>能照着写的 3 条</h3>
       ${(data.templates || [])
         .map(
-          (item) => `<div class="template-card"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.structure)}</p><pre>${escapeHtml(item.example)}</pre></div>`,
+          (item) => `<div class="template-card"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.structure)}</p><pre>${escapeHtml(item.example)}</pre><div class="works-actions" style="margin-top:8px"><button class="mini-btn solid" data-rewrite-name="${escapeHtml(item.name)}" data-rewrite-structure="${escapeHtml(item.structure)}">按此模板原创仿写</button></div></div>`,
         )
         .join("") || `<div class="viral-item">这次没拆出来。</div>`}
     </div>
@@ -820,6 +821,65 @@ async function startViral() {
   } finally {
     button.disabled = false;
     button.textContent = "拆这一批";
+  }
+}
+
+async function runOriginalRewrite({ templateName = "痛点避坑结构", structure = "" } = {}) {
+  const btn = $("#quickRewriteBtn");
+  if (btn) btn.disabled = true;
+  toast("正在按你的业务生成原创仿写稿…");
+  try {
+    const res = await api("/api/viral/rewrite", {
+      method: "POST",
+      body: {
+        templateName,
+        structure,
+        targetPlatform: $("#rewritePlatform")?.value || "douyin",
+      },
+    });
+    toast(`原创仿写已保存到本地内容库（${res.provider}）`);
+    await loadContentDrafts();
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function loadContentDrafts() {
+  const box = $("#contentDraftList");
+  if (!box) return;
+  try {
+    const { drafts } = await api("/api/content-drafts");
+    if (!drafts.length) {
+      box.innerHTML = `<div class="empty" style="padding:24px"><p style="margin:0;color:var(--ink-3)">还没有保存的原创仿写稿。点上方「直接按业务生成原创仿写」或任意拆解模板即可生成。</p></div>`;
+      return;
+    }
+    box.innerHTML = drafts
+      .map(
+        (d) => `
+        <article class="panel" style="margin-bottom:14px">
+          <div class="toolbar" style="margin-bottom:8px">
+            <div class="works-actions">
+              ${platformBadge(d.targetPlatform)}
+              <strong>${escapeHtml(d.templateName || "原创仿写")}</strong>
+              <span class="work-kw-sub" style="margin:0">${fmtDate(d.createdAt)} · ${escapeHtml(d.aiProvider || "AI")}</span>
+            </div>
+            <div class="works-actions">
+              <button class="mini-btn" data-draft-copy="${escapeHtml(d.id)}">复制全文</button>
+              <button class="mini-btn" data-draft-del="${escapeHtml(d.id)}">删除</button>
+            </div>
+          </div>
+          <div style="margin-bottom:8px;font-size:13px">
+            <b>3 个备选标题：</b>
+            ${(d.titles || []).map((t, i) => `<div>${i + 1}. ${escapeHtml(t)}</div>`).join("")}
+          </div>
+          <pre data-draft-body="${escapeHtml(d.id)}" style="white-space:pre-wrap;margin:0;padding:12px;border-radius:10px;background:var(--cream);font-size:13px;line-height:1.6">${escapeHtml(d.body)}</pre>
+        </article>`,
+      )
+      .join("");
+  } catch (error) {
+    toast(error.message, "error");
   }
 }
 
@@ -1197,6 +1257,32 @@ function bindEvents() {
 
   $("#viralBtn").addEventListener("click", startViral);
   $("#viralBatch").addEventListener("change", loadViralPreview);
+  $("#quickRewriteBtn").addEventListener("click", () => runOriginalRewrite());
+  $("#viralResult").addEventListener("click", (event) => {
+    const btn = event.target.closest("button[data-rewrite-name]");
+    if (!btn) return;
+    runOriginalRewrite({
+      templateName: btn.dataset.rewriteName,
+      structure: btn.dataset.rewriteStructure || "",
+    });
+  });
+  $("#contentDraftList").addEventListener("click", async (event) => {
+    const copyBtn = event.target.closest("button[data-draft-copy]");
+    if (copyBtn) {
+      const pre = $(`pre[data-draft-body="${copyBtn.dataset.draftCopy}"]`);
+      if (pre) {
+        await navigator.clipboard.writeText(pre.textContent || "");
+        toast("原创正文已复制");
+      }
+      return;
+    }
+    const delBtn = event.target.closest("button[data-draft-del]");
+    if (delBtn) {
+      await api(`/api/content-drafts/${delBtn.dataset.draftDel}`, { method: "DELETE" });
+      toast("草稿已删除");
+      await loadContentDrafts();
+    }
+  });
   $("#saveSettings").addEventListener("click", saveSettings);
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);

@@ -130,3 +130,17 @@ CREATE TABLE IF NOT EXISTS batches (
 );
 
 CREATE INDEX IF NOT EXISTS idx_batches_created_at ON batches(created_at DESC);
+
+-- 8. 本地内容库（爆款原创仿写稿持久化，T2.3）
+CREATE TABLE IF NOT EXISTS content_drafts (
+  id TEXT PRIMARY KEY,
+  target_platform TEXT NOT NULL DEFAULT 'douyin',
+  template_name TEXT DEFAULT '',
+  structure TEXT DEFAULT '',
+  titles_json TEXT NOT NULL DEFAULT '[]',
+  body TEXT NOT NULL,
+  ai_provider TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_content_drafts_created ON content_drafts(created_at DESC);

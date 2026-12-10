@@ -220,6 +220,30 @@ CREATE TABLE IF NOT EXISTS settings (
   value_json TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- 7. 采集批次视图表（兼容 v0.1 批次与爆款拆解存储）
+CREATE TABLE IF NOT EXISTS batches (
+  id TEXT PRIMARY KEY,
+  keyword TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  analyzed_at TEXT DEFAULT NULL,
+  summary TEXT DEFAULT '',
+  work_ids_json TEXT NOT NULL DEFAULT '[]',
+  viral_json TEXT DEFAULT NULL,
+  viral_provider TEXT DEFAULT NULL
+);
+
+-- 8. 本地内容库（爆款原创仿写稿持久化）
+CREATE TABLE IF NOT EXISTS content_drafts (
+  id TEXT PRIMARY KEY,
+  target_platform TEXT NOT NULL DEFAULT 'douyin',
+  template_name TEXT DEFAULT '',
+  structure TEXT DEFAULT '',
+  titles_json TEXT NOT NULL DEFAULT '[]',
+  body TEXT NOT NULL,
+  ai_provider TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
 ```
 
 ---

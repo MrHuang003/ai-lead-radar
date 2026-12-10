@@ -709,3 +709,5 @@ button { cursor: pointer; }
 }
 #view-settings,
 #view-settings .panel { min-width: 0; max-width: 100%; overflow: hidden; }
+.viral-picker { flex-wrap: wrap; }
+.viral-picker select { min-width: 0; max-width: 100%; }
