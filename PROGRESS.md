@@ -13,7 +13,7 @@
 
 ## 2. 最近改动与提交号
 
-- （待补提交号）筛选接到所有入口：筛选条件改存服务端设置 `collectFilters`（不再存浏览器本地），「一步快扫」、首页快捷开始、AI 助手（动作可带 `publishDays`/`locations` 等，先写进面板再跑）、MCP 两个采集工具（可选筛选参数，没传的项沿用默认）、评论监控都按它抓。本地浏览器通道没有归属地时归属地条件跳过。更新 `server.mjs`、`src/engine/collect-filters.mjs`、`src/engine/monitor-scheduler.mjs`、`src/mcp/server.mjs`、`src/routes/works-comments.mjs`、`src/db/client.mjs`、`public/*`、`docs/SPEC.md`。用模拟 TikHub + 数据库副本实测：网页接口、评论监控、MCP 搜作品均按默认筛选传参与过滤，测试库 45 条评论全部符合条件；AI 动作改筛选后服务端已保存；快扫请求带上筛选。
+- `aa62ff7` 筛选接到所有入口：筛选条件改存服务端设置 `collectFilters`（不再存浏览器本地），「一步快扫」、首页快捷开始、AI 助手（动作可带 `publishDays`/`locations` 等，先写进面板再跑）、MCP 两个采集工具（可选筛选参数，没传的项沿用默认）、评论监控都按它抓。本地浏览器通道没有归属地时归属地条件跳过。更新 `server.mjs`、`src/engine/collect-filters.mjs`、`src/engine/monitor-scheduler.mjs`、`src/mcp/server.mjs`、`src/routes/works-comments.mjs`、`src/db/client.mjs`、`public/*`、`docs/SPEC.md`。用模拟 TikHub + 数据库副本实测：网页接口、评论监控、MCP 搜作品均按默认筛选传参与过滤，测试库 45 条评论全部符合条件；AI 动作改筛选后服务端已保存；快扫请求带上筛选。
 - `dcdb3aa` 搜作品 / 采评论可自定义筛选：作品页加「筛选条件」折叠面板，作品按发布时间（不限/1/7/30/90/180/365 天）、排序（综合/点赞/最新）、类型（视频/图文）、最少评论数筛；评论按评论时间、归属地、必须含/排除关键词筛，不符合的不入库。TikHub 通道把排序、类型、发布时间档位直接传给接口，其余本地精筛；评论开筛选后多翻页补够数（每篇最多扫约 500 条）。作品表加「发布时间」列；重复入库时补写发布时间。条件存浏览器本地，默认作品近 90 天、评论 ≥ 10。新增 `src/engine/collect-filters.mjs`，更新 `src/adapters/tikhub-douyin.mjs`、`src/routes/works-comments.mjs`、`src/db/client.mjs`、`public/*`、`docs/SPEC.md` 5.0。用模拟 TikHub + 数据库副本实测：10 篇留 3 篇、请求参数正确；评论入库 30 条全部符合条件；1440/960/375 三宽无横向溢出，控制台零报错。
 - `db2117a`扫码改为点了才出：设置「平台接入」打开不再自动取二维码，每张卡片有「显示二维码」按钮；「换一张」改名「刷新」，抖音刷新会重开页面换新码，小红书码没过期时提示直接扫。之前二维码 404 是旧服务进程（02:32 启动）没重启，没有扫码接口。更新 `public/*`、`lib/qr-login.mjs`、`server.mjs`、`docs/SPEC.md`。
 
