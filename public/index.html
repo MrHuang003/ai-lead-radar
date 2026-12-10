@@ -177,8 +177,20 @@
                 <option value="">全部属地</option>
               </select>
               <input class="mini-search" id="commentSearchInput" type="search" placeholder="搜评论内容" />
-              <button class="primary-btn small" id="openCsvModalBtn">导入 CSV（免登录）</button>
+              <button class="ghost-btn small" id="openCsvModalBtn">导入 CSV</button>
+              <button class="primary-btn small" id="runChunkScoreBtn">AI 分片挑客户</button>
             </div>
+          </div>
+          <div class="progress-card hidden" id="commentProgressCard">
+            <div class="progress-head">
+              <div>
+                <div class="progress-label" id="commentProgressPhase">准备筛选</div>
+                <div class="progress-sub" id="commentProgressSub">每批 60 条分片处理，支持断点续跑</div>
+              </div>
+              <div class="progress-percent" id="commentProgressPercent">0%</div>
+            </div>
+            <div class="progress-track"><i id="commentProgressBar"></i></div>
+            <div class="progress-log" id="commentProgressLog"></div>
           </div>
           <div class="data-table-wrap">
             <table class="data-table">
@@ -216,7 +228,10 @@
               <button class="chip" data-status="contacted">已联系</button>
               <button class="chip" data-status="ignored">不联系</button>
             </div>
-            <input class="mini-search" id="leadSearch" type="search" placeholder="搜昵称、原话、草稿" />
+            <div class="works-actions">
+              <input class="mini-search" id="leadSearch" type="search" placeholder="搜昵称、原话、草稿" />
+              <button class="ghost-btn small" id="exportLeadsBtn">导出 CSV</button>
+            </div>
           </div>
           <div class="lead-list" id="leadList"></div>
         </section>

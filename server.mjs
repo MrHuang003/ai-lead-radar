@@ -36,6 +36,7 @@ import { runAi, detectProviders, buildPrompt } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
+import { createPipelineRouter } from "./src/routes/pipeline.mjs";
 import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +60,15 @@ app.use(
     logJob: log,
     finishJob,
     failJob,
+  }),
+);
+app.use(
+  createPipelineRouter({
+    newJob,
+    logJob: log,
+    finishJob,
+    failJob,
+    rootDir: root,
   }),
 );
 

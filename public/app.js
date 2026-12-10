@@ -455,6 +455,54 @@ async function submitCsvImport() {
   }
 }
 
+function showCommentProgress(job) {
+  $("#commentProgressCard").classList.remove("hidden");
+  $("#commentProgressPhase").textContent = job.phase || "分片筛选中";
+  $("#commentProgressSub").textContent = job.status === "error" ? "出错了（剩余分片保留 pending 可重跑）" : job.status === "done" ? "本轮分片筛选完成" : "每批 60 条分片处理中…";
+  $("#commentProgressPercent").textContent = `${job.percent || 0}%`;
+  $("#commentProgressBar").style.width = `${job.percent || 0}%`;
+  $("#commentProgressLog").innerHTML = (job.logs || [])
+    .slice(-10)
+    .map((row) => `<div><time>${fmtDate(row.at).slice(-5)}</time><span>${escapeHtml(row.message)}</span></div>`)
+    .join("");
+  $("#commentProgressLog").scrollTop = $("#commentProgressLog").scrollHeight;
+}
+
+async function runChunkScore() {
+  const btn = $("#runChunkScoreBtn");
+  btn.disabled = true;
+  btn.textContent = "分片筛选中…";
+  $("#commentProgressCard").classList.remove("hidden");
+  try {
+    const { job } = await api("/api/pipeline/score", {
+      method: "POST",
+      body: { chunkSize: 60 },
+    });
+    const done = await pollJob(job.id, showCommentProgress);
+    if (done.status === "error") {
+      toast(done.error || "分片筛选失败", "error");
+      return;
+    }
+    const r = done.result || {};
+    toast(`筛选完成：过滤噪音 ${r.filteredNoise || 0} 条，新增 ${r.addedLeads || 0} 位意向客户`);
+    await loadState();
+    await loadComments();
+    if (r.addedLeads > 0) switchTab("leads");
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "AI 分片挑客户";
+  }
+}
+
+function exportLeadsCsv() {
+  const params = new URLSearchParams();
+  if (state.leadStatus) params.set("status", state.leadStatus);
+  if (state.leadQuery) params.set("q", state.leadQuery);
+  window.location.href = `/api/leads/export.csv?${params.toString()}`;
+}
+
 async function runAnalyze(batchId) {
   try {
     const { job } = await api("/api/analyze", { method: "POST", body: { batchId } });
@@ -904,6 +952,8 @@ function bindEvents() {
     }
   });
   $("#csvSubmitBtn").addEventListener("click", submitCsvImport);
+  $("#runChunkScoreBtn").addEventListener("click", runChunkScore);
+  $("#exportLeadsBtn").addEventListener("click", exportLeadsCsv);
 
   $("#batchList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
