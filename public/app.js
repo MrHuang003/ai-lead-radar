@@ -138,7 +138,7 @@ function fmtDate(value) {
 
 function switchTab(tab) {
   const normalized = tab === "collect" ? "works" : tab;
-  const order = ["works", "comments", "leads", "viral", "settings"];
+  const order = ["works", "comments", "leads", "viral", "quick", "settings"];
   const dir = order.indexOf(normalized) >= order.indexOf(state.activeTab) ? 1 : -1;
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
@@ -157,7 +157,7 @@ function switchTab(tab) {
       { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" },
     );
   }
-  const titles = { works: "作品库", comments: "评论池", leads: "客户池", viral: "爆款拆解", settings: "设置" };
+  const titles = { works: "作品库", comments: "评论池", leads: "客户池", viral: "爆款拆解", quick: "一键获客", settings: "设置" };
   $("#pageTitle").textContent = titles[normalized] || "";
   if (normalized === "works") loadWorks();
   if (normalized === "comments") loadComments();
@@ -283,20 +283,26 @@ function renderBatches() {
 }
 
 function showProgress(job) {
-  $("#progressCard").classList.remove("hidden");
-  $("#progressPhase").textContent = job.phase || "处理中";
-  $("#progressSub").textContent = job.status === "error"
-    ? "出错了"
-    : job.logs && job.logs.length
-      ? job.logs[job.logs.length - 1].message
-      : job.status === "done" ? "完成" : "正在跑，别关页面";
-  $("#progressPercent").textContent = `${job.percent || 0}%`;
-  $("#progressBar").style.width = `${job.percent || 0}%`;
-  $("#progressLog").innerHTML = (job.logs || [])
-    .slice(-14)
-    .map((row) => `<div><time>${fmtDate(row.at).slice(-5)}</time><span>${escapeHtml(row.message)}</span></div>`)
-    .join("");
-  $("#progressLog").scrollTop = $("#progressLog").scrollHeight;
+  const updateCard = (prefix) => {
+    const card = $(`#${prefix}Card`);
+    if (!card) return;
+    card.classList.remove("hidden");
+    $(`#${prefix}Phase`).textContent = job.phase || "处理中";
+    $(`#${prefix}Sub`).textContent = job.status === "error"
+      ? "出错了"
+      : job.logs && job.logs.length
+        ? job.logs[job.logs.length - 1].message
+        : job.status === "done" ? "完成" : "正在跑，别关页面";
+    $(`#${prefix}Percent`).textContent = `${job.percent || 0}%`;
+    $(`#${prefix}Bar`).style.width = `${job.percent || 0}%`;
+    $(`#${prefix}Log`).innerHTML = (job.logs || [])
+      .slice(-14)
+      .map((row) => `<div><time>${fmtDate(row.at).slice(-5)}</time><span>${escapeHtml(row.message)}</span></div>`)
+      .join("");
+    $(`#${prefix}Log`).scrollTop = $(`#${prefix}Log`).scrollHeight;
+  };
+  updateCard("progress");
+  updateCard("quickProgress");
 }
 
 async function pollJob(jobId, onUpdate) {
@@ -344,6 +350,54 @@ async function startCollect(event) {
   } finally {
     button.disabled = false;
     button.textContent = "一步快扫";
+  }
+}
+
+async function quickRun() {
+  const keyword = $("#quickKeyword").value.trim();
+  if (!keyword) {
+    toast("先填一个搜索关键词", "error");
+    return;
+  }
+  $("#keywordInput").value = keyword;
+  $("#workSearchAdapter").value = $("#quickAdapter").value;
+  $("#commentLimit").value = $("#quickCommentLimit").value;
+  const button = $("#quickRunBtn");
+  const idleLabel = button.textContent;
+  button.disabled = true;
+  button.textContent = "跑批中…";
+  $("#quickProgressCard").classList.remove("hidden");
+  try {
+    const { job } = await api("/api/collect", {
+      method: "POST",
+      body: {
+        keyword,
+        videoCount: 3,
+        commentLimit: Number($("#quickCommentLimit").value) || 30,
+      },
+    });
+    const done = await pollJob(job.id);
+    if (done.status === "error") {
+      const message = done.error || "采集失败";
+      $("#quickResult").textContent = message;
+      toast(message, "error");
+      return;
+    }
+    await loadState();
+    await loadWorks();
+    const leadsBefore = Number(state.counts.leads || 0);
+    await runAnalyze(done.result.batchId);
+    switchTab("quick");
+    await loadLeads();
+    const leadsAfter = Number(state.counts.leads || state.leads.length || 0);
+    const picked = Math.max(0, leadsAfter - leadsBefore);
+    $("#quickResult").innerHTML = `采到 ${done.result.commentCount || 0} 条评论 · 挑出 ${picked} 个客户 <button class="primary-btn" id="quickGoLeads">去客户池看</button>`;
+  } catch (error) {
+    $("#quickResult").textContent = error.message;
+    toast(error.message, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = idleLabel;
   }
 }
 
@@ -1383,7 +1437,7 @@ function bindEvents() {
   if (topbarXhs) {
     topbarXhs.addEventListener("click", () => openSettingsPanel("platform"));
   }
-  [["#progressToggle", "#progressCard"], ["#commentProgressToggle", "#commentProgressCard"]].forEach(([toggleSel, cardSel]) => {
+  [["#progressToggle", "#progressCard"], ["#commentProgressToggle", "#commentProgressCard"], ["#quickProgressToggle", "#quickProgressCard"]].forEach(([toggleSel, cardSel]) => {
     const toggle = $(toggleSel);
     const card = $(cardSel);
     if (toggle && card) {
@@ -1430,6 +1484,10 @@ function bindEvents() {
 
   $("#worksSearchForm").addEventListener("submit", startWorksSearch);
   $("#quickCollectBtn").addEventListener("click", startCollect);
+  $("#quickRunBtn").addEventListener("click", quickRun);
+  $("#quickResult").addEventListener("click", (event) => {
+    if (event.target.id === "quickGoLeads") switchTab("leads");
+  });
   $("#refreshBtn").addEventListener("click", async () => {
     await loadState();
     await loadWorks();
@@ -1697,7 +1755,7 @@ async function boot() {
     await Promise.all([loadWorks(), loadComments()]);
     refreshXhsStatus();
     const initial = location.hash.replace("#", "");
-    if (["works", "comments", "leads", "viral", "settings", "collect"].includes(initial)) {
+    if (["works", "comments", "leads", "viral", "quick", "settings", "collect"].includes(initial)) {
       switchTab(initial);
     }
     refreshAllThumbs();

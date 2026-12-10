@@ -22,27 +22,31 @@
         </div>
 
         <nav class="nav" id="nav">
+          <div class="nav-group-label">工作</div>
           <button class="nav-item active" data-tab="works">
-            <span class="nav-index">01</span>
-            <span>作品库</span>
-            <span class="nav-count" id="navWorkCount">0</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>作品库</span><span class="nav-count" id="navWorkCount">0</span>
           </button>
           <button class="nav-item" data-tab="comments">
-            <span class="nav-index">02</span>
-            <span>评论池</span>
-            <span class="nav-count" id="navCommentCount">0</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H5l-2 2V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/></svg>
+            <span>评论池</span><span class="nav-count" id="navCommentCount">0</span>
           </button>
           <button class="nav-item" data-tab="leads">
-            <span class="nav-index">03</span>
-            <span>客户池</span>
-            <span class="nav-count" id="navLeadCount">0</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M17.5 14.5a5.5 5.5 0 0 1 3 5.5"/></svg>
+            <span>客户池</span><span class="nav-count" id="navLeadCount">0</span>
           </button>
+          <button class="nav-item" data-tab="quick">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>
+            <span>一键获客</span>
+          </button>
+          <div class="nav-group-label">内容</div>
           <button class="nav-item" data-tab="viral">
-            <span class="nav-index">04</span>
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3m0 12v3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M3 12h3m12 0h3M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1"/><circle cx="12" cy="12" r="3.5"/></svg>
             <span>爆款拆解</span>
           </button>
-          <div class="nav-divider"></div>
+          <div class="nav-group-label">设置</div>
           <button class="nav-item" data-tab="settings">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
             <span>设置</span>
           </button>
         </nav>
@@ -293,6 +297,34 @@
           <div id="contentDraftList"></div>
         </section>
 
+        <section class="view hidden" id="view-quick">
+          <div class="page-head">
+            <div><h1>一键获客</h1><p>输入一个词，自动搜作品 → 采评论 → AI 挑客户，一条龙跑完。</p></div>
+          </div>
+          <div class="panel quick-bar">
+            <input id="quickKeyword" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
+            <select id="quickAdapter" class="mini-select"><option value="douyin-dy" selected>抖音</option><option value="xhs-mcp">小红书</option></select>
+            <select id="quickCommentLimit" class="mini-select"><option value="30" selected>每篇 30 条</option><option value="50">每篇 50 条</option><option value="100">每篇 100 条</option></select>
+            <button class="primary-btn" id="quickRunBtn">开始一键获客</button>
+          </div>
+          <div class="progress-card hidden" id="quickProgressCard">
+            <div class="progress-head">
+              <div>
+                <div class="progress-label" id="quickProgressPhase">准备中</div>
+                <div class="progress-sub" id="quickProgressSub">等待开始</div>
+              </div>
+              <div class="progress-right">
+                <div class="progress-percent" id="quickProgressPercent">0%</div>
+                <button class="progress-toggle" id="quickProgressToggle" type="button" aria-expanded="false">过程</button>
+              </div>
+            </div>
+            <div class="progress-track"><i id="quickProgressBar"></i></div>
+            <div class="progress-log" id="quickProgressLog"></div>
+          </div>
+          <div class="section-head"><h2>本轮结果</h2><span class="section-note">跑完自动刷新客户池</span></div>
+          <div id="quickResult"></div>
+        </section>
+
         <section class="view hidden" id="view-settings">
           <div class="page-head">
             <div>
@@ -523,6 +555,7 @@
         <button class="mobile-tab active" data-tab="works">作品库</button>
         <button class="mobile-tab" data-tab="comments">评论池</button>
         <button class="mobile-tab" data-tab="leads">客户池</button>
+        <button class="mobile-tab" data-tab="quick">一键获客</button>
         <button class="mobile-tab" data-tab="viral">爆款</button>
         <button class="mobile-tab" data-tab="settings">设置</button>
       </nav>

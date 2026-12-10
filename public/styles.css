@@ -174,6 +174,15 @@ input, textarea { caret-color: var(--accent); }
   margin-top: 12px;
 }
 
+.nav-group-label {
+  font-size: 10px;
+  letter-spacing: .12em;
+  color: var(--t3);
+  padding: 14px 8px 4px;
+  user-select: none;
+}
+.nav-group-label:first-of-type { padding-top: 10px; }
+
 .nav-item {
   position: relative;
   z-index: 1;
@@ -192,6 +201,8 @@ input, textarea { caret-color: var(--accent); }
 }
 .nav-item:hover { color: var(--ink); }
 .nav-item.active { color: var(--ink); font-weight: 500; }
+.nav-icon { width: 18px; height: 18px; flex: none; }
+.nav-item.active .nav-icon { color: var(--accent); }
 
 .nav-divider {
   height: .5px;
@@ -480,6 +491,15 @@ html.theme-dark .theme-toggle .icon-moon { display: none; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin: 18px 0; flex-wrap: wrap; }
 .works-toolbar { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .works-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+#quickKeyword { flex: 1 1 240px; min-width: 0; }
 
 .chips {
   position: relative;
@@ -1118,6 +1138,7 @@ pre[data-draft-body] {
   }
   .nav::-webkit-scrollbar { display: none; }
   .nav-item { padding: 8px 10px; font-size: 12px; flex: none; }
+  .nav-group-label { display: none; }
   .nav-index, .nav-count { display: none; }
 
   .main { padding: 0 14px 64px; }
@@ -1416,7 +1437,7 @@ pre[data-draft-body] {
     position: relative;
     flex: 1;
     min-width: 0;
-    padding: 10px 4px 9px;
+    padding: 8px 2px 7px;
     border: 0;
     background: transparent;
     color: var(--muted);
@@ -1424,6 +1445,13 @@ pre[data-draft-body] {
     line-height: 1.2;
     text-align: center;
     transition: color .16s ease, background-color .16s ease;
+  }
+  .mobile-tab span {
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .mobile-tab:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
   .mobile-tab.active { color: var(--accent); }
