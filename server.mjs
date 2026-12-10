@@ -495,7 +495,7 @@ app.get("/api/dy/status", async (_req, res) => {
 app.get("/api/login/qr/:platform", async (req, res) => {
   try {
     if (req.params.platform === "douyin") {
-      const state = await dyQrState();
+      const state = await dyQrState({ refresh: req.query.refresh === "1" });
       if (state.loggedIn) statusCache = { at: Date.now(), value: await dyStatusHidden() };
       return res.json({ ok: true, ...state });
     }

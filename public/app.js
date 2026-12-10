@@ -503,6 +503,7 @@ function updateTopbarXhs(status) {
   if (!chip) return;
   const ok = Boolean(status && status.ok);
   const authed = ok && status.authenticated;
+  state.xhs = status;
   chip.className = `topbar-xhs ${!ok ? "bad" : authed ? "ok" : "warn"}`;
   chip.querySelector("span").textContent = ok
     ? authed
@@ -1638,11 +1639,12 @@ function renderQrCard(platform, view) {
   done.classList.toggle("hidden", view.kind !== "ok");
   wait.classList.toggle("hidden", view.kind === "qr" || view.kind === "ok");
   hint.classList.toggle("hidden", view.kind === "ok");
+  card.querySelector(".qr-start").classList.toggle("hidden", view.kind !== "idle");
   card.querySelector(".qr-retry").classList.toggle("hidden", view.kind !== "error" && view.kind !== "qr");
   card.querySelector(".qr-show").classList.toggle("hidden", view.kind !== "verify");
   if (view.kind === "qr" && img.getAttribute("src") !== view.qr) img.src = view.qr;
   if (view.text) wait.textContent = view.text;
-  const labels = { ok: "已登录", error: "出错了", verify: "要过验证", loading: "准备中" };
+  const labels = { ok: "已登录", error: "出错了", verify: "要过验证", loading: "准备中", idle: "未登录" };
   card.querySelector(".qr-state").textContent =
     view.kind === "qr" ? (view.scanned ? "已扫码，请在手机上确认" : "等你扫码") : labels[view.kind] || "准备中";
 }
@@ -1662,6 +1664,10 @@ async function pollQr(platform, { refresh = false } = {}) {
     view = { kind: "error", text: error.message };
   }
   if (run.stopped) return;
+  if (refresh && view.kind === "qr") {
+    const oldSrc = $(QR_PLATFORMS[platform].card)?.querySelector(".qr-img").getAttribute("src");
+    toast(oldSrc === view.qr ? "这张二维码还没过期，直接扫就行" : "已换新二维码");
+  }
   const wasWaiting = Boolean(run.last) && run.last !== "ok";
   run.last = view.kind;
   renderQrCard(platform, view);
@@ -1692,7 +1698,7 @@ function startQr(platform, opts = {}) {
   if (current && !current.stopped && !opts.refresh) return;
   stopQr(platform);
   qrRuns[platform] = { stopped: false, timer: null, last: "", sawQr: false };
-  if (!current || current.last !== "ok") renderQrCard(platform, { kind: "loading", text: "正在取二维码…" });
+  renderQrCard(platform, { kind: "loading", text: opts.refresh ? "正在换新二维码…" : "正在取二维码…" });
   pollQr(platform, opts);
 }
 
@@ -1703,8 +1709,19 @@ function stopQr(platform) {
   clearTimeout(run.timer);
 }
 
-function startAllQr() {
-  Object.keys(QR_PLATFORMS).forEach((p) => startQr(p));
+// 打开「平台接入」页时不自动取码，只按已知登录状态显示；用户点「显示二维码」才去后台取
+function qrKnownLoggedIn(platform) {
+  if (qrRuns[platform] && qrRuns[platform].last === "ok") return true;
+  if (platform === "douyin") return Boolean(state.dy && state.dy.ok && state.dy.authenticated);
+  return Boolean(state.xhs && state.xhs.ok && state.xhs.authenticated);
+}
+
+function showQrIdle() {
+  Object.keys(QR_PLATFORMS).forEach((p) => {
+    const run = qrRuns[p];
+    if (run && !run.stopped) return;
+    renderQrCard(p, qrKnownLoggedIn(p) ? { kind: "ok" } : { kind: "idle", text: "点下面「显示二维码」再扫" });
+  });
 }
 
 function stopAllQr() {
@@ -1715,6 +1732,7 @@ function bindQrCards() {
   Object.entries(QR_PLATFORMS).forEach(([platform, cfg]) => {
     const card = $(cfg.card);
     if (!card) return;
+    card.querySelector(".qr-start").addEventListener("click", () => startQr(platform));
     card.querySelector(".qr-retry").addEventListener("click", () => startQr(platform, { refresh: true }));
     card.querySelector(".qr-show").addEventListener("click", async () => {
       try {
@@ -2223,7 +2241,7 @@ function bindEvents() {
       $$(".settings-panel").forEach((panelItem) => {
         panelItem.classList.toggle("active", panelItem.dataset.panel === panel);
       });
-      if (panel === "platform") startAllQr();
+      if (panel === "platform") showQrIdle();
       else stopAllQr();
     });
   }
