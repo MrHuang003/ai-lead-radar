@@ -1,0 +1,26 @@
+{
+  "name": "ai-lead-radar",
+  "version": "1.0.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "Local-first, plugin-based, MCP-ready open-source AI social lead & content intelligence workbench",
+  "keywords": [
+    "ai",
+    "lead-generation",
+    "social-media",
+    "mcp",
+    "local-first",
+    "douyin"
+  ],
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
+    "check": "node --check server.mjs && node --check lib/ai.mjs && node --check lib/db.mjs && node --check lib/dy.mjs && node --check src/adapters/base.mjs && node --check src/db/index.mjs && node --check src/engine/index.mjs && node --check src/routes/health.mjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  },
+  "engines": {
+    "node": ">=22.19"
+  }
+}

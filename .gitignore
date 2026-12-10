@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+
+# Runtime data & local databases (never commit user data or cookies)
+data/
+*.db
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.dy/
+
+# Secrets & environment variables
+.env
+.env.*
+!.env.example
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+*.tmp
+*.bak
+
+# Build outputs
+dist/
+build/
+coverage/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,286 @@
+# AI自动获客工作台 · 架构与技术规格书（SPEC）
+
+版本：v1.0-draft  
+更新日期：2026-12-10  
+适用范围：v1.0 开源核心底座及 v1.1 / v1.2 演进基线。涉及表结构、适配器契约、AI 分片协议与 MCP 工具变更时，必须同步维护本文档。
+
+---
+
+## 一、产品定位与开源合规红线
+
+### 1.1 定位
+面向中小商家、独立开发者与增长团队的**本地优先（Local-First）、插件化、多平台、MCP 原生**的开源 AI 社媒线索与内容情报工作台。
+
+### 1.2 开源主仓合规边界（不可突破）
+
+| 维度 | 开源主仓做什么 | 开源主仓绝不做什么 |
+| --- | --- | --- |
+| 数据采集 | 标准化适配器接口、本地合规浏览器工具接入（如 `dy` / MCP）、通用表格（CSV/Excel）导入 | 不包含逆向签名（如 `a_bogus`）、不写免登录高并发暴力爬虫、不绕过滑块验证码 |
+| 线索筛选 | 分片并发 AI 意图打分、行业打分模板、同行/广告黑名单、本地 SQLite 线索库 | 不买卖/聚合第三方隐私数据、不上传用户数据到云端 |
+| 外发触达 | AI 生成个性化草稿、人在回路人工审核、默认演练模式、30–90 秒随机延迟、日上限与熔断 | 不写绕过前端风控的接口重放群发、不做无人值守全自动轰炸 |
+| 协作与生态 | 飞书/企微/钉钉通知、飞书多维表格同步、标准 MCP Server 暴露 | 不强绑定单一云服务或付费 SaaS |
+
+---
+
+## 二、总体分层架构
+
+```mermaid
+flowchart TD
+    classDef main fill:#7fbb8c,stroke:#2d5a3d,color:#16301f
+    classDef emph fill:#2d5a3d,stroke:#2d5a3d,color:#ffffff
+    classDef card fill:#e6f1ea,stroke:#2d5a3d,color:#16301f
+    classDef inner fill:#cfe2d6,stroke:#3a7a4c,color:#16301f
+    classDef warn fill:#e8c878,stroke:#a67c1a,color:#3a2a08
+
+    UI["本地网页面板（v1.0）<br/>后期套轻量桌面壳（v1.2）"]:::emph
+    MCP["模型上下文协议服务（v1.1）<br/>供外部 AI 代理直接调用工作台"]:::emph
+
+    subgraph APP["应用服务层（Express API + 任务队列）"]
+        JOB["异步任务中心<br/>进度追踪、失败重试、断点续跑"]:::main
+        SCHED["定时监控调度器<br/>关键词雷达与评论增量轮询"]:::card
+        HITL["人在回路安全触达队列<br/>演练模式、随机延迟、日限与熔断"]:::warn
+    end
+
+    subgraph ENGINE["核心引擎层"]
+        AI["AI 分片并发筛选引擎<br/>黑名单预过滤 + 每批 60 条并发打分"]:::main
+        VIRAL["爆款结构拆解与仿写引擎<br/>标题套路、开头钩子、痛点归桶"]:::card
+    end
+
+    subgraph DATA["本地持久层（SQLite）"]
+        DB["单文件关系库<br/>作品库、评论池、线索库、发送日志、监控配置"]:::card
+    end
+
+    subgraph ADAPTER["可插拔数据源适配器层"]
+        A1["抖音适配器（本地浏览器 CLI）"]:::inner
+        A2["通用表格导入器（CSV/Excel）"]:::inner
+        A3["小红书适配器（v1.2 扩展）"]:::inner
+    end
+
+    subgraph SINK["外部协作输出层"]
+        S1["群机器人推送（飞书/企微/钉钉）"]:::card
+        S2["多维表格双向/追加同步"]:::card
+        S3["本地 CSV 导出"]:::card
+    end
+
+    UI --> APP
+    MCP --> APP
+    APP --> ENGINE
+    APP --> DATA
+    ENGINE --> DATA
+    APP -- "统一适配器契约" --> ADAPTER
+    APP -- "高意向线索流转" --> SINK
+```
+
+---
+
+## 三、技术栈与目标目录结构
+
+- **运行时**：Node.js `>= 22.19`（纯 ESM），跨平台支持 Windows 与 macOS。
+- **Web 服务**：Express 4/5，默认仅绑定 `127.0.0.1:4173`。
+- **数据库**：优先使用 Node 22 内置 `node:sqlite`（零原生 C++ 编译依赖，最利于 `npx` 开箱即用）；若运行环境不支持则回退 `better-sqlite3`。
+- **前端**：v1.0 保持轻量无构建静态前端（`public/`）降低贡献门槛；v1.2 打包桌面端采用 **Tauri**。
+
+目标目录结构（阶段一改造后）：
+
+```text
+├── AGENTS.md                 # AI 接手规矩与红线
+├── PLAN.md                   # 分阶段任务清单
+├── PROGRESS.md               # 动态进度交接单
+├── README.md                 # 项目说明与快速开始
+├── LICENSE                   # MIT 开源协议
+├── docs/
+│   └── SPEC.md               # 本技术规格书
+├── src/
+│   ├── server.mjs            # HTTP 入口与路由装配
+│   ├── db/
+│   │   ├── schema.sql        # SQLite 建表语句
+│   │   ├── client.mjs        # 数据库封装与查询方法
+│   │   └── migrate-json.mjs  # 旧 data/db.json 一次性迁移工具
+│   ├── adapters/
+│   │   ├── base.mjs          # 适配器标准接口与类型约束
+│   │   ├── douyin-dy.mjs     # 抖音本地浏览器适配器（由 lib/dy.mjs 迁移）
+│   │   └── csv-import.mjs    # 通用 CSV/Excel 评论导入适配器
+│   ├── engine/
+│   │   ├── ai-pipeline.mjs   # AI 分片并发挑客与断点续跑引擎
+│   │   ├── providers.mjs     # codex / claude / OpenAI API / 规则兜底
+│   │   ├── viral.mjs         # 爆款拆解与原创仿写引擎
+│   │   └── send-queue.mjs    # 人在回路触达队列与熔断保护
+│   ├── routes/               # 按领域拆分的 REST 路由
+│   └── mcp/                  # v1.1 MCP Server 入口
+├── public/                   # 前端界面
+└── data/                     # 运行时数据目录（.gitignore 忽略）
+    └── radar.sqlite
+```
+
+---
+
+## 四、SQLite 核心数据表结构
+
+所有时间戳统一使用 ISO-8601 UTC 字符串；外键约束开启（`PRAGMA foreign_keys = ON;`）；开启 WAL 模式（`PRAGMA journal_mode = WAL;`）支持读写并发。
+
+```sql
+-- 1. 作品库（作品采集结果，与评论采集解耦）
+CREATE TABLE IF NOT EXISTS works (
+  id TEXT PRIMARY KEY,              -- 平台作品 ID，如 douyin:7529388849701735726
+  platform TEXT NOT NULL,           -- douyin | xhs | csv | ...
+  platform_work_id TEXT NOT NULL,   -- 原始作品 ID
+  keyword TEXT DEFAULT '',          -- 命中的搜索词
+  title TEXT DEFAULT '',
+  author_name TEXT DEFAULT '',
+  author_url TEXT DEFAULT '',
+  work_url TEXT DEFAULT '',
+  like_count INTEGER DEFAULT 0,
+  comment_count INTEGER DEFAULT 0,
+  published_at TEXT DEFAULT '',
+  collected_at TEXT NOT NULL,
+  comments_synced_at TEXT DEFAULT NULL,
+  UNIQUE(platform, platform_work_id)
+);
+
+-- 2. 评论池（原始评论全量留存，支持分片筛选与断点续跑）
+CREATE TABLE IF NOT EXISTS comments (
+  id TEXT PRIMARY KEY,              -- platform:comment_id 或内容哈希
+  work_id TEXT NOT NULL REFERENCES works(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL,
+  platform_comment_id TEXT DEFAULT '',
+  author_name TEXT DEFAULT '',
+  author_uid TEXT DEFAULT '',       -- 如抖音 sec_uid
+  author_url TEXT DEFAULT '',
+  ip_location TEXT DEFAULT '',      -- 属地（如 广东、安徽）
+  content TEXT NOT NULL,
+  like_count INTEGER DEFAULT 0,
+  commented_at TEXT DEFAULT '',
+  collected_at TEXT NOT NULL,
+  ai_status TEXT NOT NULL DEFAULT 'pending', -- pending | filtered_noise | scored | failed
+  ai_batch_id TEXT DEFAULT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_comments_work ON comments(work_id);
+CREATE INDEX IF NOT EXISTS idx_comments_ai_status ON comments(ai_status);
+
+-- 3. 线索库（AI 挑出的意向客户，跨作品按用户去重）
+CREATE TABLE IF NOT EXISTS leads (
+  id TEXT PRIMARY KEY,
+  platform TEXT NOT NULL,
+  author_uid TEXT DEFAULT '',
+  author_name TEXT NOT NULL,
+  author_url TEXT DEFAULT '',
+  ip_location TEXT DEFAULT '',
+  comment_id TEXT REFERENCES comments(id) ON DELETE SET NULL,
+  work_id TEXT REFERENCES works(id) ON DELETE SET NULL,
+  comment_text TEXT NOT NULL,
+  intent_level TEXT NOT NULL,       -- high | medium | low
+  intent_tag TEXT DEFAULT '',       -- 问价 | 比选 | 找地址 | 想报名 | 其他
+  score INTEGER NOT NULL DEFAULT 0, -- 0-100
+  reason TEXT DEFAULT '',           -- AI 判定理由（<= 30 字）
+  draft_message TEXT DEFAULT '',    -- 个性化首条私信草稿
+  ai_provider TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'new', -- new | contacted | ignored | converted
+  follow_status TEXT DEFAULT NULL,
+  send_status TEXT DEFAULT NULL,
+  sent_at TEXT DEFAULT NULL,
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_dedup
+  ON leads(platform, author_uid)
+  WHERE author_uid != '';
+CREATE INDEX IF NOT EXISTS idx_leads_status_score ON leads(status, score DESC);
+
+-- 4. 发送与演练审计日志
+CREATE TABLE IF NOT EXISTS send_logs (
+  id TEXT PRIMARY KEY,
+  lead_id TEXT REFERENCES leads(id) ON DELETE SET NULL,
+  platform TEXT NOT NULL,
+  account_alias TEXT DEFAULT 'default',
+  mode TEXT NOT NULL,               -- dry | real
+  message_text TEXT NOT NULL,
+  result TEXT NOT NULL,             -- planned | sent | failed | blocked
+  error_message TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+-- 5. 定时监控任务配置（v1.1）
+CREATE TABLE IF NOT EXISTS monitors (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL,               -- keyword_radar | work_comments
+  platform TEXT NOT NULL,
+  target TEXT NOT NULL,             -- 关键词或作品 URL
+  cron_expr TEXT NOT NULL,          -- 如 "0 9,20 * * *"
+  enabled INTEGER NOT NULL DEFAULT 1,
+  last_run_at TEXT DEFAULT NULL,
+  last_status TEXT DEFAULT ''
+);
+
+-- 6. 系统配置键值表
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+```
+
+---
+
+## 五、可插拔数据源适配器契约（Adapter Interface）
+
+所有平台采集器必须实现以下最小接口（定义在 `src/adapters/base.mjs`），核心引擎只认该契约，不感知具体平台细节：
+
+```js
+/**
+ * @typedef {Object} SourceAdapter
+ * @property {string} id                 - 唯一标识，如 "douyin-dy" | "csv-import" | "xhs-mcp"
+ * @property {string} name               - 展示名，如 "抖音（本地浏览器）"
+ * @property {string} platform           - 归属平台，如 "douyin" | "xhs" | "csv"
+ * @property {{ searchWorks: boolean, fetchComments: boolean, sendDm: boolean, importFile: boolean }} capabilities
+ *
+ * @property {() => Promise<{ ok: boolean, authenticated: boolean, message?: string }>} healthCheck
+ * @property {(params: { keyword: string, limit: number, sort?: string, timeRange?: string }) => Promise<WorkItem[]>} [searchWorks]
+ * @property {(params: { platformWorkId: string, limit: number, sinceId?: string }) => Promise<CommentItem[]>} [fetchComments]
+ * @property {(params: { filePath: string, columnMap?: Object }) => Promise<{ works: WorkItem[], comments: CommentItem[] }>} [importFile]
+ * @property {(params: { authorUid: string, authorName: string, text: string, requestId: string }) => Promise<{ ok: boolean, code?: string, message?: string }>} [sendDm]
+ */
+```
+
+---
+
+## 六、AI 分片并发筛选流水线规范
+
+解决原型版“单次塞入截断 + 最多 20 人”的瓶颈，按以下四步流转：
+
+1. **前置规则过滤（零 Token 成本）**：
+   - 先用用户配置的**同行/广告黑名单**（昵称关键词 + 评论关键词，如“教练/招生/加V/私聊”）与长度过滤（纯表情或 < 2 字），直接将命中评论标为 `ai_status = 'filtered_noise'`。
+2. **固定分片切块**：
+   - 从 `comments` 表中取出 `ai_status = 'pending'` 的评论，按每片 **50–60 条**切分为独立分片。
+3. **有限并发执行与断点续跑**：
+   - 默认并发度 `2`（OpenAI 兼容 API 可调至 `3–5`，本机 `codex`/`claude` CLI 保持 `1–2`）。
+   - 每完成一个分片立刻写入 `leads` 表并更新该片评论为 `scored`；若中途报错或用户暂停，下次重跑只处理剩余 `pending` 分片。
+4. **Provider 兜底顺序**：
+   - 保留原有四级链路：`codex` CLI → `claude` CLI → OpenAI 兼容 API → 本地关键词规则兜底；支持用户在设置页锁定单一模式，并展示每次任务预估分片数与实际消耗统计。
+
+---
+
+## 七、人在回路安全触达红线
+
+- **演练优先**：新安装默认 `dryRun = true`，任何发送动作仅写入 `send_logs(mode='dry')` 并展示执行计划。
+- **二次确认**：界面发信必须经过草稿人工查看/修改与显式点击确认，不提供“未看草稿一键全发”。
+- **节奏与限额**：单账号两次真实发送之间随机等待 `30–90` 秒（可调下限不低于 20 秒），每日上限默认 `20` 条。
+- **熔断机制**：适配器返回验证码、频率限制或风控错误码时，队列立即暂停并标红告警，等待人工处理后再恢复。
+
+---
+
+## 八、MCP Server 工具契约（v1.1）
+
+对外暴露标准 Model Context Protocol（stdio 传输）服务，供 Claude Code / Codex / Cursor 等 AI 代理直接编排工作台：
+
+| 工具名 | 用途 | 关键入参 | 返回摘要 |
+| --- | --- | --- | --- |
+| `radar_search_works` | 按关键词采集作品入库 | `platform`, `keyword`, `limit` | 新增作品数与作品 ID 列表 |
+| `radar_collect_comments` | 采集指定作品的评论 | `workIds[]`, `limitPerWork` | 新增评论数与跳过重复数 |
+| `radar_score_comments` | 触发 AI 分片筛选 | `workIds[]` 或 `allPending` | 扫描条数、新增高/中意向客户数 |
+| `radar_list_leads` | 查询本地线索池 | `intentLevel`, `status`, `keyword`, `limit` | 结构化线索列表（含草稿与主页链接） |
+| `radar_notify_leads` | 将指定线索推至群机器人或飞书表 | `leadIds[]`, `channel` | 推送成功/跳过统计 |
+
+> 注意：MCP 工具**不暴露**无确认直接真发私信的接口，真发私信仅允许在本地界面经人工点击确认触发。
