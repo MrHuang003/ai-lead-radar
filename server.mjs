@@ -20,9 +20,7 @@ import {
   getDbStats,
 } from "./src/db/index.mjs";
 import {
-  runDy,
   dyStatus,
-  startLogin,
   searchVideos,
   listComments,
   secUidFromUrl,
@@ -32,6 +30,7 @@ import {
   openProfile,
   sendChat,
 } from "./lib/dy.mjs";
+import { ensureHiddenDyBrowser, showDyWindow, dyQrState, xhsQrState } from "./lib/qr-login.mjs";
 import { runAi, runChat, detectProviders, buildPrompt } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
@@ -326,7 +325,7 @@ app.get("/api/state", async (_req, res) => {
   const settings = getSettings();
   const now = Date.now();
   if (!statusCache.value || now - statusCache.at > 20_000) {
-    statusCache = { at: now, value: await dyStatus() };
+    statusCache = { at: now, value: await dyStatusHidden() };
   }
   const leads = listLeads();
   res.json({
@@ -475,19 +474,58 @@ app.get("/api/chats", async (_req, res) => {
   }
 });
 
+// 抖音后台浏览器没开时自动在屏幕外静默拉起，再查一次登录状态
+async function dyStatusHidden() {
+  const first = await dyStatus();
+  if (first.ok || !/no longer reachable|not running|browser_not_running/i.test(first.error || "")) return first;
+  try {
+    await ensureHiddenDyBrowser();
+  } catch (error) {
+    return { ...first, error: error.message };
+  }
+  return dyStatus();
+}
+
 app.get("/api/dy/status", async (_req, res) => {
-  statusCache = { at: Date.now(), value: await dyStatus() };
+  statusCache = { at: Date.now(), value: await dyStatusHidden() };
   res.json(statusCache.value);
 });
 
+// 扫码登录：后台取二维码，前端轮询到 loggedIn 就收起二维码
+app.get("/api/login/qr/:platform", async (req, res) => {
+  try {
+    if (req.params.platform === "douyin") {
+      const state = await dyQrState();
+      if (state.loggedIn) statusCache = { at: Date.now(), value: await dyStatusHidden() };
+      return res.json({ ok: true, ...state });
+    }
+    if (req.params.platform === "xhs") {
+      const state = await xhsQrState(getSettings(), { refresh: req.query.refresh === "1" });
+      return res.json({ ok: true, ...state });
+    }
+    res.status(404).json({ error: "只支持 douyin / xhs" });
+  } catch (error) {
+    res.json({ ok: false, error: error.message });
+  }
+});
+
+// 抖音要求过滑块验证时，把后台窗口临时挪到屏幕上
+app.post("/api/dy/show-window", async (_req, res) => {
+  try {
+    res.json(await showDyWindow());
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// 旧入口保留：不再弹窗，改为后台准备二维码
 app.post("/api/dy/login", async (_req, res) => {
   try {
-    await runDy(["browser", "stop"], { timeout: 30_000 });
-  } catch {
-    /* 没开就不用停 */
+    await ensureHiddenDyBrowser();
+    res.json({ ok: true, message: "已在后台准备抖音二维码，请到「平台接入」扫码。" });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
-  startLogin();
-  res.json({ ok: true, message: "已打开独立的 Chrome 窗口，请用抖音小号扫码。" });
 });
 
 app.get("/api/settings", (_req, res) => {

@@ -271,6 +271,19 @@ CREATE TABLE IF NOT EXISTS content_drafts (
  */
 ```
 
+### 5.1 扫码登录接口（`lib/qr-login.mjs`）
+
+界面只显示二维码，后台取码，不弹浏览器窗口；前端每 3–4 秒轮询，返回 `loggedIn` 即收起二维码。
+
+| 接口 | 说明 | 返回 |
+| --- | --- | --- |
+| `GET /api/login/qr/douyin` | 复用 `~/.dy/chrome` 资料目录，Chrome 放屏幕外静默运行，CDP 读登录面板二维码；以 `sessionid` Cookie 判定已登录 | `{ ok, loggedIn }` / `{ ok, qr, scanned }` / `{ ok, verify }` / `{ ok, loading }` / `{ ok:false, error }` |
+| `GET /api/login/qr/xhs?refresh=1` | 本机 `xiaohongshu-mcp` 未运行时后台静默拉起（默认 `D:\软件安装点\小红书MCP\xiaohongshu-mcp.exe`，可用 `XHS_MCP_EXE` 覆盖），调用其 `check_login_status` / `get_login_qrcode` | `{ ok, loggedIn }` / `{ ok, qr, expiresAt }` / `{ ok:false, error }` |
+| `POST /api/dy/show-window` | 抖音要求滑块验证时把后台窗口临时挪回屏幕，由人手动拖动 | `{ ok }` |
+
+- 不绕过验证码：遇到验证只提示人工处理。
+- 二维码与登录状态不落库，登录态由 dy 的 Chrome 资料目录与 xiaohongshu-mcp 的 `cookies.json` 各自保存在本机，不进仓库。
+
 ---
 
 ## 六、AI 分片并发筛选流水线规范

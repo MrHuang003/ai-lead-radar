@@ -158,6 +158,7 @@ function openSettingsModal(panel = "basic") {
 
 function closeSettingsModal() {
   closeAllSelects();
+  stopAllQr();
   dismissModal($("#settingsModal"));
 }
 
@@ -1533,6 +1534,7 @@ function renderDyIndicator() {
   const dy = state.dy || {};
   const ok = dy.ok && dy.authenticated;
   const node = $("#dyIndicator");
+  if (!node) return;
   node.className = `dy-indicator ${dy.ok ? (ok ? "ok" : "bad") : ""}`;
   let failText = "dy 不可用";
   const raw = dy.error || "";
@@ -1610,19 +1612,119 @@ async function saveSettings({ silent = false } = {}) {
   }
 }
 
-async function loginDy() {
+/* ---------------- 扫码登录（抖音 / 小红书） ---------------- */
+
+const QR_PLATFORMS = {
+  douyin: { card: "#qrCardDouyin", name: "抖音", interval: 3000 },
+  xhs: { card: "#qrCardXhs", name: "小红书", interval: 4000 },
+};
+const qrRuns = {};
+
+function qrPanelVisible() {
+  const modal = $("#settingsModal");
+  const panel = document.querySelector('.settings-panel[data-panel="platform"]');
+  return Boolean(modal && !modal.classList.contains("hidden") && panel && panel.classList.contains("active"));
+}
+
+function renderQrCard(platform, view) {
+  const card = $(QR_PLATFORMS[platform].card);
+  if (!card) return;
+  const img = card.querySelector(".qr-img");
+  const done = card.querySelector(".qr-done");
+  const wait = card.querySelector(".qr-wait");
+  const hint = card.querySelector(".qr-hint");
+  card.dataset.state = view.kind;
+  img.classList.toggle("hidden", view.kind !== "qr");
+  done.classList.toggle("hidden", view.kind !== "ok");
+  wait.classList.toggle("hidden", view.kind === "qr" || view.kind === "ok");
+  hint.classList.toggle("hidden", view.kind === "ok");
+  card.querySelector(".qr-retry").classList.toggle("hidden", view.kind !== "error" && view.kind !== "qr");
+  card.querySelector(".qr-show").classList.toggle("hidden", view.kind !== "verify");
+  if (view.kind === "qr" && img.getAttribute("src") !== view.qr) img.src = view.qr;
+  if (view.text) wait.textContent = view.text;
+  const labels = { ok: "已登录", error: "出错了", verify: "要过验证", loading: "准备中" };
+  card.querySelector(".qr-state").textContent =
+    view.kind === "qr" ? (view.scanned ? "已扫码，请在手机上确认" : "等你扫码") : labels[view.kind] || "准备中";
+}
+
+async function pollQr(platform, { refresh = false } = {}) {
+  const run = qrRuns[platform];
+  if (!run || run.stopped) return;
+  let view;
   try {
-    const data = await api("/api/dy/login", { method: "POST" });
-    toast(data.message || "已打开扫码窗口");
-    setTimeout(async () => {
-      const status = await api("/api/dy/status");
-      state.dy = status;
-      updateStatusBar();
-      renderDyIndicator();
-    }, 12_000);
+    const res = await api(`/api/login/qr/${platform}${refresh ? "?refresh=1" : ""}`);
+    if (!res.ok) view = { kind: "error", text: res.error || "取二维码失败" };
+    else if (res.loggedIn) view = { kind: "ok" };
+    else if (res.qr) view = { kind: "qr", qr: res.qr, scanned: res.scanned };
+    else if (res.verify) view = { kind: "verify", text: "抖音要先过一下滑块验证，点「打开验证窗口」拖一下就好" };
+    else view = { kind: "loading", text: "正在取二维码…" };
   } catch (error) {
-    toast(error.message, "error");
+    view = { kind: "error", text: error.message };
   }
+  if (run.stopped) return;
+  const wasWaiting = Boolean(run.last) && run.last !== "ok";
+  run.last = view.kind;
+  renderQrCard(platform, view);
+  if (view.kind === "ok") {
+    stopQr(platform);
+    if (wasWaiting && run.sawQr) toast(`${QR_PLATFORMS[platform].name}登录成功`);
+    if (platform === "douyin") {
+      try {
+        state.dy = await api("/api/dy/status");
+        updateStatusBar();
+      } catch {
+        /* 顶栏下次刷新会更新 */
+      }
+    } else refreshXhsStatus();
+    return;
+  }
+  if (view.kind === "qr") run.sawQr = true;
+  // 出错时放慢重试，避免一直打后台
+  const delay = view.kind === "error" ? 10_000 : QR_PLATFORMS[platform].interval;
+  run.timer = setTimeout(() => {
+    if (qrPanelVisible()) pollQr(platform);
+    else stopQr(platform);
+  }, delay);
+}
+
+function startQr(platform, opts = {}) {
+  const current = qrRuns[platform];
+  if (current && !current.stopped && !opts.refresh) return;
+  stopQr(platform);
+  qrRuns[platform] = { stopped: false, timer: null, last: "", sawQr: false };
+  if (!current || current.last !== "ok") renderQrCard(platform, { kind: "loading", text: "正在取二维码…" });
+  pollQr(platform, opts);
+}
+
+function stopQr(platform) {
+  const run = qrRuns[platform];
+  if (!run) return;
+  run.stopped = true;
+  clearTimeout(run.timer);
+}
+
+function startAllQr() {
+  Object.keys(QR_PLATFORMS).forEach((p) => startQr(p));
+}
+
+function stopAllQr() {
+  Object.keys(QR_PLATFORMS).forEach((p) => stopQr(p));
+}
+
+function bindQrCards() {
+  Object.entries(QR_PLATFORMS).forEach(([platform, cfg]) => {
+    const card = $(cfg.card);
+    if (!card) return;
+    card.querySelector(".qr-retry").addEventListener("click", () => startQr(platform, { refresh: true }));
+    card.querySelector(".qr-show").addEventListener("click", async () => {
+      try {
+        await api("/api/dy/show-window", { method: "POST" });
+        toast("验证窗口已打开，拖完滑块回来这里等二维码");
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    });
+  });
 }
 
 /* ---------------- monitors (T2.1) ---------------- */
@@ -2121,6 +2223,8 @@ function bindEvents() {
       $$(".settings-panel").forEach((panelItem) => {
         panelItem.classList.toggle("active", panelItem.dataset.panel === panel);
       });
+      if (panel === "platform") startAllQr();
+      else stopAllQr();
     });
   }
 
@@ -2346,6 +2450,8 @@ function bindEvents() {
     loadLeads();
   });
 
+  bindQrCards();
+
   $("#checkXhsBtn").addEventListener("click", async () => {
     try {
       const res = await api("/api/adapters/xhs-mcp/health");
@@ -2474,7 +2580,6 @@ function bindEvents() {
       renderModelField();
     });
   }
-  $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);
   $("#scriptGenBtn").addEventListener("click", generateScript);
   if ($("#magpieProbeBtn")) $("#magpieProbeBtn").addEventListener("click", () => probeMagpie({ manual: true }));
