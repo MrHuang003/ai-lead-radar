@@ -13,7 +13,7 @@
 
 ## 2. 最近改动与提交号
 
-- 本轮提交（评论实时采集可视化 + MCP 接入说明）：更新 `src/routes/works-comments.mjs`（任务带 `works`/`stats` 逐篇进度）、`src/db/client.mjs`（`queryComments` 支持 `since`）、`server.mjs`（`/api/mcp/config`）、`public/*`、`docs/MCP接入指南.md`、`PROGRESS.md`（提交号见 `git log -n 1`）。
+- `9dbf487`（评论实时采集可视化 + MCP 接入说明）：更新 `src/routes/works-comments.mjs`（任务带 `works`/`stats` 逐篇进度）、`src/db/client.mjs`（`queryComments` 支持 `since`）、`server.mjs`（`/api/mcp/config`）、`public/*`、`docs/MCP接入指南.md`、`PROGRESS.md`。
 - `b2807d7`：仿写回退规则模板时返回原因并醒目提示。
 - `072d0b5`（设置弹窗改版 + 仿写免 Key）：更新 `public/index.html`、`public/app.js`、`public/styles.css`、`src/engine/viral.mjs`、`PROGRESS.md`。
 - `ac52c20`：接入 `TikHubDouyinAdapter` + 5 路并发评论采集。
