@@ -16,7 +16,7 @@
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
     "migrate": "node src/db/migrate-json.mjs",
-    "check": "node --check server.mjs && node --check lib/ai.mjs && node --check lib/db.mjs && node --check lib/dy.mjs && node --check src/adapters/base.mjs && node --check src/adapters/douyin-dy.mjs && node --check src/adapters/csv-import.mjs && node --check src/adapters/registry.mjs && node --check src/db/index.mjs && node --check src/db/client.mjs && node --check src/db/migrate-json.mjs && node --check src/engine/index.mjs && node --check src/engine/ai-pipeline.mjs && node --check src/routes/health.mjs && node --check src/routes/adapters.mjs && node --check src/routes/works-comments.mjs && node --check src/routes/pipeline.mjs && node --check public/app.js"
+    "check": "node --check server.mjs && node --check lib/ai.mjs && node --check lib/db.mjs && node --check lib/dy.mjs && node --check src/adapters/base.mjs && node --check src/adapters/douyin-dy.mjs && node --check src/adapters/csv-import.mjs && node --check src/adapters/registry.mjs && node --check src/db/index.mjs && node --check src/db/client.mjs && node --check src/db/migrate-json.mjs && node --check src/engine/index.mjs && node --check src/engine/ai-pipeline.mjs && node --check src/engine/send-queue.mjs && node --check src/routes/health.mjs && node --check src/routes/adapters.mjs && node --check src/routes/works-comments.mjs && node --check src/routes/pipeline.mjs && node --check public/app.js"
   },
   "dependencies": {
     "express": "^4.21.2"

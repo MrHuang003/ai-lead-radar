@@ -686,3 +686,24 @@ button { cursor: pointer; }
   .works-actions { width: 100%; }
   .works-actions .mini-search { flex: 1; min-width: 140px; }
 }
+
+
+/* ---------- T1.6 send queue & circuit-breaker banner ---------- */
+.queue-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  font-size: 13px;
+}
+.queue-banner.paused {
+  border-color: var(--terra);
+  background: #fdf2f2;
+  color: #7c2424;
+}

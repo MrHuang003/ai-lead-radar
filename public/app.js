@@ -525,12 +525,41 @@ async function loadLeads() {
   const params = new URLSearchParams();
   if (state.leadStatus) params.set("status", state.leadStatus);
   if (state.leadQuery) params.set("q", state.leadQuery);
-  const data = await api(`/api/leads?${params.toString()}`);
+  const [data, qState] = await Promise.all([api(`/api/leads?${params.toString()}`), api("/api/queue")]);
   state.leads = data.leads;
   renderLeads();
+  renderQueueBanner(qState);
   $("#statTotal").textContent = state.counts.leads || state.leads.length;
   $("#statNew").textContent = state.counts.new || 0;
   $("#statContacted").textContent = state.counts.contacted || 0;
+}
+
+function renderQueueBanner(qState) {
+  const banner = $("#queueBanner");
+  if (!banner || !qState) return;
+  const queued = (qState.queue || []).length;
+  const paused = Boolean(qState.paused);
+  if (!paused && !queued) {
+    banner.classList.add("hidden");
+    banner.classList.remove("paused");
+    return;
+  }
+  banner.classList.remove("hidden");
+  banner.classList.toggle("paused", paused);
+  $("#queueBannerText").textContent = paused
+    ? `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条，处理完验证码或限流后再恢复）`
+    : `发送队列运行中：剩余 ${queued} 条，严格按 30–90 秒拟人化间隔执行`;
+  $("#resumeQueueBtn").classList.toggle("hidden", !paused);
+}
+
+async function resumeSendQueue() {
+  try {
+    const qState = await api("/api/queue/resume", { method: "POST" });
+    renderQueueBanner(qState);
+    toast("已解除熔断，队列恢复执行");
+  } catch (error) {
+    toast(error.message, "error");
+  }
 }
 
 function statusLabel(lead) {
@@ -574,6 +603,7 @@ function renderLeads() {
           <textarea data-draft="${lead.id}" rows="3">${escapeHtml(lead.draft)}</textarea>
           <div class="lead-actions">
             <button class="mini-btn grow" data-lead-action="copy" data-id="${lead.id}">复制草稿</button>
+            ${lead.secUid || lead.profileUrl ? `<button class="mini-btn" data-lead-action="openProfile" data-id="${lead.id}">开主页</button>` : ""}
             <button class="mini-btn" data-lead-action="ignore" data-id="${lead.id}">${lead.status === "ignored" ? "恢复" : "不联系"}</button>
             <button class="mini-btn solid" data-lead-action="send" data-id="${lead.id}">确认发送</button>
           </div>
@@ -689,6 +719,16 @@ async function onLeadAction(action, id) {
     await api(`/api/leads/${id}`, { method: "PATCH", body: { status } });
     await loadState();
     await loadLeads();
+    return;
+  }
+  if (action === "openProfile") {
+    try {
+      await api(`/api/leads/${id}/open-profile`, { method: "POST" });
+      toast("已在抖音窗口打开对方主页，可先点一次「私信」建立会话");
+    } catch (error) {
+      if (lead.profileUrl) window.open(lead.profileUrl, "_blank", "noopener");
+      else toast(error.message, "error");
+    }
     return;
   }
   if (action === "send") openSendModal(id);
@@ -954,6 +994,10 @@ function bindEvents() {
   $("#csvSubmitBtn").addEventListener("click", submitCsvImport);
   $("#runChunkScoreBtn").addEventListener("click", runChunkScore);
   $("#exportLeadsBtn").addEventListener("click", exportLeadsCsv);
+  $("#exportSendReportBtn").addEventListener("click", () => {
+    window.location.href = "/api/queue/report.csv";
+  });
+  $("#resumeQueueBtn").addEventListener("click", resumeSendQueue);
 
   $("#batchList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");

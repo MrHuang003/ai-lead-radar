@@ -37,6 +37,7 @@ import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
 import { createPipelineRouter } from "./src/routes/pipeline.mjs";
+import { SendQueueEngine, buildSendReportCsv } from "./src/engine/send-queue.mjs";
 import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -73,10 +74,7 @@ app.use(
 );
 
 const jobs = new Map();
-const sendQueue = [];
-const queueHistory = [];
-let queueRunning = false;
-let lastSendAt = 0;
+const sendEngine = new SendQueueEngine();
 let statusCache = { at: 0, value: null };
 
 function newJob(type) {
@@ -253,119 +251,7 @@ function viral(batchId) {
   return job;
 }
 
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function archiveQueueItem(item) {
-  queueHistory.unshift(item);
-  if (queueHistory.length > 50) queueHistory.pop();
-}
-
-async function processQueue() {
-  if (queueRunning) return;
-  queueRunning = true;
-  try {
-    while (sendQueue.length) {
-      const item = sendQueue[0];
-      if (item.status !== "queued") {
-        sendQueue.shift();
-        continue;
-      }
-      item.status = "running";
-      const lead = getLead(item.leadId);
-      if (!lead) {
-        item.status = "error";
-        item.error = "客户记录不存在";
-        sendQueue.shift();
-        continue;
-      }
-      const settings = getSettings();
-      try {
-        if (!item.dryRun) {
-          const sent = sendsToday();
-          if (sent >= settings.dailyLimit) throw new Error(`今天已经发了 ${sent} 条，到上限 ${settings.dailyLimit} 条了。`);
-          if (lastSendAt) {
-            const min = Math.max(1, Number(settings.delayMin) || 30);
-            const max = Math.max(min, Number(settings.delayMax) || 90);
-            const wait = Math.round((min + Math.random() * (max - min)) * 1000);
-            item.phase = `拟人化等待 ${Math.round(wait / 1000)} 秒`;
-            await sleep(wait);
-          }
-          item.phase = "关注对方";
-          if (!lead.secUid) throw new Error("这条客户记录没有用户 ID，没法关注和私信。");
-          try {
-            await openProfile(lead.secUid);
-            await followUser(lead.secUid);
-            updateLead(lead.id, { followStatus: "followed" });
-          } catch (error) {
-            updateLead(lead.id, { followStatus: `failed: ${error.message}` });
-            throw new Error(`关注失败：${error.message}`);
-          }
-          item.phase = "找会话";
-          const chats = await listChats();
-          const chat =
-            chats.find((c) => c.name && lead.nickname && c.name === lead.nickname) ||
-            chats.find((c) => c.name && lead.nickname && c.name.includes(lead.nickname)) ||
-            null;
-          if (!chat) {
-            const error = new Error(
-              `对方还没和你建立私信会话。已在浏览器打开他的主页，请手动点一下「私信」，再回来重试。`,
-            );
-            error.code = "NEED_CHAT";
-            throw error;
-          }
-          item.phase = "发私信";
-          await sendChat(chat.id, lead.draft, item.requestId);
-          lastSendAt = Date.now();
-          addSend({
-            id: `send_${Date.now()}`,
-            leadId: lead.id,
-            nickname: lead.nickname,
-            at: new Date().toISOString(),
-            mode: "real",
-            text: lead.draft,
-            result: "sent",
-          });
-          updateLead(lead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: "contacted" });
-          item.status = "done";
-          item.phase = "已发送";
-        } else {
-          item.phase = "演练";
-          const plan = [
-            `1. 打开 ${lead.profileUrl || "对方主页"}`,
-            `2. 关注对方`,
-            `3. 找到和「${lead.nickname}」的私信会话（没有就先手动点一次私信）`,
-            `4. 发送：${lead.draft}`,
-          ];
-          addSend({
-            id: `send_${Date.now()}`,
-            leadId: lead.id,
-            nickname: lead.nickname,
-            at: new Date().toISOString(),
-            mode: "dry",
-            text: lead.draft,
-            result: "planned",
-          });
-          updateLead(lead.id, { sendStatus: "dry-run" });
-          item.status = "done";
-          item.phase = "演练完成，没有真的发";
-          item.plan = plan;
-        }
-      } catch (error) {
-        item.status = "error";
-        item.error = error.message;
-        item.code = error.code || null;
-        updateLead(lead.id, { sendStatus: `error: ${error.message}` });
-      } finally {
-        sendQueue.shift();
-        archiveQueueItem(item);
-      }
-    }
-  } finally {
-    queueRunning = false;
-  }
-}
+// 发送队列与限流熔断逻辑已迁移至 src/engine/send-queue.mjs（SendQueueEngine）
 
 app.get("/api/state", async (_req, res) => {
   const settings = getSettings();
@@ -386,7 +272,9 @@ app.get("/api/state", async (_req, res) => {
     },
     providers: detectProviders(settings),
     dy: statusCache.value,
-    queue: sendQueue,
+    queue: sendEngine.getState().queue,
+    queuePaused: sendEngine.getState().paused,
+    queuePauseReason: sendEngine.getState().pauseReason,
   });
 });
 
@@ -473,24 +361,32 @@ app.post("/api/leads/:id/confirm", (req, res) => {
   if (!dryRun && sendsToday() >= settings.dailyLimit) {
     return res.status(429).json({ error: `今天已经发满 ${settings.dailyLimit} 条了。` });
   }
-  const item = {
-    id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+  const item = sendEngine.enqueue({
     leadId: lead.id,
     nickname: lead.nickname,
     dryRun,
-    requestId: crypto.randomUUID(),
-    status: "queued",
-    phase: "排队",
-    enqueuedAt: new Date().toISOString(),
-    error: null,
-  };
-  sendQueue.push(item);
-  processQueue();
-  res.json({ queued: true, item });
+  });
+  res.json({ queued: true, item, paused: sendEngine.paused, pauseReason: sendEngine.pauseReason });
 });
 
 app.get("/api/queue", (_req, res) => {
-  res.json({ queue: sendQueue, recent: queueHistory, running: queueRunning, lastSendAt });
+  res.json(sendEngine.getState());
+});
+
+app.post("/api/queue/pause", (req, res) => {
+  const reason = String(req.body?.reason || "已手动暂停队列").trim();
+  res.json(sendEngine.pause(reason));
+});
+
+app.post("/api/queue/resume", (_req, res) => {
+  res.json(sendEngine.resume());
+});
+
+app.get("/api/queue/report.csv", (_req, res) => {
+  const filename = `send-report-${new Date().toISOString().slice(0, 10)}.csv`;
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  res.send(buildSendReportCsv());
 });
 
 app.post("/api/leads/:id/open-profile", async (req, res) => {
