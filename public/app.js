@@ -137,6 +137,7 @@ function switchTab(tab) {
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
+  $$(".mobile-tab").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
   moveThumb($("#nav"), ".thumb", ".active", prefersReducedMotion());
   $$(".view").forEach((view) => view.classList.add("hidden"));
   const nextView = $(`#view-${normalized}`);
@@ -351,7 +352,14 @@ function aiStatusBadge(status) {
   return `<span class="plat-tag pending">待筛选</span>`;
 }
 
+function showSkeleton(container, rows) {
+  if (!container) return;
+  const count = Math.max(0, Number(rows) || 0);
+  container.innerHTML = Array.from({ length: count }, () => '<div class="skel" style="height:40px"></div>').join("");
+}
+
 async function loadWorks() {
+  showSkeleton($("#worksTbody"), 6);
   const params = new URLSearchParams();
   if (state.workSyncedFilter) params.set("synced", state.workSyncedFilter);
   if (state.workQuery) params.set("keyword", state.workQuery);
@@ -467,6 +475,7 @@ async function collectSelectedComments(overrideWorkIds = null) {
 }
 
 async function loadComments() {
+  showSkeleton($("#commentsTbody"), 8);
   const params = new URLSearchParams();
   if (state.commentAiStatus) params.set("aiStatus", state.commentAiStatus);
   if (state.commentLoc) params.set("ipLocation", state.commentLoc);
@@ -626,6 +635,7 @@ async function runAnalyze(batchId) {
 /* ---------------- leads ---------------- */
 
 async function loadLeads() {
+  showSkeleton($("#leadList"), 5);
   const params = new URLSearchParams();
   if (state.leadStatus) params.set("status", state.leadStatus);
   if (state.leadPlatform) params.set("platform", state.leadPlatform);
@@ -711,7 +721,7 @@ function renderLeads() {
             <button class="mini-btn grow" data-lead-action="copy" data-id="${lead.id}">复制草稿</button>
             ${lead.secUid || lead.profileUrl ? `<button class="mini-btn" data-lead-action="openProfile" data-id="${lead.id}">开主页</button>` : ""}
             <button class="mini-btn" data-lead-action="ignore" data-id="${lead.id}">${lead.status === "ignored" ? "恢复" : "不联系"}</button>
-            <button class="mini-btn solid" data-lead-action="send" data-id="${lead.id}">确认发送</button>
+            <button class="mini-btn" data-lead-action="send" data-id="${lead.id}">确认发送</button>
           </div>
         </div>
       </article>`;
@@ -1315,7 +1325,7 @@ document.addEventListener("keydown", (event) => {
 function bindEvents() {
   const themeToggle = $("#themeToggle");
   if (themeToggle) {
-    themeToggle.addEventListener("click", () => {
+    themeToggle.addEventListener("click", (event) => {
       const root = document.documentElement;
       const toDark = !root.classList.contains("theme-dark");
       const apply = () => {
@@ -1325,7 +1335,26 @@ function bindEvents() {
         } catch {}
       };
       if (!prefersReducedMotion() && document.startViewTransition) {
-        document.startViewTransition(apply);
+        try {
+          const transition = document.startViewTransition(apply);
+          transition.ready
+            .then(() => {
+              const endR = Math.hypot(
+                Math.max(event.clientX, window.innerWidth - event.clientX),
+                Math.max(event.clientY, window.innerHeight - event.clientY),
+              );
+              root.animate(
+                [
+                  { clipPath: `circle(0px at ${event.clientX}px ${event.clientY}px)` },
+                  { clipPath: `circle(${endR}px at ${event.clientX}px ${event.clientY}px)` },
+                ],
+                { duration: 480, easing: "ease-out", pseudoElement: "::view-transition-new(root)" },
+              );
+            })
+            .catch(() => document.startViewTransition(apply));
+        } catch {
+          document.startViewTransition(apply);
+        }
       } else {
         apply();
       }
@@ -1349,6 +1378,31 @@ function bindEvents() {
   $$(".nav-item, .text-btn").forEach((item) => {
     if (item.dataset.tab) item.addEventListener("click", () => switchTab(item.dataset.tab));
   });
+
+  const settingsNav = $("#settingsNav");
+  if (settingsNav) {
+    settingsNav.addEventListener("click", (event) => {
+      const item = event.target.closest(".settings-nav-item");
+      if (!item || !settingsNav.contains(item)) return;
+      const panel = item.dataset.panel;
+      if (!panel) return;
+      $$("#settingsNav .settings-nav-item").forEach((navItem) => {
+        navItem.classList.toggle("active", navItem === item);
+      });
+      $$(".settings-panel").forEach((panelItem) => {
+        panelItem.classList.toggle("active", panelItem.dataset.panel === panel);
+      });
+    });
+  }
+
+  const mobileTabbar = $("#mobileTabbar");
+  if (mobileTabbar) {
+    mobileTabbar.addEventListener("click", (event) => {
+      const btn = event.target.closest(".mobile-tab");
+      if (!btn || !mobileTabbar.contains(btn)) return;
+      switchTab(btn.dataset.tab);
+    });
+  }
 
   $("#worksSearchForm").addEventListener("submit", startWorksSearch);
   $("#quickCollectBtn").addEventListener("click", startCollect);

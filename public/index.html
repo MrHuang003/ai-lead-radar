@@ -74,9 +74,8 @@
 
         <section class="view" id="view-works">
           <div class="hero compact">
-            <div class="eyebrow">STEP 1 · SEARCH WORKS · SELECT &amp; COLLECT</div>
             <h1>先挑同行作品，再批量采评论</h1>
-            <p class="hero-sub">支持先搜索作品入库，按住 Shift 连选高价值作品送入评论采集；单篇失败可断点重试且自动去重。</p>
+            <p class="hero-sub">搜索同行作品入库，Shift 连选后批量采评论、自动去重</p>
             <form class="search-bar" id="worksSearchForm">
               <input id="keywordInput" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
               <div class="search-options">
@@ -297,20 +296,17 @@
             <button class="primary-btn small" id="saveSettings">保存设置</button>
           </div>
 
-          <section class="panel run-status">
-            <h2 style="margin-top:0">今日运行状态</h2>
-            <div class="run-status-row">
-              <div class="quota-box">
-                <div class="quota-title">今日私信额度</div>
-                <div class="quota-number"><span id="sentToday">0</span><small id="dailyLimit">/ 20</small></div>
-                <div class="quota-track"><i id="quotaBar"></i></div>
-                <div class="quota-note" id="dryRunNote">当前是演练模式，不会真的发</div>
-              </div>
-              <p class="panel-note" style="margin:0;align-self:center">抖音登录状态显示在右上角，需要扫码或查看详情请到下方「抖音登录」卡片。</p>
-            </div>
-          </section>
-
-          <div class="settings-grid">
+          <div class="settings-layout">
+            <nav class="settings-nav" id="settingsNav">
+              <button class="settings-nav-item active" data-panel="basic">基础</button>
+              <button class="settings-nav-item" data-panel="ai">AI</button>
+              <button class="settings-nav-item" data-panel="send">发送</button>
+              <button class="settings-nav-item" data-panel="platform">平台接入</button>
+              <button class="settings-nav-item" data-panel="notify">通知同步</button>
+              <button class="settings-nav-item" data-panel="monitor">自动化雷达</button>
+            </nav>
+            <div class="settings-panels">
+              <section class="settings-panel active" data-panel="basic">
             <section class="panel">
               <h2>业务设定</h2>
               <p class="panel-note">AI 靠这两行判断谁是客户、草稿怎么写。</p>
@@ -324,6 +320,8 @@
               </label>
             </section>
 
+              </section>
+              <section class="settings-panel" data-panel="ai">
             <section class="panel">
               <h2>AI 分析</h2>
               <p class="panel-note">按顺序自动选：本机 codex → claude → API → 关键词规则。</p>
@@ -354,6 +352,21 @@
               <p class="panel-note">两条接法都在：上面是「工具接 AI」；想让外部 AI（WorkBuddy / Codex / Claude）调本工具，跑 <code>node src/mcp/server.mjs</code>，接入步骤见 <code>docs/MCP接入指南.md</code>。</p>
             </section>
 
+              </section>
+              <section class="settings-panel" data-panel="send">
+          <section class="panel run-status">
+            <h2 style="margin-top:0">今日运行状态</h2>
+            <div class="run-status-row">
+              <div class="quota-box">
+                <div class="quota-title">今日私信额度</div>
+                <div class="quota-number"><span id="sentToday">0</span><small id="dailyLimit">/ 20</small></div>
+                <div class="quota-track"><i id="quotaBar"></i></div>
+                <div class="quota-note" id="dryRunNote">当前是演练模式，不会真的发</div>
+              </div>
+              <p class="panel-note" style="margin:0;align-self:center">抖音登录状态显示在右上角，需要扫码或查看详情请到下方「抖音登录」卡片。</p>
+            </div>
+          </section>
+
             <section class="panel">
               <h2>发送规则</h2>
               <p class="panel-note">默认演练，确认没问题再关掉演练。</p>
@@ -378,6 +391,8 @@
               </label>
             </section>
 
+              </section>
+              <section class="settings-panel" data-panel="platform">
             <section class="panel">
               <h2>抖音登录</h2>
               <p class="panel-note">工具会单独开一个 Chrome 窗口，用抖音小号扫码。登录状态会记住。</p>
@@ -397,8 +412,8 @@
                 </div>
               </label>
             </section>
-          </div>
-
+              </section>
+              <section class="settings-panel" data-panel="notify">
           <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
             <h2 style="margin-top:0">群机器人提醒与飞书多维表格同步</h2>
             <p class="panel-note">配置后，雷达监控发现新客户时自动推送卡片并按主页链接去重追加到飞书多维表格。</p>
@@ -443,6 +458,8 @@
             </div>
           </section>
 
+              </section>
+              <section class="settings-panel" data-panel="monitor">
           <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
             <div class="toolbar" style="margin-bottom:12px">
               <div>
@@ -478,11 +495,21 @@
               </table>
             </div>
           </section>
+              </section>
+            </div>
+          </div>
           <div class="settings-savebar">
             <button class="primary-btn" id="saveSettingsBottom">保存设置</button>
           </div>
         </section>
       </main>
+      <nav class="mobile-tabbar" id="mobileTabbar">
+        <button class="mobile-tab active" data-tab="works">作品库</button>
+        <button class="mobile-tab" data-tab="comments">评论池</button>
+        <button class="mobile-tab" data-tab="leads">客户池</button>
+        <button class="mobile-tab" data-tab="viral">爆款</button>
+        <button class="mobile-tab" data-tab="settings">设置</button>
+      </nav>
     </div>
 
     <div class="modal hidden" id="sendModal">
