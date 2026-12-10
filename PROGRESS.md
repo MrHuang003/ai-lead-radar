@@ -13,7 +13,7 @@
 
 ## 2. 最近改动与提交号
 
-- 待记提交号（设置弹窗两处修复）：右侧内容区改为固定高度 + 独立滚动，下半截不再被裁掉（1024/700/375 三宽实测能滚到底）；「接入 Magpie」不再强行把「用哪个」改成「只用 API」，只填地址、清 Key，选了「只用关键词规则」才切 API。更新 `public/styles.css`、`public/app.js`。
+- `749fd3d`（设置弹窗两处修复）：右侧内容区改为固定高度 + 独立滚动，下半截不再被裁掉（1024/700/375 三宽实测能滚到底）；「接入 Magpie」不再强行把「用哪个」改成「只用 API」，只填地址、清 Key，选了「只用关键词规则」才切 API。更新 `public/styles.css`、`public/app.js`。
 - `b5ed106`（中等宽度布局修复）：窗口 ≤1280 时 AI 助手改为右侧浮层，默认收成右下角圆按钮，点外面或 Esc 收起；721–960 侧栏收窄到 212px。主内容区 960 宽从约 370px 变为 708px，1200 宽从 550px 变为 920px。更新 `public/styles.css`、`public/app.js`、`PROGRESS.md`。
 - `9dbf487`（评论实时采集可视化 + MCP 接入说明）：更新 `src/routes/works-comments.mjs`（任务带 `works`/`stats` 逐篇进度）、`src/db/client.mjs`（`queryComments` 支持 `since`）、`server.mjs`（`/api/mcp/config`）、`public/*`、`docs/MCP接入指南.md`、`PROGRESS.md`。
 - `b2807d7`：仿写回退规则模板时返回原因并醒目提示。
