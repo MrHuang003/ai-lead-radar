@@ -94,6 +94,66 @@
               <button class="primary-btn" type="submit" id="searchWorksBtn">仅搜作品</button>
               <button class="ghost-btn" type="button" id="quickCollectBtn" title="搜 3 条视频并立刻采评论加挑客">一步快扫</button>
             </form>
+            <details class="filter-panel" id="collectFilters">
+              <summary>筛选条件 <span class="filter-summary" id="filterSummary">未设置，按平台默认结果抓</span></summary>
+              <div class="filter-group">
+                <div class="filter-title">搜作品时</div>
+                <div class="filter-row">
+                  <label>发布时间
+                    <select id="fWorkDays">
+                      <option value="0">不限</option>
+                      <option value="1">近 1 天</option>
+                      <option value="7">近 7 天</option>
+                      <option value="30">近 30 天</option>
+                      <option value="90" selected>近 90 天</option>
+                      <option value="180">近半年</option>
+                      <option value="365">近 1 年</option>
+                    </select>
+                  </label>
+                  <label>排序
+                    <select id="fWorkSort">
+                      <option value="0" selected>综合</option>
+                      <option value="1">最多点赞</option>
+                      <option value="2">最新发布</option>
+                    </select>
+                  </label>
+                  <label>类型
+                    <select id="fWorkType">
+                      <option value="0" selected>不限</option>
+                      <option value="1">只要视频</option>
+                      <option value="2">只要图文</option>
+                    </select>
+                  </label>
+                  <label>评论至少
+                    <input class="mini-search filter-num" id="fWorkMinComments" type="number" min="0" step="10" value="10" />条
+                  </label>
+                </div>
+              </div>
+              <div class="filter-group">
+                <div class="filter-title">采评论时</div>
+                <div class="filter-row">
+                  <label>评论时间
+                    <select id="fCommentDays">
+                      <option value="0" selected>不限</option>
+                      <option value="7">近 7 天</option>
+                      <option value="30">近 30 天</option>
+                      <option value="90">近 90 天</option>
+                      <option value="180">近半年</option>
+                    </select>
+                  </label>
+                  <label>归属地
+                    <input class="mini-search filter-text" id="fCommentLoc" type="text" placeholder="如：安徽，多个用逗号隔开" />
+                  </label>
+                  <label>必须含
+                    <input class="mini-search filter-text" id="fCommentInclude" type="text" placeholder="如：多少钱，怎么报" />
+                  </label>
+                  <label>排除
+                    <input class="mini-search filter-text" id="fCommentExclude" type="text" placeholder="如：哈哈，广告" />
+                  </label>
+                </div>
+              </div>
+              <p class="filter-note">抖音评论接口没有排序选项，抓的是平台默认顺序（一般热门在前）。开了评论筛选后，TikHub 会多翻几页补够条数，每篇最多扫约 500 条，费用会比不筛高。排序和类型只有 TikHub 通道支持。条件会记住，下次打开还在。</p>
+            </details>
             <div class="hero-foot">
               <span>点第一行再按 Shift 点末行可连选</span>
               <span>遇到验证码会停下来提醒</span>
@@ -136,6 +196,7 @@
                   <th style="width:38px"><input type="checkbox" id="checkAllWorks" aria-label="全选作品" /></th>
                   <th style="width:76px">平台</th>
                   <th>作品标题 / 关键词</th>
+                  <th style="width:96px">发布时间</th>
                   <th style="width:92px">已采评论</th>
                   <th style="width:96px">状态</th>
                   <th style="width:128px">入库时间</th>

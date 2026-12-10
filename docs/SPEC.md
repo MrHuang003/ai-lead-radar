@@ -264,12 +264,22 @@ CREATE TABLE IF NOT EXISTS content_drafts (
  * @property {{ searchWorks: boolean, fetchComments: boolean, sendDm: boolean, importFile: boolean }} capabilities
  *
  * @property {() => Promise<{ ok: boolean, authenticated: boolean, message?: string }>} healthCheck
- * @property {(params: { keyword: string, limit: number, sort?: string, timeRange?: string }) => Promise<WorkItem[]>} [searchWorks]
- * @property {(params: { platformWorkId: string, limit: number, sinceId?: string }) => Promise<CommentItem[]>} [fetchComments]
+ * @property {(params: { keyword: string, limit: number, filters?: WorkFilters, accept?: (w: WorkItem) => boolean }) => Promise<WorkItem[]>} [searchWorks]
+ * @property {(params: { platformWorkId: string, limit: number, accept?: (c: CommentItem) => boolean }) => Promise<CommentItem[]>} [fetchComments]
  * @property {(params: { filePath: string, columnMap?: Object }) => Promise<{ works: WorkItem[], comments: CommentItem[] }>} [importFile]
  * @property {(params: { authorUid: string, authorName: string, text: string, requestId: string }) => Promise<{ ok: boolean, code?: string, message?: string }>} [sendDm]
  */
 ```
+
+### 5.0 搜作品 / 采评论筛选条件（`src/engine/collect-filters.mjs`）
+
+- `POST /api/works/search` 可带 `filters`：`publishDays`（0 不限，天数）、`sortType`（"0" 综合 / "1" 最多点赞 / "2" 最新发布）、`contentType`（"0" 不限 / "1" 视频 / "2" 图文）、`minComments`（最少评论数）。
+- `POST /api/comments/collect` 可带 `filters`：`sinceDays`（0 不限）、`locations`、`includeWords`、`excludeWords`（字符串用逗号/顿号/空格分隔，或数组）。
+- TikHub 通道：`sortType`、`contentType` 直接传给 `fetch_general_search_v2`；`publishDays` 映射到接口的 `publish_time`（0/1/7/180 四档，取能覆盖的最小一档），再本地按 `publishedAt` 精筛。
+- 适配器收到 `accept` 时只把通过的条目计入 `limit`；TikHub 评论开筛选后最多翻 25 页（约 500 条）补够数；路由层对所有适配器的返回再过一遍 `accept`。
+- 拿不到对应字段时不丢弃（本地浏览器通道没有发布时间、评论数）；开了归属地筛选时，没有归属地的评论丢弃。
+- 抖音评论接口无排序参数，按平台默认顺序抓取。
+- 前端筛选条件存浏览器 `localStorage` 的 `aiLeadCollectFilters`，默认作品近 90 天、评论 ≥ 10。
 
 ### 5.1 扫码登录接口（`lib/qr-login.mjs`）
 

@@ -2071,3 +2071,48 @@ body.modal-open {
 @media (max-width: 720px) {
   .qr-grid { grid-template-columns: 1fr; }
 }
+
+/* ---------- 搜作品 / 采评论筛选条件 ---------- */
+.filter-panel {
+  margin-top: 10px;
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+  padding: 0 14px;
+}
+.filter-panel > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  font-size: 13px;
+  font-weight: 500;
+  min-width: 0;
+}
+.filter-panel > summary::-webkit-details-marker { display: none; }
+.filter-panel > summary::before { content: "▸"; color: var(--accent); transition: transform .2s ease; }
+.filter-panel[open] > summary::before { transform: rotate(90deg); }
+.filter-summary {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.filter-group { padding: 6px 0 10px; border-top: .5px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.filter-title { font-size: 12px; color: var(--ink); font-weight: 500; margin: 6px 0 8px; }
+.filter-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.filter-row label { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); min-width: 0; }
+.filter-row .filter-num { width: 72px; }
+.filter-row .filter-text { width: 190px; max-width: 100%; }
+.filter-note { font-size: 11px; line-height: 1.7; color: var(--muted); margin: 0 0 12px; }
+.work-pub-cell { white-space: nowrap; font-size: 12px; color: var(--muted); }
+.muted-dash { color: var(--muted); opacity: .6; }
+@media (max-width: 720px) {
+  .filter-row label { flex: 1 1 100%; justify-content: space-between; }
+  .filter-row .filter-text { flex: 1; width: auto; }
+}

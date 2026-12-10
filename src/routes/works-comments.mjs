@@ -1,6 +1,16 @@
 import { Router } from "express";
 import { getDb, getSettings, upsertWorks, upsertComments, queryComments } from "../db/index.mjs";
 import { getAdapter } from "../adapters/registry.mjs";
+import {
+  normalizeWorkFilters,
+  normalizeCommentFilters,
+  makeWorkPredicate,
+  makeCommentPredicate,
+  hasWorkLocalFilter,
+  hasCommentFilter,
+  describeWorkFilters,
+  describeCommentFilters,
+} from "../engine/collect-filters.mjs";
 
 /**
  * T1.4 作品采集与评论采集两步解耦路由。
@@ -57,6 +67,8 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     if (!keyword) return res.status(400).json({ error: "请填写搜索关键词。" });
     const adapterId = String(req.body?.adapterId || "douyin-dy");
     const limit = Math.max(1, Math.min(150, Number(req.body?.limit) || 20));
+    const filters = normalizeWorkFilters(req.body?.filters || {});
+    const accept = makeWorkPredicate(filters);
     const adapter = getAdapter(adapterId);
     if (!adapter || !adapter.capabilities.searchWorks) {
       return res.status(400).json({ error: `适配器 ${adapterId} 不支持作品搜索。` });
@@ -65,11 +77,24 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const job = newJob("search_works");
     (async () => {
       try {
-        logJob(job, `通过 ${adapter.name} 搜索「${keyword}」，最多取 ${limit} 篇作品`, 10);
-        const works = await adapter.searchWorks({ keyword, limit });
+        const desc = describeWorkFilters(filters);
+        logJob(job, `通过 ${adapter.name} 搜索「${keyword}」，最多取 ${limit} 篇作品${desc ? `（筛选：${desc}）` : ""}`, 10);
+        if (adapter.id !== "tikhub-douyin" && (filters.sortType !== "0" || filters.contentType !== "0")) {
+          logJob(job, "提示：排序和内容类型只有 TikHub 通道支持，这条通道按平台默认结果返回");
+        }
+        const raw = await adapter.searchWorks({ keyword, limit, filters, accept });
+        const works = raw.filter(accept);
+        if (hasWorkLocalFilter(filters) && raw.length && !raw.some((w) => w.publishedAt) && filters.publishDays) {
+          logJob(job, "提示：这条通道拿不到发布时间，「发布时间」筛选没生效");
+        }
+        if (!works.length && raw.length) {
+          throw new Error(`搜到 ${raw.length} 篇，但都不符合筛选条件（${desc}）。放宽发布时间或最少评论数再试。`);
+        }
         if (!works.length) {
           const hint =
-            adapter.id === "tikhub-douyin"
+            adapter.id === "tikhub-douyin" && desc
+              ? `TikHub 没搜到符合条件（${desc}）的作品。放宽发布时间、最少评论数，或换个关键词再试。`
+              : adapter.id === "tikhub-douyin"
               ? "TikHub 返回 0 条。请检查 TikHub Key 余额是否充足，或换个关键词再试。"
               : adapter.id === "xhs-mcp"
                 ? "未搜到作品。可能是小红书没登录、触发了验证码，或关键词太窄。"
@@ -93,6 +118,9 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     if (!workIds.length) return res.status(400).json({ error: "请先勾选至少 1 篇作品。" });
     const limitPerWork = Math.max(5, Math.min(500, Number(req.body?.limitPerWork) || 50));
     const overrideAdapterId = String(req.body?.adapterId || "").trim();
+    const commentFilters = normalizeCommentFilters(req.body?.filters || {});
+    const filterOn = hasCommentFilter(commentFilters);
+    const acceptComment = filterOn ? makeCommentPredicate(commentFilters) : null;
 
     const db = getDb();
     const settings = getSettings();
@@ -132,6 +160,9 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
           `准备采集 ${workIds.length} 篇作品评论（每篇最多 ${limitPerWork} 条，${concurrency > 1 ? `TikHub ${concurrency} 路并发` : "单路串行"}）`,
           5,
         );
+        if (filterOn) {
+          logJob(job, `评论筛选：${describeCommentFilters(commentFilters)}。不符合的评论不入库；TikHub 会多翻几页补够数（最多扫约 500 条/篇）`);
+        }
 
         const processOne = async (workId) => {
           const work = db.prepare("SELECT * FROM works WHERE id = ?").get(workId);
@@ -155,10 +186,12 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
           }
           markWork(workId, { status: "running" });
           try {
-            const items = await adapter.fetchComments({
+            const rawItems = await adapter.fetchComments({
               platformWorkId: work.platform_work_id,
               limit: limitPerWork,
+              accept: acceptComment,
             });
+            const items = acceptComment ? rawItems.filter(acceptComment) : rawItems;
             const stat = upsertComments(items);
             totalFetched += stat.total;
             totalInserted += stat.inserted;

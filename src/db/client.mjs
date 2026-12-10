@@ -184,6 +184,7 @@ export function upsertWorks(works) {
       author_url = CASE WHEN excluded.author_url != '' THEN excluded.author_url ELSE works.author_url END,
       like_count = MAX(works.like_count, excluded.like_count),
       comment_count = MAX(works.comment_count, excluded.comment_count),
+      published_at = CASE WHEN excluded.published_at != '' THEN excluded.published_at ELSE works.published_at END,
       comments_synced_at = COALESCE(excluded.comments_synced_at, works.comments_synced_at)
   `);
 

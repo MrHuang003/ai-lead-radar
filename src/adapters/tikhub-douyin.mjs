@@ -1,5 +1,6 @@
 import { BaseSourceAdapter } from "./base.mjs";
 import { getSettings } from "../db/index.mjs";
+import { tikhubPublishTime } from "../engine/collect-filters.mjs";
 
 const DEFAULT_TIKHUB_BASE = "https://api.tikhub.io";
 
@@ -101,7 +102,8 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     }
   }
 
-  async searchWorks({ keyword, limit = 20 }) {
+  async searchWorks({ keyword, limit = 20, filters = null, accept = null }) {
+    const f = filters || {};
     const target = Math.max(1, Math.min(150, Number(limit) || 20));
     const works = [];
     const seen = new Set();
@@ -110,7 +112,14 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     let backtrace = "";
 
     for (let page = 0; page < 10 && works.length < target; page++) {
-      const body = { keyword, cursor, count: 20 };
+      const body = {
+        keyword,
+        cursor,
+        count: 20,
+        sort_type: String(f.sortType || "0"),
+        publish_time: tikhubPublishTime(f.publishDays),
+        content_type: String(f.contentType || "0"),
+      };
       if (searchId) body.search_id = searchId;
       if (backtrace) body.backtrace = backtrace;
       const data = await this.request("/api/v1/douyin/search/fetch_general_search_v2", {
@@ -140,7 +149,7 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
         const author = aweme.author || {};
         const stats = aweme.statistics || {};
         const secUid = String(author.sec_uid || "").trim();
-        works.push({
+        const work = {
           id: `douyin:${awemeId}`,
           platform: "douyin",
           platformWorkId: awemeId,
@@ -152,7 +161,9 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
           likeCount: Number(stats.digg_count ?? aweme.like_count) || 0,
           commentCount: Number(stats.comment_count ?? aweme.comment_count) || 0,
           publishedAt: aweme.create_time ? new Date(Number(aweme.create_time) * 1000).toISOString() : "",
-        });
+        };
+        if (accept && !accept(work)) continue;
+        works.push(work);
         if (works.length >= target) break;
       }
 
@@ -170,14 +181,16 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     return works;
   }
 
-  async fetchComments({ platformWorkId, limit = 100 }) {
+  async fetchComments({ platformWorkId, limit = 100, accept = null }) {
     const awemeId = String(platformWorkId || "").trim();
     const target = Math.max(5, Math.min(500, Number(limit) || 100));
     const comments = [];
     const seen = new Set();
     let cursor = 0;
 
-    for (let page = 0; page < 25 && comments.length < target; page++) {
+    // 开了筛选会丢掉一部分，多翻几页补够数，但最多翻 25 页（约 500 条）防止费用失控
+    const maxPages = accept ? 25 : Math.min(25, Math.ceil(target / 20) + 2);
+    for (let page = 0; page < maxPages && comments.length < target; page++) {
       const qs = new URLSearchParams({
         aweme_id: awemeId,
         cursor: String(cursor),
@@ -196,7 +209,7 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
 
         const user = c.user || {};
         const secUid = String(user.sec_uid || "").trim();
-        comments.push({
+        const item = {
           workId: `douyin:${awemeId}`,
           platform: "douyin",
           platformCommentId: cid,
@@ -207,7 +220,9 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
           content: text,
           likeCount: Number(c.digg_count ?? c.likes) || 0,
           commentedAt: c.create_time ? new Date(Number(c.create_time) * 1000).toISOString() : "",
-        });
+        };
+        if (accept && !accept(item)) continue;
+        comments.push(item);
         if (comments.length >= target) break;
       }
 

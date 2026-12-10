@@ -166,6 +166,79 @@ function openSettingsPanel(panel) {
   openSettingsModal(panel || "basic");
 }
 
+// ---------- 搜作品 / 采评论筛选条件（存在本机浏览器里，下次打开还在） ----------
+const FILTER_KEY = "aiLeadCollectFilters";
+const FILTER_FIELDS = ["fWorkDays", "fWorkSort", "fWorkType", "fWorkMinComments", "fCommentDays", "fCommentLoc", "fCommentInclude", "fCommentExclude"];
+
+function readWorkFilters() {
+  return {
+    publishDays: Number($("#fWorkDays")?.value) || 0,
+    sortType: $("#fWorkSort")?.value || "0",
+    contentType: $("#fWorkType")?.value || "0",
+    minComments: Math.max(0, Number($("#fWorkMinComments")?.value) || 0),
+  };
+}
+
+function readCommentFilters() {
+  return {
+    sinceDays: Number($("#fCommentDays")?.value) || 0,
+    locations: ($("#fCommentLoc")?.value || "").trim(),
+    includeWords: ($("#fCommentInclude")?.value || "").trim(),
+    excludeWords: ($("#fCommentExclude")?.value || "").trim(),
+  };
+}
+
+function renderFilterSummary() {
+  const el = $("#filterSummary");
+  if (!el) return;
+  const w = readWorkFilters();
+  const c = readCommentFilters();
+  const parts = [];
+  if (w.publishDays) parts.push(`作品近 ${w.publishDays} 天`);
+  if (w.sortType === "1") parts.push("按点赞");
+  if (w.sortType === "2") parts.push("按最新");
+  if (w.contentType === "1") parts.push("只要视频");
+  if (w.contentType === "2") parts.push("只要图文");
+  if (w.minComments) parts.push(`评论 ≥ ${w.minComments}`);
+  if (c.sinceDays) parts.push(`评论近 ${c.sinceDays} 天`);
+  if (c.locations) parts.push(`归属地 ${c.locations}`);
+  if (c.includeWords) parts.push(`含 ${c.includeWords}`);
+  if (c.excludeWords) parts.push(`排除 ${c.excludeWords}`);
+  el.textContent = parts.length ? parts.join(" · ") : "未设置，按平台默认结果抓";
+}
+
+function initCollectFilters() {
+  let saved = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(FILTER_KEY) || "{}") || {};
+  } catch {
+    saved = {};
+  }
+  const save = () => {
+    const data = {};
+    for (const k of FILTER_FIELDS) data[k] = $(`#${k}`)?.value ?? "";
+    localStorage.setItem(FILTER_KEY, JSON.stringify(data));
+    renderFilterSummary();
+  };
+  for (const id of FILTER_FIELDS) {
+    const el = $(`#${id}`);
+    if (!el) continue;
+    if (saved[id] != null) el.value = String(saved[id]);
+    if (el.tagName === "SELECT") syncSelectLabel(el);
+    el.addEventListener("change", save);
+    el.addEventListener("input", save);
+  }
+  renderFilterSummary();
+}
+
+function fmtDay(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  if (date.getFullYear() === new Date().getFullYear()) return `${date.getMonth() + 1}月${date.getDate()}日`;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
 function fmtDate(value) {
   if (!value) return "";
   const date = new Date(value);
@@ -752,7 +825,7 @@ function renderWorks() {
   const tbody = $("#worksTbody");
   if (!tbody) return;
   if (!state.works.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--ink-3)">还没有作品。输入行业词点「仅搜作品」，或去评论池导入外部 CSV。</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-3)">还没有作品。输入行业词点「仅搜作品」，或去评论池导入外部 CSV。</td></tr>`;
     $("#selectedWorkCount").textContent = "0";
     $("#checkAllWorks").checked = false;
     return;
@@ -772,6 +845,7 @@ function renderWorks() {
             <div>${titleHtml}</div>
             ${w.keyword ? `<div class="work-kw-sub">关键词：${escapeHtml(w.keyword)}</div>` : ""}
           </td>
+          <td class="work-pub-cell">${fmtDay(w.published_at) || '<span class="muted-dash">—</span>'}</td>
           <td><strong>${w.stored_comments ?? 0}</strong></td>
           <td><span class="plat-tag ${synced ? "" : "pending"}">${synced ? "已采评论" : "待采集"}</span></td>
           <td>${fmtDate(w.collected_at)}</td>
@@ -800,6 +874,7 @@ async function startWorksSearch(event) {
         keyword,
         adapterId: $("#workSearchAdapter")?.value || preferredSearchAdapter(),
         limit: Number($("#workSearchLimit").value) || 20,
+        filters: readWorkFilters(),
       },
     });
     const done = await pollJob(job.id);
@@ -836,6 +911,7 @@ async function collectSelectedComments(overrideWorkIds = null) {
       body: {
         workIds,
         limitPerWork: Number($("#commentLimit").value) || 30,
+        filters: readCommentFilters(),
       },
     });
     // 跳到评论池并清空筛选，边采边把新评论插进表格
@@ -2642,6 +2718,7 @@ function bindEvents() {
 async function boot() {
   bindEvents();
   initCustomSelects();
+  initCollectFilters();
   try {
     await loadState();
     await Promise.all([loadWorks(), loadComments()]);
