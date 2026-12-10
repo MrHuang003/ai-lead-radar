@@ -68,7 +68,13 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         logJob(job, `通过 ${adapter.name} 搜索「${keyword}」，最多取 ${limit} 篇作品`, 10);
         const works = await adapter.searchWorks({ keyword, limit });
         if (!works.length) {
-          throw new Error("未搜到作品。可能是没登录、触发了验证码，或关键词太窄。");
+          const hint =
+            adapter.id === "tikhub-douyin"
+              ? "TikHub 返回 0 条。请检查 TikHub Key 余额是否充足，或换个关键词再试。"
+              : adapter.id === "xhs-mcp"
+                ? "未搜到作品。可能是小红书没登录、触发了验证码，或关键词太窄。"
+                : "未搜到作品。可能是抖音没登录、触发了验证码，或关键词太窄。";
+          throw new Error(hint);
         }
         const ids = upsertWorks(works);
         logJob(job, `作品已入库：共 ${ids.length} 篇（可勾选后进入评论采集）`, 95);
