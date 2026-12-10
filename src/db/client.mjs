@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS = {
   tikhubApiKey: "",
   tikhubApiBase: "https://api.tikhub.io",
   tikhubConcurrency: 5,
+  defaultSearchAdapter: "auto",
 };
 
 let dbInstance = null;

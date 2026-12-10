@@ -106,25 +106,33 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     const works = [];
     const seen = new Set();
     let cursor = 0;
+    let searchId = "";
+    let backtrace = "";
 
     for (let page = 0; page < 10 && works.length < target; page++) {
+      const body = { keyword, cursor, count: 20 };
+      if (searchId) body.search_id = searchId;
+      if (backtrace) body.backtrace = backtrace;
       const data = await this.request("/api/v1/douyin/search/fetch_general_search_v2", {
         method: "POST",
-        body: { keyword, cursor, count: 20 },
+        body,
       });
 
-      const list = Array.isArray(data?.data)
-        ? data.data
-        : Array.isArray(data?.aweme_list)
-          ? data.aweme_list
-          : Array.isArray(data?.items)
-            ? data.items
-            : [];
+      // v2 综合搜索把结果放在 business_data[].data.aweme_info，翻页参数在 business_config 里
+      const list = Array.isArray(data?.business_data)
+        ? data.business_data
+        : Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.aweme_list)
+            ? data.aweme_list
+            : Array.isArray(data?.items)
+              ? data.items
+              : [];
 
       if (!list.length) break;
 
       for (const item of list) {
-        const aweme = item.aweme_info || item;
+        const aweme = item?.data?.aweme_info || item?.aweme_info || item || {};
         const awemeId = String(aweme.aweme_id || aweme.id || "").trim();
         if (!awemeId || seen.has(awemeId)) continue;
         seen.add(awemeId);
@@ -148,8 +156,13 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
         if (works.length >= target) break;
       }
 
-      const hasMore = data?.has_more === 1 || data?.has_more === true;
-      const nextCursor = Number(data?.cursor ?? cursor + list.length);
+      const config = data?.business_config || {};
+      const nextPage = config.next_page || {};
+      const hasMoreRaw = config.has_more ?? data?.has_more;
+      const hasMore = hasMoreRaw === 1 || hasMoreRaw === true;
+      const nextCursor = Number(nextPage.cursor ?? data?.cursor ?? cursor + list.length);
+      searchId = String(nextPage.search_id || searchId || "");
+      backtrace = String(config.backtrace || backtrace || "");
       if (!hasMore || nextCursor <= cursor) break;
       cursor = nextCursor;
     }

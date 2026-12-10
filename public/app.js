@@ -518,6 +518,23 @@ async function refreshXhsStatus() {
   }
 }
 
+// 搜作品默认来源：设置里选的优先；选「自动」时有 TikHub Key 走 TikHub，否则走本地浏览器
+function preferredSearchAdapter() {
+  const s = state.settings || {};
+  const chosen = s.defaultSearchAdapter || "auto";
+  if (chosen !== "auto") return chosen;
+  return String(s.tikhubApiKey || "").trim() ? "tikhub-douyin" : "douyin-dy";
+}
+
+let searchAdapterApplied = false;
+
+function applyDefaultSearchAdapter() {
+  const select = $("#workSearchAdapter");
+  if (!select) return;
+  select.value = preferredSearchAdapter();
+  syncSelectLabel(select);
+}
+
 async function loadState() {
   const data = await api("/api/state");
   state.settings = data.settings;
@@ -525,6 +542,10 @@ async function loadState() {
   state.counts = data.counts;
   state.providers = data.providers;
   state.dy = data.dy;
+  if (!searchAdapterApplied) {
+    searchAdapterApplied = true;
+    applyDefaultSearchAdapter();
+  }
   renderBatches();
   updateStatusBar();
   if (state.activeTab === "settings") fillSettings();
@@ -646,7 +667,12 @@ async function quickRun() {
     return;
   }
   $("#keywordInput").value = keyword;
-  $("#workSearchAdapter").value = $("#quickAdapter").value;
+  // 首页只分抖音/小红书；选抖音时沿用设置里的默认来源（TikHub 或本地浏览器）
+  const preferred = preferredSearchAdapter();
+  $("#workSearchAdapter").value = $("#quickAdapter").value === "xhs-mcp"
+    ? "xhs-mcp"
+    : preferred === "xhs-mcp" ? "douyin-dy" : preferred;
+  syncSelectLabel($("#workSearchAdapter"));
   $("#commentLimit").value = $("#quickCommentLimit").value;
   const button = $("#quickRunBtn");
   const idleLabel = button.textContent;
@@ -770,7 +796,7 @@ async function startWorksSearch(event) {
       method: "POST",
       body: {
         keyword,
-        adapterId: $("#workSearchAdapter")?.value || "douyin-dy",
+        adapterId: $("#workSearchAdapter")?.value || preferredSearchAdapter(),
         limit: Number($("#workSearchLimit").value) || 20,
       },
     });
@@ -1494,9 +1520,9 @@ function fillSettings() {
   if ($("#setTikhubApiKey")) $("#setTikhubApiKey").value = s.tikhubApiKey || "";
   if ($("#setTikhubApiBase")) $("#setTikhubApiBase").value = s.tikhubApiBase || "https://api.tikhub.io";
   if ($("#setTikhubConcurrency")) $("#setTikhubConcurrency").value = s.tikhubConcurrency ?? 5;
-  if ($("#workSearchAdapter") && s.tikhubApiKey) $("#workSearchAdapter").value = "tikhub-douyin";
+  if ($("#setDefaultSearchAdapter")) $("#setDefaultSearchAdapter").value = s.defaultSearchAdapter || "auto";
   // 用 .value 赋值不会触发 MutationObserver，需要手动同步自定义下拉的显示文字
-  ["#setAiMode", "#setWebhookType", "#workSearchAdapter"].forEach((sel) => {
+  ["#setAiMode", "#setWebhookType", "#setDefaultSearchAdapter"].forEach((sel) => {
     if ($(sel)) syncSelectLabel($(sel));
   });
   renderDyIndicator();
@@ -1566,9 +1592,11 @@ async function saveSettings({ silent = false } = {}) {
         tikhubApiKey: $("#setTikhubApiKey")?.value || "",
         tikhubApiBase: $("#setTikhubApiBase")?.value || "https://api.tikhub.io",
         tikhubConcurrency: Number($("#setTikhubConcurrency")?.value) || 5,
+        defaultSearchAdapter: $("#setDefaultSearchAdapter")?.value || "auto",
       },
     });
     state.settings = settings;
+    applyDefaultSearchAdapter();
     state.providers = providers;
     updateStatusBar();
     refreshXhsStatus();
@@ -2559,7 +2587,8 @@ async function runAiActions(actions) {
         }
         switchTab("works");
         $("#keywordInput").value = keyword;
-        $("#workSearchAdapter").value = "douyin-dy";
+        $("#workSearchAdapter").value = preferredSearchAdapter();
+        syncSelectLabel($("#workSearchAdapter"));
         $("#commentLimit").value = String(action.commentLimit || 30);
         if (type === "search_works") {
           await startWorksSearch({ preventDefault() {} });

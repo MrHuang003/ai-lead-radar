@@ -510,6 +510,19 @@
                 </section>
                 <section class="settings-panel" data-panel="platform">
                   <section class="panel">
+                    <h2>搜作品默认走哪条</h2>
+                    <p class="panel-note">点「仅搜作品」或让 AI 助手搜作品时默认用这条。作品采集页的「平台」框打开后会自动选好，单次搜索也能临时改。</p>
+                    <label class="field">
+                      <span>默认搜索来源</span>
+                      <select id="setDefaultSearchAdapter">
+                        <option value="auto">自动（填了 TikHub Key 走 TikHub，没填走本地浏览器）</option>
+                        <option value="tikhub-douyin">抖音（TikHub 高速，按次扣费）</option>
+                        <option value="douyin-dy">抖音（本地浏览器，需扫码登录）</option>
+                        <option value="xhs-mcp">小红书</option>
+                      </select>
+                    </label>
+                  </section>
+                  <section class="panel">
                     <h2>TikHub 高速免登录采集（推荐）</h2>
                     <p class="panel-note">读写分离：搜作品与 5 路并发采评论走 TikHub（免登录、0 封号风控）；发私信仍走下方本地抖音小号安全触达。</p>
                     <div class="field-row">

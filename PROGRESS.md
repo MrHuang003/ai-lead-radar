@@ -13,6 +13,7 @@
 
 ## 2. 最近改动与提交号
 
+- 待补提交号（搜作品默认来源可选 + TikHub 搜索解析修复）：设置「平台接入」加「搜作品默认走哪条」（自动 / TikHub / 本地浏览器 / 小红书，字段 `defaultSearchAdapter`，默认 `auto`）；作品页「平台」框、首页快捷开始、AI 助手搜作品都按它走，不再写死本地浏览器。`TikHubDouyinAdapter.searchWorks` 改读 `business_data[].data.aweme_info`，翻页读 `business_config.next_page` 并带 `search_id`/`backtrace`，之前真实返回 17 篇也会被当成 0 条。更新 `public/index.html`、`public/app.js`、`server.mjs`、`src/db/client.mjs`、`src/adapters/tikhub-douyin.mjs`。
 - `749fd3d`（设置弹窗两处修复）：右侧内容区改为固定高度 + 独立滚动，下半截不再被裁掉（1024/700/375 三宽实测能滚到底）；「接入 Magpie」不再强行把「用哪个」改成「只用 API」，只填地址、清 Key，选了「只用关键词规则」才切 API。更新 `public/styles.css`、`public/app.js`。
 - `b5ed106`（中等宽度布局修复）：窗口 ≤1280 时 AI 助手改为右侧浮层，默认收成右下角圆按钮，点外面或 Esc 收起；721–960 侧栏收窄到 212px。主内容区 960 宽从约 370px 变为 708px，1200 宽从 550px 变为 920px。更新 `public/styles.css`、`public/app.js`、`PROGRESS.md`。
 - `9dbf487`（评论实时采集可视化 + MCP 接入说明）：更新 `src/routes/works-comments.mjs`（任务带 `works`/`stats` 逐篇进度）、`src/db/client.mjs`（`queryComments` 支持 `since`）、`server.mjs`（`/api/mcp/config`）、`public/*`、`docs/MCP接入指南.md`、`PROGRESS.md`。
@@ -27,10 +28,13 @@
 - 设置数据还没从服务端拉回就打开弹窗，字段会短暂显示为空（原有时序，不会把空值存回去）。
 - 「行业关键词」当前为「合肥贷款」，与业务情况（合肥驾校）不一致；该字段会优先于采集关键词拼进挑客提示词，是否修改由用户决定。
 - 评论实时采集用本地模拟 TikHub + 数据库副本实测通过（12 篇、3 路并发、新增 330 条、1 篇故意失败），尚未用真实 TikHub Key 或抖音登录实单跑。
-- 小红书 `xiaohongshu-mcp` 本机未安装；抖音 `dy` 已装未登录；TikHub 未填 Key。
+- 小红书 `xiaohongshu-mcp` 本机未安装；抖音 `dy` 已装未登录（实测任何关键词都返回 0 条）。
+- TikHub Key 与 AI apiKey 在 2026-12-11 02:49:17 被一次保存同时清空（之前 Key 长度 60，真实接口搜「合肥贷款」能返回 17 篇）。疑似设置弹窗在字段为空时整表保存，原因未查，需重新填 Key。
+- 960 宽时作品页有约 16px 横向溢出（`#worksTable` 撑出），改动前的版本同样存在，未修。
+- TikHub 搜索解析改动只用模拟返回验证（5 篇、翻页参数正确），填回 Key 后需真实搜一次。
 - 仅剩 `T3.2`（Tauri 桌面端打包与跨平台构建脚本）待开发。
 
 ## 4. 下次开工第一步
 
-1. 填 TikHub Key 或扫码登录抖音后，在作品库勾选几篇点「采集已选评论」，确认评论池边采边进、标绿正常。
+1. 重新填 TikHub Key，用「合肥贷款」点「仅搜作品」确认能入库；再，在作品库勾选几篇点「采集已选评论」，确认评论池边采边进、标绿正常。
 2. 领取 `PLAN.md` 最后一项 **`T3.2`（Tauri 桌面端打包与发布）**。

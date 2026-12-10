@@ -555,6 +555,12 @@ app.post("/api/settings", (req, res) => {
   if (patch.delayMax !== undefined && patch.delayMin !== undefined && patch.delayMax < patch.delayMin) {
     return res.status(400).json({ error: "最长等待不能小于最短等待。" });
   }
+  if (body.defaultSearchAdapter !== undefined) {
+    if (!["auto", "tikhub-douyin", "douyin-dy", "xhs-mcp"].includes(body.defaultSearchAdapter)) {
+      return res.status(400).json({ error: "默认搜索来源不对。" });
+    }
+    patch.defaultSearchAdapter = body.defaultSearchAdapter;
+  }
   if (typeof body.dryRun === "boolean") patch.dryRun = body.dryRun;
   if (typeof body.autoNotifyOnMonitor === "boolean") patch.autoNotifyOnMonitor = body.autoNotifyOnMonitor;
   res.json({ settings: setSettings(patch), providers: detectProviders(getSettings()) });
