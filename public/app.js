@@ -344,12 +344,14 @@ async function probeMagpie({ manual = false } = {}) {
   renderMagpieUi();
 }
 
-/** 「接入 Magpie」只改地址、清 Key、切到 API 模式；模型保持当前选择。 */
+/** 「接入 Magpie」只改地址、清 Key；「用哪个」保持用户自己的选择，只有选了「只用关键词规则」才切到 API。 */
 async function applyMagpie() {
   $("#setApiBase").value = MAGPIE_API_BASE;
   $("#setApiKey").value = "";
-  $("#setAiMode").value = "api";
-  syncSelectLabel($("#setAiMode"));
+  if ($("#setAiMode").value === "rules") {
+    $("#setAiMode").value = "api";
+    syncSelectLabel($("#setAiMode"));
+  }
   renderMagpieUi();
   const saved = await saveSettings({ silent: true });
   if (!saved) return;
@@ -379,13 +381,13 @@ function renderMagpieUi() {
           : "未探测";
   }
 
-  const connected = m.status === "ok" && isMagpieBase($("#setApiBase").value) && $("#setAiMode").value === "api";
+  const connected = m.status === "ok" && isMagpieBase($("#setApiBase").value);
   applyBtn.disabled = connected || probing;
   applyBtn.classList.toggle("is-done", connected);
   applyBtn.textContent = connected ? "已接入 ✓" : probing ? "检测中…" : "接入 Magpie";
   applyBtn.title = connected
     ? "当前正在走本机 Magpie 网关"
-    : "把 API 地址设为本机 Magpie 网关、清空 Key，并切到「只用 API」";
+    : "把 API 地址设为本机 Magpie 网关、清空 Key；「用哪个」保持你当前的选择";
 
   renderModelField();
 }

@@ -1755,8 +1755,12 @@ button:focus-visible, .nav-item:focus-visible, .chip:focus-visible {
   margin: 0;
   gap: 0;
   grid-template-columns: 168px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
 }
 .modal-settings .settings-nav {
+  position: static;
+  min-height: 0;
   padding: 14px 10px;
   border-right: 0.5px solid var(--m-line, rgba(0, 0, 0, 0.08));
   overflow-y: auto;
