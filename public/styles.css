@@ -1181,6 +1181,7 @@ pre[data-draft-body] {
 .maitian-select .ms-caret { display: inline-flex; flex: none; color: var(--t3); transition: transform .18s cubic-bezier(.22, 1, .36, 1); }
 .maitian-select.open .ms-caret { transform: rotate(180deg); }
 .maitian-select .ms-panel {
+  display: none;
   position: absolute;
   z-index: 70;
   top: calc(100% + 6px);
@@ -1198,6 +1199,11 @@ pre[data-draft-body] {
   box-shadow: 0 12px 40px -12px rgba(0, 0, 0, .35);
   animation: msIn .18s cubic-bezier(.22, 1, .36, 1);
 }
+.maitian-select.open .ms-panel { display: block; }
+.maitian-select.closing:not(.open) .ms-panel {
+  display: block;
+  animation: msOut .12s cubic-bezier(.4, 0, .2, 1) forwards;
+}
 .maitian-select .ms-option {
   padding: 8px 10px;
   border-radius: var(--r-ctrl);
@@ -1213,6 +1219,9 @@ pre[data-draft-body] {
 @keyframes msIn {
   from { opacity: 0; transform: translateY(-4px) scale(.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes msOut {
+  to { opacity: 0; transform: translateY(-3px) scale(.98); }
 }
 .field .maitian-select { width: 100%; }
 .field .ms-btn { padding: 9px 12px; font-size: 14px; }

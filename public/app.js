@@ -1158,6 +1158,9 @@ function debounce(fn, ms) {
 function closeAllSelects(except) {
   $$(".maitian-select.open").forEach((wrap) => {
     if (wrap !== except) wrap.classList.remove("open");
+    if (prefersReducedMotion()) return;
+    wrap.classList.add("closing");
+    setTimeout(() => wrap.classList.remove("closing"), 130);
   });
 }
 
@@ -1223,6 +1226,7 @@ function initCustomSelects() {
         return;
       }
       closeAllSelects();
+      wrap.classList.remove("closing");
       renderPanel();
       syncSelectLabel(select);
       wrap.classList.add("open");
