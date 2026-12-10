@@ -13,7 +13,7 @@ export function createViralRouter({ rootDir }) {
     const autoSave = req.body?.autoSave !== false;
 
     try {
-      const { provider, data } = await generateOriginalRewrite({
+      const { provider, data, fallback = false, fallbackReason = "" } = await generateOriginalRewrite({
         templateName,
         structure,
         targetPlatform,
@@ -26,7 +26,7 @@ export function createViralRouter({ rootDir }) {
       const draft = autoSave
         ? saveContentDraft({ targetPlatform, templateName, structure, titles, body, aiProvider: provider })
         : { targetPlatform, templateName, structure, titles, body, aiProvider: provider };
-      res.json({ ok: true, provider, draft });
+      res.json({ ok: true, provider, fallback, fallbackReason, draft });
     } catch (error) {
       res.status(500).json({ error: error.message });
     }

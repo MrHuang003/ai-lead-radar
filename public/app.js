@@ -65,6 +65,7 @@ function toast(message, tone = "normal") {
   node.classList.remove("out");
   node.textContent = message;
   node.classList.toggle("error", tone === "error");
+  node.classList.toggle("warn", tone === "warn");
   node.classList.remove("hidden");
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
@@ -74,7 +75,7 @@ function toast(message, tone = "normal") {
     }
     node.classList.add("out");
     setTimeout(() => node.classList.add("hidden"), 180);
-  }, 4200);
+  }, tone === "warn" ? 9000 : 4200);
 }
 
 function prefersReducedMotion() {
@@ -438,11 +439,12 @@ async function generateScript() {
         autoSave: false,
       },
     });
+    if (res.fallback) toast(`AI 没连上，下面是规则模板话术，不是 AI 写的。原因：${res.fallbackReason}`, "warn");
     const body = String(res.draft?.body || "").trim();
     const lines = body.split(/\n+/).map((s) => s.trim()).filter(Boolean);
     $("#scriptList").innerHTML = `
       <div class="panel">
-        <h2 style="margin-top:0">回复话术（${escapeHtml(res.provider || "AI")}）</h2>
+        <h2 style="margin-top:0">回复话术（${res.fallback ? "模板，AI 没连上" : escapeHtml(res.provider || "AI")}）</h2>
         ${lines.map((l) => `<div class="viral-item">${escapeHtml(l)}</div>`).join("") || `<div class="viral-item">这次没生成出来。</div>`}
         <p class="panel-note">这些话术手动复制去评论里回复，不会自动发。</p>
       </div>`;
@@ -1318,7 +1320,11 @@ async function runOriginalRewrite({ templateName = "痛点避坑结构", structu
         targetPlatform: $("#rewritePlatform")?.value || "douyin",
       },
     });
-    toast(`原创仿写已保存到本地内容库（${res.provider}）`);
+    if (res.fallback) {
+      toast(`AI 没连上，这篇是规则模板稿，不是 AI 写的，发之前请改一改。原因：${res.fallbackReason}`, "warn");
+    } else {
+      toast(`原创仿写已保存到本地内容库（${res.provider}）`);
+    }
     await loadContentDrafts();
   } catch (error) {
     toast(error.message, "error");
@@ -1345,6 +1351,7 @@ async function loadContentDrafts() {
               ${platformBadge(d.targetPlatform)}
               <strong>${escapeHtml(d.templateName || "原创仿写")}</strong>
               <span class="work-kw-sub" style="margin:0">${fmtDate(d.createdAt)} · ${escapeHtml(d.aiProvider || "AI")}</span>
+              ${d.aiProvider === "rules" ? `<span class="draft-tpl-tag" title="AI 没连上时用规则模板生成，不是 AI 写的">模板稿</span>` : ""}
             </div>
             <div class="works-actions">
               <button class="mini-btn" data-draft-copy="${escapeHtml(d.id)}">复制全文</button>

@@ -1178,6 +1178,9 @@ pre[data-draft-body] {
 .toast::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 .toast.error { background: color-mix(in srgb, var(--crit) 18%, var(--ink) 88%); }
 .toast.error::before { background: var(--crit); }
+.toast.warn { background: color-mix(in srgb, var(--warn) 30%, var(--ink) 82%); border-radius: 14px; max-width: min(560px, 90vw); line-height: 1.5; }
+.toast.warn::before { background: var(--warn); }
+.draft-tpl-tag { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: var(--r-pill); font-size: 11px; color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); }
 @keyframes toastIn {
   from { opacity: 0; transform: translate(-50%, 8px) scale(.96); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }

@@ -119,9 +119,13 @@ async function callRewriteApi(prompt, settings) {
       }),
       signal: controller.signal,
     });
-    if (!resp.ok) return null;
+    if (!resp.ok) throw new Error(`AI 接口返回 ${resp.status}`);
     const json = await resp.json();
     return extractJson(json.choices?.[0]?.message?.content || "");
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("AI 接口超过 120 秒没回应");
+    if (/fetch failed|ECONNREFUSED/i.test(String(error.message) + String(error.cause?.code || ""))) throw new Error("连不上 AI 接口，检查 Magpie 是否开着");
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -143,6 +147,15 @@ export async function generateOriginalRewrite({
   if (["claude", "codex", "api", "rules"].includes(settings.aiMode)) chain.push(settings.aiMode);
   else chain.push("codex", "claude", "api", "rules");
 
+  // 记录每个 AI 渠道失败的原因；最后落到规则模板时一并告诉前端
+  const failures = [];
+  const fallback = () => ({
+    provider: "rules",
+    data: ruleRewriteFallback({ settings, templateName, structure, targetPlatform }),
+    fallback: settings.aiMode !== "rules",
+    fallbackReason: failures.join("；") || (settings.aiMode === "api" && !settings.apiBase ? "没填 AI 接口地址" : "AI 没有返回可用内容"),
+  });
+
   for (const provider of chain) {
     try {
       if (provider === "codex" && which("codex")) {
@@ -158,22 +171,16 @@ export async function generateOriginalRewrite({
       if (provider === "api" && settings.apiBase) {
         const data = await callRewriteApi(prompt, settings);
         if (data && Array.isArray(data.titles) && data.body) return { provider, data };
+        failures.push("AI 返回的内容格式不对");
       }
-      if (provider === "rules") {
-        return {
-          provider: "rules",
-          data: ruleRewriteFallback({ settings, templateName, structure, targetPlatform }),
-        };
-      }
-    } catch {
-      /* 失败自动降级到下一 provider */
+      if (provider === "rules") return fallback();
+    } catch (error) {
+      /* 失败自动降级到下一 provider，记下原因 */
+      failures.push(String(error.message || error).slice(0, 80));
     }
   }
 
-  return {
-    provider: "rules",
-    data: ruleRewriteFallback({ settings, templateName, structure, targetPlatform }),
-  };
+  return fallback();
 }
 
 export function saveContentDraft({ targetPlatform = "douyin", templateName = "", structure = "", titles = [], body = "", aiProvider = "" }) {
