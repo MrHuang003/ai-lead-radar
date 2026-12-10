@@ -18,7 +18,7 @@
 
 - [x] `T1.1` **开源工程化初始化**：补齐 `.gitignore`、MIT `LICENSE`、中英文 `README` 骨架、`package.json` 脚本与模块目录拆分（`src/adapters`、`src/engine`、`src/db`、`src/routes`）
   - 验收：运行 `npm start` 正常启动；敏感目录与数据库文件均被 `.gitignore` 正确忽略。
-- [ ] `T1.2` **SQLite 存储层迁移**：用 SQLite 替代 `data/db.json`，实现 `docs/SPEC.md` 定义的核心表结构，并附带旧 `db.json` 一次性迁移脚本
+- [x] `T1.2` **SQLite 存储层迁移**：用 SQLite 替代 `data/db.json`，实现 `docs/SPEC.md` 定义的核心表结构，并附带旧 `db.json` 一次性迁移脚本
   - 验收：旧数据无损导入；支持按关键词/意向等级/状态/属地检索上万条评论耗时 < 100ms；服务重启数据不丢失。
 - [ ] `T1.3` **可插拔适配器架构（Adapter Layer）**：抽象统一数据源接口，将现有 `lib/dy.mjs` 重构为 `DouyinDyAdapter`，新增 `CsvImportAdapter`（支持导入任意平台 CSV/Excel 评论表）
   - 验收：不依赖抖音登录态即可通过 CSV 导入 500 条测试评论并完整入库；抖音适配器原有功能不回归。

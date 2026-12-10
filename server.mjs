@@ -17,7 +17,8 @@ import {
   sendsToday,
   getMeta,
   setMeta,
-} from "./lib/db.mjs";
+  getDbStats,
+} from "./src/db/index.mjs";
 import {
   runDy,
   dyStatus,
@@ -40,7 +41,13 @@ const PORT = Number(process.env.PORT || 4173);
 
 app.use(express.json({ limit: "4mb" }));
 app.use(express.static(path.join(root, "public")));
-app.use(createHealthRouter({ version: "1.0.0", adapters: ["douyin-dy"] }));
+app.use(
+  createHealthRouter({
+    version: "1.0.0",
+    adapters: ["douyin-dy"],
+    getStorageInfo: () => ({ engine: "sqlite", ...getDbStats() }),
+  }),
+);
 
 const jobs = new Map();
 const sendQueue = [];
