@@ -2,10 +2,23 @@ const state = {
   settings: null,
   batches: [],
   leads: [],
+  works: [],
+  worksTotal: 0,
+  selectedWorkIds: new Set(),
+  lastWorkIdx: null,
+  failedWorkIds: [],
+  workSyncedFilter: "",
+  workQuery: "",
+  comments: [],
+  commentSummary: { total: 0, pending: 0, scored: 0, filteredNoise: 0 },
+  commentLocations: [],
+  commentAiStatus: "",
+  commentLoc: "",
+  commentQuery: "",
   counts: {},
   providers: {},
   dy: null,
-  activeTab: "collect",
+  activeTab: "works",
   leadStatus: "",
   leadQuery: "",
   currentLead: null,
@@ -59,19 +72,22 @@ function fmtDate(value) {
 }
 
 function switchTab(tab) {
-  state.activeTab = tab;
-  if (location.hash !== `#${tab}`) history.replaceState(null, "", `#${tab}`);
-  $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.tab === tab));
+  const normalized = tab === "collect" ? "works" : tab;
+  state.activeTab = normalized;
+  if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
+  $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
   $$(".view").forEach((view) => view.classList.add("hidden"));
-  $(`#view-${tab}`).classList.remove("hidden");
-  const titles = { collect: "采集客户", leads: "客户池", viral: "爆款拆解", settings: "设置" };
-  $("#pageTitle").textContent = titles[tab] || "";
-  if (tab === "leads") loadLeads();
-  if (tab === "viral") {
+  $(`#view-${normalized}`).classList.remove("hidden");
+  const titles = { works: "作品库", comments: "评论池", leads: "客户池", viral: "爆款拆解", settings: "设置" };
+  $("#pageTitle").textContent = titles[normalized] || "";
+  if (normalized === "works") loadWorks();
+  if (normalized === "comments") loadComments();
+  if (normalized === "leads") loadLeads();
+  if (normalized === "viral") {
     fillViralBatches();
     loadViralPreview();
   }
-  if (tab === "settings") fillSettings();
+  if (normalized === "settings") fillSettings();
 }
 
 function updateStatusBar() {
@@ -83,6 +99,8 @@ function updateStatusBar() {
   $("#dryRunNote").textContent = settings.dryRun ? "当前是演练模式，不会真的发" : "演练已关闭，确认后会真发";
   $("#dryRunNote").style.color = settings.dryRun ? "" : "#8f3a3a";
   $("#navLeadCount").textContent = state.counts.leads || 0;
+  if ($("#navWorkCount")) $("#navWorkCount").textContent = state.worksTotal || 0;
+  if ($("#navCommentCount")) $("#navCommentCount").textContent = state.commentSummary.total || 0;
 
   const dy = state.dy || {};
   const dyOk = dy.ok && dy.authenticated;
@@ -182,23 +200,23 @@ async function pollJob(jobId, onUpdate) {
 }
 
 async function startCollect(event) {
-  event.preventDefault();
+  if (event) event.preventDefault();
   const keyword = $("#keywordInput").value.trim();
   if (!keyword) {
     toast("先填一个搜索关键词", "error");
     return;
   }
-  const button = $("#collectBtn");
+  const button = $("#quickCollectBtn");
   button.disabled = true;
-  button.textContent = "扫着…";
+  button.textContent = "快扫中…";
   $("#progressCard").classList.remove("hidden");
   try {
     const { job } = await api("/api/collect", {
       method: "POST",
       body: {
         keyword,
-        videoCount: Number($("#videoCount").value),
-        commentLimit: Number($("#commentLimit").value),
+        videoCount: 3,
+        commentLimit: Number($("#commentLimit").value) || 30,
       },
     });
     const done = await pollJob(job.id);
@@ -207,6 +225,7 @@ async function startCollect(event) {
       return;
     }
     await loadState();
+    await loadWorks();
     const batchId = done.result.batchId;
     toast(`采到 ${done.result.commentCount} 条评论，接着让 AI 挑客户`);
     await runAnalyze(batchId);
@@ -214,7 +233,225 @@ async function startCollect(event) {
     toast(error.message, "error");
   } finally {
     button.disabled = false;
-    button.textContent = "开始扫";
+    button.textContent = "一步快扫";
+  }
+}
+
+/* ---------------- works & comments (T1.4) ---------------- */
+
+function platformBadge(platform) {
+  const p = String(platform || "douyin").toLowerCase();
+  if (p === "xhs") return `<span class="plat-tag xhs">小红书</span>`;
+  if (p === "douyin") return `<span class="plat-tag">抖音</span>`;
+  return `<span class="plat-tag csv">${escapeHtml(p.toUpperCase())}</span>`;
+}
+
+function aiStatusBadge(status) {
+  if (status === "scored") return `<span class="plat-tag">已筛选</span>`;
+  if (status === "filtered_noise") return `<span class="plat-tag noise">已过滤</span>`;
+  return `<span class="plat-tag pending">待筛选</span>`;
+}
+
+async function loadWorks() {
+  const params = new URLSearchParams();
+  if (state.workSyncedFilter) params.set("synced", state.workSyncedFilter);
+  if (state.workQuery) params.set("keyword", state.workQuery);
+  const data = await api(`/api/works?${params.toString()}`);
+  state.works = data.works || [];
+  state.worksTotal = data.total ?? state.works.length;
+  renderWorks();
+  updateStatusBar();
+}
+
+function renderWorks() {
+  const tbody = $("#worksTbody");
+  if (!tbody) return;
+  if (!state.works.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--ink-3)">还没有作品。输入行业词点「仅搜作品」，或去评论池导入外部 CSV。</td></tr>`;
+    $("#selectedWorkCount").textContent = "0";
+    $("#checkAllWorks").checked = false;
+    return;
+  }
+  tbody.innerHTML = state.works
+    .map((w, idx) => {
+      const checked = state.selectedWorkIds.has(w.id);
+      const synced = Boolean(w.comments_synced_at);
+      const titleHtml = w.work_url
+        ? `<a href="${escapeHtml(w.work_url)}" target="_blank" rel="noopener">${escapeHtml(w.title || w.platform_work_id)}</a>`
+        : escapeHtml(w.title || w.platform_work_id);
+      return `
+        <tr class="${checked ? "selected" : ""}" data-work-idx="${idx}" data-work-id="${escapeHtml(w.id)}">
+          <td><input type="checkbox" ${checked ? "checked" : ""} aria-label="选择作品" /></td>
+          <td>${platformBadge(w.platform)}</td>
+          <td class="work-title-cell">
+            <div>${titleHtml}</div>
+            ${w.keyword ? `<div class="work-kw-sub">关键词：${escapeHtml(w.keyword)}</div>` : ""}
+          </td>
+          <td><strong>${w.stored_comments ?? 0}</strong></td>
+          <td><span class="plat-tag ${synced ? "" : "pending"}">${synced ? "已采评论" : "待采集"}</span></td>
+          <td>${fmtDate(w.collected_at)}</td>
+        </tr>`;
+    })
+    .join("");
+  $("#selectedWorkCount").textContent = String(state.selectedWorkIds.size);
+  $("#checkAllWorks").checked = state.works.length > 0 && state.works.every((w) => state.selectedWorkIds.has(w.id));
+}
+
+async function startWorksSearch(event) {
+  event.preventDefault();
+  const keyword = $("#keywordInput").value.trim();
+  if (!keyword) {
+    toast("先填一个搜索关键词", "error");
+    return;
+  }
+  const btn = $("#searchWorksBtn");
+  btn.disabled = true;
+  btn.textContent = "搜索中…";
+  $("#progressCard").classList.remove("hidden");
+  try {
+    const { job } = await api("/api/works/search", {
+      method: "POST",
+      body: { keyword, limit: Number($("#workSearchLimit").value) || 20 },
+    });
+    const done = await pollJob(job.id);
+    if (done.status === "error") {
+      toast(done.error || "搜作品失败", "error");
+      return;
+    }
+    toast(`已入库 ${done.result.count} 篇作品，勾选后可批量采评论`);
+    await loadWorks();
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "仅搜作品";
+  }
+}
+
+async function collectSelectedComments(overrideWorkIds = null) {
+  const workIds = Array.isArray(overrideWorkIds) ? overrideWorkIds : [...state.selectedWorkIds];
+  if (!workIds.length) {
+    toast("请先勾选至少 1 篇作品（支持 Shift 连选）", "error");
+    return;
+  }
+  const btn = $("#collectSelectedBtn");
+  btn.disabled = true;
+  $("#progressCard").classList.remove("hidden");
+  try {
+    const { job } = await api("/api/comments/collect", {
+      method: "POST",
+      body: {
+        workIds,
+        limitPerWork: Number($("#commentLimit").value) || 30,
+      },
+    });
+    const done = await pollJob(job.id);
+    if (done.status === "error") {
+      toast(done.error || "批量采评论失败", "error");
+      return;
+    }
+    const r = done.result || {};
+    state.failedWorkIds = (r.failed || []).map((f) => f.workId);
+    $("#retryFailedWorksBtn").classList.toggle("hidden", !state.failedWorkIds.length);
+    toast(`采完 ${r.succeededCount || 0}/${r.totalWorks || workIds.length} 篇，新增 ${r.totalInserted || 0} 条评论`);
+    await loadWorks();
+    await loadComments();
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadComments() {
+  const params = new URLSearchParams();
+  if (state.commentAiStatus) params.set("aiStatus", state.commentAiStatus);
+  if (state.commentLoc) params.set("ipLocation", state.commentLoc);
+  if (state.commentQuery) params.set("keyword", state.commentQuery);
+  params.set("limit", "200");
+  const data = await api(`/api/comments?${params.toString()}`);
+  state.comments = data.comments || [];
+  state.commentSummary = data.summary || { total: 0, pending: 0, scored: 0, filteredNoise: 0 };
+  state.commentLocations = data.locations || [];
+  renderComments();
+  updateStatusBar();
+}
+
+function renderComments() {
+  $("#commentStatTotal").textContent = state.commentSummary.total || 0;
+  $("#commentStatPending").textContent = state.commentSummary.pending || 0;
+  $("#commentStatScored").textContent = state.commentSummary.scored || 0;
+
+  const locSelect = $("#commentLocFilter");
+  const currentLoc = state.commentLoc;
+  locSelect.innerHTML =
+    `<option value="">全部属地</option>` +
+    state.commentLocations
+      .map((l) => `<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)}（${l.count}）</option>`)
+      .join("");
+  locSelect.value = currentLoc;
+
+  const tbody = $("#commentsTbody");
+  if (!state.comments.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--ink-3)">暂无符合条件的评论。可从「作品库」勾选采集，或点右上角「导入 CSV（免登录）」。</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = state.comments
+    .map((c) => {
+      const authorHtml = c.author_url
+        ? `<a class="author-link" href="${escapeHtml(c.author_url)}" target="_blank" rel="noopener">${escapeHtml(c.author_name || "匿名")}</a>`
+        : escapeHtml(c.author_name || "匿名");
+      return `
+        <tr>
+          <td>${platformBadge(c.platform)}</td>
+          <td class="comment-content-cell">${escapeHtml(c.content)}</td>
+          <td>${authorHtml}</td>
+          <td>${escapeHtml(c.ip_location || "-")}</td>
+          <td>${c.like_count ?? 0}</td>
+          <td>${aiStatusBadge(c.ai_status)}</td>
+        </tr>`;
+    })
+    .join("");
+}
+
+function openCsvModal() {
+  $("#csvModal").classList.remove("hidden");
+}
+
+function closeCsvModal() {
+  $("#csvModal").classList.add("hidden");
+}
+
+async function submitCsvImport() {
+  const csvText = $("#csvTextInput").value.trim();
+  if (!csvText) {
+    toast("请先选择 CSV 文件或粘贴内容", "error");
+    return;
+  }
+  const btn = $("#csvSubmitBtn");
+  btn.disabled = true;
+  btn.textContent = "导入中…";
+  try {
+    const res = await api("/api/import/csv", {
+      method: "POST",
+      body: {
+        keyword: $("#csvKeyword").value.trim() || "CSV导入",
+        platform: $("#csvPlatform").value || "csv",
+        csvText,
+      },
+    });
+    closeCsvModal();
+    $("#csvTextInput").value = "";
+    $("#csvFileInput").value = "";
+    toast(`导入成功：${res.worksCount} 篇作品，新增 ${res.insertedComments}/${res.parsedComments} 条评论`);
+    await loadState();
+    await loadWorks();
+    await loadComments();
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "导入入库";
   }
 }
 
@@ -576,12 +813,97 @@ function bindEvents() {
     if (item.dataset.tab) item.addEventListener("click", () => switchTab(item.dataset.tab));
   });
 
-  $("#collectForm").addEventListener("submit", startCollect);
+  $("#worksSearchForm").addEventListener("submit", startWorksSearch);
+  $("#quickCollectBtn").addEventListener("click", startCollect);
   $("#refreshBtn").addEventListener("click", async () => {
     await loadState();
+    await loadWorks();
+    await loadComments();
     if (state.activeTab === "leads") await loadLeads();
     toast("已刷新");
   });
+
+  $("#workSyncFilters").addEventListener("click", (event) => {
+    const chip = event.target.closest(".chip");
+    if (!chip) return;
+    $$("#workSyncFilters .chip").forEach((c) => c.classList.toggle("active", c === chip));
+    state.workSyncedFilter = chip.dataset.synced || "";
+    loadWorks();
+  });
+
+  let workSearchTimer = null;
+  $("#workFilterInput").addEventListener("input", (event) => {
+    clearTimeout(workSearchTimer);
+    workSearchTimer = setTimeout(() => {
+      state.workQuery = event.target.value.trim();
+      loadWorks();
+    }, 250);
+  });
+
+  $("#worksTbody").addEventListener("click", (event) => {
+    if (event.target.closest("a")) return;
+    const tr = event.target.closest("tr[data-work-id]");
+    if (!tr) return;
+    const idx = Number(tr.dataset.workIdx);
+    const id = tr.dataset.workId;
+    if (event.shiftKey && state.lastWorkIdx !== null) {
+      const [s, e] = [Math.min(state.lastWorkIdx, idx), Math.max(state.lastWorkIdx, idx)];
+      for (let i = s; i <= e; i++) {
+        if (state.works[i]) state.selectedWorkIds.add(state.works[i].id);
+      }
+    } else {
+      if (state.selectedWorkIds.has(id)) state.selectedWorkIds.delete(id);
+      else state.selectedWorkIds.add(id);
+      state.lastWorkIdx = idx;
+    }
+    renderWorks();
+  });
+
+  $("#checkAllWorks").addEventListener("change", (event) => {
+    if (event.target.checked) state.works.forEach((w) => state.selectedWorkIds.add(w.id));
+    else state.works.forEach((w) => state.selectedWorkIds.delete(w.id));
+    renderWorks();
+  });
+
+  $("#collectSelectedBtn").addEventListener("click", () => collectSelectedComments());
+  $("#retryFailedWorksBtn").addEventListener("click", () => collectSelectedComments(state.failedWorkIds));
+
+  $("#commentStatusFilters").addEventListener("click", (event) => {
+    const chip = event.target.closest(".chip");
+    if (!chip) return;
+    $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", c === chip));
+    state.commentAiStatus = chip.dataset.aiStatus || "";
+    loadComments();
+  });
+
+  $("#commentLocFilter").addEventListener("change", (event) => {
+    state.commentLoc = event.target.value;
+    loadComments();
+  });
+
+  let commentSearchTimer = null;
+  $("#commentSearchInput").addEventListener("input", (event) => {
+    clearTimeout(commentSearchTimer);
+    commentSearchTimer = setTimeout(() => {
+      state.commentQuery = event.target.value.trim();
+      loadComments();
+    }, 250);
+  });
+
+  $("#openCsvModalBtn").addEventListener("click", openCsvModal);
+  $("#csvModal").addEventListener("click", (event) => {
+    if (event.target.dataset.closeCsv) closeCsvModal();
+  });
+  $("#csvFileInput").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    $("#csvTextInput").value = text;
+    if (!$("#csvKeyword").value.trim()) {
+      $("#csvKeyword").value = file.name.replace(/\.csv$/i, "");
+    }
+  });
+  $("#csvSubmitBtn").addEventListener("click", submitCsvImport);
 
   $("#batchList").addEventListener("click", async (event) => {
     const button = event.target.closest("button[data-action]");
@@ -650,7 +972,10 @@ function bindEvents() {
   $("#loginBtn").addEventListener("click", loginDy);
 
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !$("#sendModal").classList.contains("hidden")) closeSendModal();
+    if (event.key === "Escape") {
+      if (!$("#sendModal").classList.contains("hidden")) closeSendModal();
+      if (!$("#csvModal").classList.contains("hidden")) closeCsvModal();
+    }
   });
 }
 
@@ -658,8 +983,11 @@ async function boot() {
   bindEvents();
   try {
     await loadState();
+    await Promise.all([loadWorks(), loadComments()]);
     const initial = location.hash.replace("#", "");
-    if (["collect", "leads", "viral", "settings"].includes(initial)) switchTab(initial);
+    if (["works", "comments", "leads", "viral", "settings", "collect"].includes(initial)) {
+      switchTab(initial);
+    }
   } catch (error) {
     toast(`连不上本地服务：${error.message}`, "error");
   }

@@ -597,3 +597,92 @@ button { cursor: pointer; }
   .lead-card { padding: 14px; gap: 12px; }
   .lead-video { display: none; }
 }
+
+
+/* ---------- T1.4 works library & comments pool ---------- */
+.hero.compact { padding: 26px 28px 22px; }
+.hero.compact h1 { font-size: clamp(22px, 2.6vw, 30px); margin-bottom: 8px; }
+
+.works-toolbar { justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.works-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.mini-select {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper-2);
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.ghost-btn.small,
+.primary-btn.small {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
+.data-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.data-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.data-table th,
+.data-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: left;
+  vertical-align: top;
+}
+
+.data-table th {
+  background: var(--cream);
+  color: var(--ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.data-table tbody tr { transition: background 0.12s ease; }
+.data-table tbody tr:hover { background: rgba(45, 90, 61, 0.05); }
+.data-table tbody tr.selected { background: var(--green-soft); }
+
+.work-title-cell a,
+.author-link {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 500;
+}
+.work-title-cell a:hover,
+.author-link:hover { color: var(--green); text-decoration: underline; }
+.work-kw-sub { font-size: 11px; color: var(--ink-3); margin-top: 3px; }
+
+.plat-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--green-soft);
+  color: var(--green);
+  white-space: nowrap;
+}
+.plat-tag.xhs { background: #fae5e5; color: #9c2b2b; }
+.plat-tag.csv { background: #e8e2d3; color: var(--ink-2); }
+.plat-tag.pending { background: #f6ecd0; color: var(--amber-ink); }
+.plat-tag.noise { background: #ece8df; color: var(--ink-3); }
+
+.comment-content-cell { line-height: 1.55; word-break: break-word; }
+
+@media (max-width: 780px) {
+  .works-actions { width: 100%; }
+  .works-actions .mini-search { flex: 1; min-width: 140px; }
+}
