@@ -34,20 +34,24 @@ import {
 } from "./lib/dy.mjs";
 import { runAi, detectProviders, buildPrompt } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
+import { createAdaptersRouter } from "./src/routes/adapters.mjs";
+import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = Number(process.env.PORT || 4173);
 
-app.use(express.json({ limit: "4mb" }));
+initDefaultAdapters();
+app.use(express.json({ limit: "10mb" }));
 app.use(express.static(path.join(root, "public")));
 app.use(
   createHealthRouter({
     version: "1.0.0",
-    adapters: ["douyin-dy"],
+    adapters: listAdapters().map((a) => a.id),
     getStorageInfo: () => ({ engine: "sqlite", ...getDbStats() }),
   }),
 );
+app.use(createAdaptersRouter());
 
 const jobs = new Map();
 const sendQueue = [];

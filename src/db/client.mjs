@@ -383,7 +383,7 @@ export function addBatch(batch) {
   const workIds = [];
 
   for (const video of Array.isArray(batch.videos) ? batch.videos : []) {
-    const platform = "douyin";
+    const platform = String(video.platform || "douyin");
     const platformWorkId = String(video.id);
     const workId = `${platform}:${platformWorkId}`;
     workIds.push(workId);
