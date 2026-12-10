@@ -1794,3 +1794,27 @@ body.modal-open {
   color: var(--accent);
   background: rgba(10, 122, 255, 0.12);
 }
+
+/* ---------- 右侧 AI 助手折叠时主画面自动铺满（零留白） ---------- */
+.app {
+  transition: grid-template-columns 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.app.ai-collapsed {
+  grid-template-columns: 240px minmax(0, 1fr) 52px;
+}
+@media (max-width: 960px) {
+  .app.ai-collapsed {
+    grid-template-columns: 240px minmax(0, 1fr) 52px;
+  }
+}
+@media (max-width: 720px) {
+  .app.ai-collapsed {
+    grid-template-columns: 1fr;
+  }
+}
+.ai-panel.collapsed {
+  width: 52px;
+}
+.ai-panel.collapsed #aiCollapseBtn svg {
+  transform: rotate(180deg);
+}

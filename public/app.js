@@ -2151,8 +2151,10 @@ function bindAiPanel() {
   const collapseBtn = $("#aiCollapseBtn");
   if (!panel || !collapseBtn) return;
   const stateKey = "aiLeadPanelCollapsed";
+  const appShell = document.querySelector(".app");
   const applyCollapsed = (collapsed) => {
     panel.classList.toggle("collapsed", collapsed);
+    if (appShell) appShell.classList.toggle("ai-collapsed", collapsed);
     try {
       localStorage.setItem(stateKey, collapsed ? "1" : "0");
     } catch {}
