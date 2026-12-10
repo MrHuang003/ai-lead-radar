@@ -1007,6 +1007,10 @@ pre[data-draft-body] {
   from { opacity: 0; transform: translate(-50%, 8px) scale(.96); }
   to { opacity: 1; transform: translate(-50%, 0) scale(1); }
 }
+.toast.out { animation: toastOut .18s cubic-bezier(.4, 0, .2, 1) forwards; }
+@keyframes toastOut {
+  to { opacity: 0; transform: translate(-50%, -6px) scale(.96); }
+}
 
 /* ---------- 平台 / 状态徽章 ---------- */
 .plat-tag {
@@ -1138,6 +1142,18 @@ pre[data-draft-body] {
 .run-status-row { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
 .quota-box { flex: 1 1 240px; min-width: 0; }
 .quota-note.warn { color: var(--warn); }
+.settings-savebar {
+  position: sticky;
+  bottom: 12px;
+  z-index: 15;
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px 0 0;
+  margin-top: 18px;
+}
+.settings-savebar .primary-btn {
+  box-shadow: 0 10px 30px -10px rgba(0, 0, 0, .45);
+}
 
 /* ---------- 自定义下拉（苹果风 maitian-select） ---------- */
 .maitian-select { position: relative; display: inline-flex; align-items: stretch; }
@@ -1215,6 +1231,7 @@ pre[data-draft-body] {
   text-overflow: ellipsis;
 }
 .maitian-select .ms-option:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.maitian-select .ms-option.highlight { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .maitian-select .ms-option.selected { background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent); }
 @keyframes msIn {
   from { opacity: 0; transform: translateY(-4px) scale(.98); }

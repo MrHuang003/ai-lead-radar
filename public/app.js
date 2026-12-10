@@ -58,11 +58,19 @@ async function api(path, options = {}) {
 let toastTimer = null;
 function toast(message, tone = "normal") {
   const node = $("#toast");
+  node.classList.remove("out");
   node.textContent = message;
   node.classList.toggle("error", tone === "error");
   node.classList.remove("hidden");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.add("hidden"), 4200);
+  toastTimer = setTimeout(() => {
+    if (prefersReducedMotion()) {
+      node.classList.add("hidden");
+      return;
+    }
+    node.classList.add("out");
+    setTimeout(() => node.classList.add("hidden"), 180);
+  }, 4200);
 }
 
 function prefersReducedMotion() {
@@ -124,6 +132,8 @@ function fmtDate(value) {
 
 function switchTab(tab) {
   const normalized = tab === "collect" ? "works" : tab;
+  const order = ["works", "comments", "leads", "viral", "settings"];
+  const dir = order.indexOf(normalized) >= order.indexOf(state.activeTab) ? 1 : -1;
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
@@ -134,7 +144,7 @@ function switchTab(tab) {
   if (!prefersReducedMotion()) {
     nextView.animate(
       [
-        { transform: "translate3d(42px, 0, 0)", opacity: 0.86 },
+        { transform: `translate3d(${42 * dir}px, 0, 0)`, opacity: 0.86 },
         { transform: "translate3d(0, 0, 0)", opacity: 1 },
       ],
       { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" },
@@ -1222,6 +1232,11 @@ function initCustomSelects() {
     panel.setAttribute("role", "listbox");
     wrap.appendChild(panel);
 
+    let highlightIdx = -1;
+    const setHighlight = (idx) => {
+      highlightIdx = idx;
+      [...panel.children].forEach((el, i) => el.classList.toggle("highlight", i === idx));
+    };
     const renderPanel = () => {
       panel.innerHTML = "";
       [...select.options].forEach((opt, idx) => {
@@ -1230,28 +1245,53 @@ function initCustomSelects() {
         item.setAttribute("role", "option");
         item.setAttribute("aria-selected", String(idx === select.selectedIndex));
         item.textContent = opt.textContent;
+        item.addEventListener("mousemove", () => setHighlight(idx));
         item.addEventListener("click", () => {
           select.selectedIndex = idx;
           select.dispatchEvent(new Event("change", { bubbles: true }));
           syncSelectLabel(select);
-          closeAllSelects();
+          close();
         });
         panel.appendChild(item);
       });
+      setHighlight(select.selectedIndex >= 0 ? select.selectedIndex : 0);
     };
 
-    btn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (wrap.classList.contains("open")) {
-        closeAllSelects();
-        return;
-      }
+    const open = () => {
+      if (wrap.classList.contains("open")) return;
       closeAllSelects();
       wrap.classList.remove("closing");
       renderPanel();
       syncSelectLabel(select);
       wrap.classList.add("open");
+      btn.setAttribute("aria-expanded", "true");
+    };
+    const close = () => {
+      btn.setAttribute("aria-expanded", "false");
+      closeAllSelects();
+    };
+
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (wrap.classList.contains("open")) close();
+      else open();
+    });
+    btn.addEventListener("keydown", (event) => {
+      if (!["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) return;
+      event.preventDefault();
+      if (!wrap.classList.contains("open")) {
+        open();
+        return;
+      }
+      const opts = [...panel.children];
+      if (!opts.length) return;
+      if (event.key === "ArrowDown") setHighlight((highlightIdx + 1) % opts.length);
+      else if (event.key === "ArrowUp") setHighlight((highlightIdx - 1 + opts.length) % opts.length);
+      else if (event.key === "Enter" || event.key === " ") {
+        const idx = highlightIdx >= 0 ? highlightIdx : select.selectedIndex;
+        if (opts[idx]) opts[idx].click();
+      }
     });
 
     select.addEventListener("change", () => syncSelectLabel(select));
@@ -1554,6 +1594,7 @@ function bindEvents() {
     }
   });
   $("#saveSettings").addEventListener("click", saveSettings);
+  if ($("#saveSettingsBottom")) $("#saveSettingsBottom").addEventListener("click", saveSettings);
   $("#loginBtn").addEventListener("click", loginDy);
   $("#addMonitorBtn").addEventListener("click", addMonitor);
   $("#monitorsTbody").addEventListener("click", (event) => {
