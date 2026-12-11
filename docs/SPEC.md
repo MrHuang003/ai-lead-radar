@@ -387,13 +387,14 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 ### 5.6 AI 助手流式对话（`POST /api/chat/stream`，2026-12-12）
 
 - 路线 B：工作台后台直接调 OpenAI 兼容 `/chat/completions`（`stream: true`，默认本机 Magpie `127.0.0.1:3425/v1`），不经过 Codex。实现在 `src/engine/chat-stream.mjs`。
-- 请求体 `{ message, history?: [{ role: user|ai, text }], mode?: "chat", model? }`。`history` 只取最后 8 条；`mode: "chat"` 时不返回动作。
+- 请求体 `{ message, history?: [{ role: user|ai, text }], attachments?: [...], mode?: "chat", model? }`。`history` 只取最后 8 条；`mode: "chat"` 时不返回动作（前端已不再传）。`attachments` 最多 6 个：`{ name, kind: "csv"|"text", text, rows }`（text 只取前 6000 字写进提示词）或 `{ name, kind: "image", dataUrl }`（png/jpeg/webp/gif 的 base64，最多 3 张、每张 < 3 MB）。有图片时用多段内容（text + image_url）发给接口，失败就去掉图片再试一次，`done.note` 会说明。
 - 返回 SSE：`event: provider`（`{ provider }`）→ 多个 `event: delta`（`{ text }`）→ `event: done`（`{ provider, reply, actions[], stopped, note }`）；出错发 `event: error`（`{ message }`）。前端断开连接即中止上游请求。
 - 模型回复格式：先写给用户看的话，需要操作时最后单独一行 `<<<ACTIONS>>>` 后跟 JSON 数组。标记后的内容不发给前端。兼容旧的 `{"reply","actions"}` 整段 JSON。
-- 动作 `type`：`collect`（keyword、workLimit、commentLimit + 筛选键）、`search_works`、`collect_comments`、`score`、`set_filters`、`set_sources`（douyin、xhs）、`nav`（tab）、`export_leads`、`theme`（mode）、`prepare_send`。私信、关注、评论只能用 `prepare_send`，只带用户去客户库。
+- 动作 `type`：`collect`（keyword、workLimit、commentLimit + 筛选键）、`search_works`、`collect_comments`、`score`、`set_filters`、`set_sources`（douyin、xhs）、`nav`（tab）、`export_leads`、`theme`（mode）、`prepare_send`、`import_csv`（file 附件名、score 是否接着挑客户；前端用本地留着的整份表格调 `/api/import/csv`）。私信、关注、评论只能用 `prepare_send`，只带用户去客户库。
 - 降级顺序：`aiMode` 为 `api` 或（`auto` 且填了 `apiBase`）时先走流式接口；接口不通且还没吐字时退回 `codex` → `claude` 命令（一次回完）；都不行用关键词规则（`ruleIntent`）。`lib/ai.mjs` 的 `runChat` 新增内部模式 `auto-cli`，只试两个命令行。
 - 旧接口 `POST /api/chat` 保留，前端不再调用。
-- 前端 `public/ai-run.js`：过程面板 `RunPanel`（三步共用，作品页、评论池页各有一个挂载位 `.run-slot`），AI 助手 `AiChat`（权限三档 直接干 / 先确认 / 只聊天，快捷指令只填输入框，回复中可「插一句」= 停下当前这轮并合并重发，对话记录存 `localStorage.aiChatHistory`）。
+- 前端 `public/ai-run.js`：过程面板 `RunPanel`（三步共用，作品页、评论池页各有一个挂载位 `.run-slot`），AI 助手 `AiChat`（2026-12-12 改版：去掉权限三档，说了就干；输入框上面打字、下面左边「+」加附件（也能粘贴截图、拖进面板），右边发送；回复或干活时出现「打断」键（Esc 同效），打断后已说出的话保留并标「已打断」；回复中直接发新的一句 = 打断并发送，合并原话重答；`/` 弹出常用指令只填进输入框；AI 回复下有「复制」「重新回答」；标题旁显示当前模型）。
+- 历史会话（`src/routes/conversations.mjs`）：`GET /api/conversations` 列表（按更新时间倒序）、`GET /api/conversations/:id`、`PUT /api/conversations/:id`（body `{ messages: [{ role, text, files, note, at }] }`，标题取第一句用户的话）、`DELETE /api/conversations/:id`。id 形如 `c_<字母数字>`，存 `data/conversations/<id>.json`（data/ 不进仓库），只存文字和附件名，不存附件内容，最多留 100 段。前端当前会话 id 存 `localStorage.aiChatConvId`，老的 `localStorage.aiChatHistory` 第一次打开时搬成一段会话。
 
 ## 六、AI 分片并发筛选流水线规范
 

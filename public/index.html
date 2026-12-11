@@ -18,7 +18,7 @@
           <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
           <div class="brand-name">AI 获客雷达</div>
           <button class="icon-btn side-collapse" id="sideCollapseBtn" type="button" title="收起侧栏" aria-label="收起侧栏">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg>
           </button>
         </div>
 
@@ -815,41 +815,61 @@
       <div class="ai-resizer" id="aiResizer" aria-hidden="true"></div>
       <aside class="ai-panel" id="aiPanel">
         <div class="ai-head">
-          <!-- 和左侧栏对称：收起键都放在靠中间内容的那一边，图标是左侧栏图标的镜像 -->
+          <!-- 和左侧栏对称：收起键在靠中间内容的那一边，› 是左侧栏 ‹ 的镜像 -->
           <button class="icon-btn" id="aiCollapseBtn" title="收起面板" aria-label="收起面板">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M15 4v16" /></svg>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 6l6 6-6 6"/></svg>
           </button>
           <div class="ai-head-title">
             <span class="ai-dot" aria-hidden="true"></span>
             <span>AI 助手</span>
+            <small id="aiModelName" title="现在用的模型，在设置「AI 与模型」里换"></small>
           </div>
-          <button class="icon-btn ai-head-spacer" id="aiNewChatBtn" type="button" title="新对话" aria-label="新对话">
-            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-          </button>
+          <div class="ai-head-acts">
+            <button class="icon-btn" id="aiHistBtn" type="button" title="历史会话" aria-label="历史会话" aria-expanded="false">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+            </button>
+            <button class="icon-btn" id="aiNewChatBtn" type="button" title="新对话" aria-label="新对话">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </div>
+          <div class="ai-hist hidden" id="aiHist" role="dialog" aria-label="历史会话"></div>
         </div>
         <div class="ai-body" id="aiBody">
-          <div class="ai-msg ai-msg-ai ai-welcome"><p>我能替你操作工作台：搜作品、采评论、挑客户、改筛选、切数据源、导出表格，过程在左边一条条看得到。比如说「搜合肥驾校最近一周的视频并挑客户」。私信、关注、评论我不会替你发，都要你在客户库手动确认。</p></div>
-        </div>
-        <div class="ai-dock" id="aiDock">
-          <div class="ai-chips" id="aiChips">
-            <button type="button" data-fill="搜「{kw}」并挑客户">搜作品并挑客户</button>
-            <button type="button" data-fill="把评论池里还没判过的评论挑一遍客户">挑客户</button>
-            <button type="button" data-fill="今天战况怎么样？">今天战况</button>
-            <button type="button" data-fill="带我去客户库">看客户库</button>
-          </div>
-          <div class="ai-mode" id="aiMode" role="radiogroup" aria-label="AI 动手权限">
-            <span class="thumb" aria-hidden="true"></span>
-            <button type="button" role="radio" data-mode="auto" title="直接干，干完给你看结果">直接干</button>
-            <button type="button" role="radio" data-mode="confirm" title="先列出要做的事，你点「开始」才干">先确认</button>
-            <button type="button" role="radio" data-mode="chat" title="只回答，不动工作台">只聊天</button>
+          <div class="ai-msg ai-msg-ai ai-welcome">
+            <p>我能替你操作工作台：搜作品、采评论、挑客户、写私信稿、导出表格，过程在左边一条条看得到。也可以把评论表格、截图拖进来给我。</p>
+            <p>私信、关注、评论我不替你发，都要你在客户库确认。</p>
+            <div class="ai-sugg" id="aiChips">
+              <button type="button" data-fill="搜「{kw}」最近一周的视频并挑客户">搜作品并挑客户</button>
+              <button type="button" data-fill="把评论池里还没判过的评论挑一遍客户">挑客户</button>
+              <button type="button" data-fill="今天战况怎么样？">今天战况</button>
+            </div>
           </div>
         </div>
         <div class="ai-foot">
-          <textarea id="aiInput" rows="1" placeholder="跟 AI 说要干什么…"></textarea>
-          <button class="ai-send" id="aiSendBtn" type="button" title="发送" aria-label="发送">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
-          </button>
+          <div class="ai-tray hidden" id="aiTray"></div>
+          <div class="ai-composer" id="aiComposer">
+            <div class="ai-slash hidden" id="aiSlash" role="listbox" aria-label="常用指令"></div>
+            <textarea id="aiInput" rows="1" placeholder="直接说要办的事，打 / 看常用指令（Enter 发送）" aria-label="跟 AI 说"></textarea>
+            <input type="file" id="aiFiles" multiple hidden accept=".csv,.tsv,.txt,.md,.json,image/png,image/jpeg,image/webp,image/gif" />
+            <div class="ai-composer-foot">
+              <div class="ai-composer-left">
+                <button class="ai-attach" id="aiAttachBtn" type="button" title="加附件：评论表格（CSV）、截图、文字文件，也可以粘贴截图或拖进来" aria-label="加附件">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+              </div>
+              <div class="ai-composer-right">
+                <span class="ai-busy-tip" id="aiBusyTip">AI 正在回复</span>
+                <button class="ai-stop" id="aiStopBtn" type="button" title="打断" aria-label="打断">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5"/></svg>
+                </button>
+                <button class="ai-send" id="aiSendBtn" type="button" title="发送（Enter）" aria-label="发送">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
+        <div class="ai-drop" id="aiDrop" aria-hidden="true"><span>松手就加进对话</span></div>
       </aside>
     </div>
 

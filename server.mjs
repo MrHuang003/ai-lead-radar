@@ -36,6 +36,7 @@ import { runAi, runChat, detectProviders, buildPrompt, extractJson } from "./lib
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
+import { createConversationsRouter } from "./src/routes/conversations.mjs";
 import { createPipelineRouter } from "./src/routes/pipeline.mjs";
 import { jobView } from "./src/engine/job-feed.mjs";
 import { runChatTurn, ACTION_MARK } from "./src/engine/chat-stream.mjs";
@@ -172,6 +173,7 @@ app.use(
 );
 app.use(createNotifyRouter());
 app.use(createViralRouter({ rootDir: root }));
+app.use(createConversationsRouter({ rootDir: root }));
 
 // 状态与引擎实例已在顶部初始化
 
@@ -971,6 +973,7 @@ const CHAT_STREAM_SYSTEM = `你是「AI 获客雷达」工作台里的操作助�
 - export_leads：导出客户表格。
 - theme：切换明暗。参数 mode："dark" / "light"。
 - prepare_send：用户要发私信、关注、回复评论时用。只带用户去客户库，绝不自动发送。
+- import_csv：用户附了评论表格（见【附件】），要导入、要挑客户时用。参数 file（附件名）、score（导入后接着挑客户就写 true）。
 
 硬规则：
 - 发私信、关注、评论一律用 prepare_send，绝不自动对外发送。
@@ -1008,6 +1011,23 @@ app.post("/api/chat/stream", async (req, res) => {
   if (!message) return res.status(400).json({ error: "消息不能为空。" });
   const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
   const chatOnly = req.body?.mode === "chat";
+  // 附件：文字和表格只带前一段给 AI 看，图片走多段内容；整份表格留在前端，导入时再发
+  const atts = Array.isArray(req.body?.attachments) ? req.body.attachments.slice(0, 6) : [];
+  const attText = [];
+  const images = [];
+  for (const a of atts) {
+    const name = String(a?.name || "附件").slice(0, 80);
+    if (a?.kind === "image") {
+      const url = String(a?.dataUrl || "");
+      if (/^data:image\/(png|jpe?g|webp|gif);base64,/.test(url) && url.length < 3_000_000 && images.length < 3) images.push(url);
+      continue;
+    }
+    if (a?.kind === "csv" || a?.kind === "text") {
+      const head = String(a?.text || "").slice(0, 6000);
+      const rows = Number(a?.rows) || 0;
+      attText.push(`【附件：${name}${a.kind === "csv" ? `，评论表格，共 ${rows} 行` : ""}】\n${head}`);
+    }
+  }
   res.writeHead(200, {
     "content-type": "text/event-stream; charset=utf-8",
     "cache-control": "no-cache",
@@ -1033,6 +1053,8 @@ app.post("/api/chat/stream", async (req, res) => {
       `【当前工作台状态】\n${JSON.stringify(chatSnapshot())}`,
       past ? `【之前的对话】\n${past}` : "",
       chatOnly ? "【本轮只聊天】用户选了只聊天档位，不要写动作行。" : "",
+      ...attText,
+      images.length ? `【用户附了 ${images.length} 张图片，见下方】` : "",
       `【用户说的话】\n${message}`,
     ]
       .filter(Boolean)
@@ -1043,6 +1065,7 @@ app.post("/api/chat/stream", async (req, res) => {
       prompt,
       cwd: root,
       signal: ctrl.signal,
+      images,
       onProvider: (p) => send("provider", { provider: p }),
       onText: (t) => send("delta", { text: t }),
     });

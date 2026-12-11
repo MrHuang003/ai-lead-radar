@@ -510,17 +510,33 @@ function uiPress(sel) {
 /* ---------------- AI 助手 ---------------- */
 
 const AiChat = (() => {
-  const HISTORY_KEY = "aiChatHistory";
-  const MODE_KEY = "aiAssistMode";
-  let history = [];
-  let streaming = null; // { ctrl, userText, node }
-  let mode = "auto";
+  const OLD_HISTORY_KEY = "aiChatHistory";
+  const CONV_KEY = "aiChatConvId";
+  const SLASH = [
+    ["/搜", "搜作品并挑客户", () => `搜「${$("#keywordInput")?.value.trim() || state.settings?.industry || "关键词"}」最近一周的视频并挑客户`],
+    ["/挑", "把评论池挑一遍客户", () => "把评论池里还没判过的评论挑一遍客户"],
+    ["/战况", "今天干了多少", () => "今天战况怎么样？"],
+    ["/私信", "给今天先发的客户写私信稿", () => "给今天先发的客户各写一条私信草稿，写在回复里给我看"],
+    ["/导出", "导出客户表格", () => "把客户导出成表格"],
+  ];
+  let convId = "";
+  let messages = []; // { role, text, files, note, at }
+  let streaming = null; // { ctrl, userText, node, interrupted }
+  let atts = []; // 待发的附件 { name, kind, size, text, rows, dataUrl }
+  const csvStore = new Map(); // 发过的评论表格全文：import_csv 时用
+  let slashIdx = 0;
+  let saveTimer = null;
 
   const body = () => $("#aiBody");
-  const scrollDown = () => {
+  const nearBottom = () => {
     const b = body();
-    if (b) b.scrollTop = b.scrollHeight;
+    return b.scrollHeight - b.scrollTop - b.clientHeight < 80;
   };
+  const scrollDown = (force = true) => {
+    const b = body();
+    if (b && (force || nearBottom())) b.scrollTop = b.scrollHeight;
+  };
+  const newId = () => `c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
   /** 轻量 Markdown：加粗、行内代码、短列表、换行 */
   function md(text) {
@@ -544,124 +560,315 @@ const AiChat = (() => {
     return html || "<p></p>";
   }
 
-  function bubble(role, text = "", tone = "") {
+  const fileChips = (files) =>
+    files?.length ? `<div class="ai-msg-files">${files.map((f) => `<span>${escapeHtml(f)}</span>`).join("")}</div>` : "";
+
+  function bubble(role, text = "", tone = "", files = []) {
     const node = document.createElement("div");
     node.className = `ai-msg ${role === "user" ? "ai-msg-user" : "ai-msg-ai"}${tone ? ` ${tone}` : ""}`;
-    if (role === "user") node.innerHTML = `<p>${escapeHtml(text)}</p>`;
-    else node.innerHTML = md(text);
+    node.innerHTML = role === "user" ? `${text ? `<p>${escapeHtml(text)}</p>` : ""}${fileChips(files)}` : md(text);
     body().appendChild(node);
     scrollDown();
     return node;
   }
 
-  function save() {
-    try {
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-40)));
-    } catch {}
+  /** AI 回复下面的「复制 / 重新回答」 */
+  function addMeta(node, reply, userText) {
+    const meta = document.createElement("div");
+    meta.className = "ai-msg-meta";
+    meta.innerHTML = `<button type="button" data-meta="copy">复制</button>${userText ? '<button type="button" data-meta="redo">重新回答</button>' : ""}`;
+    meta.addEventListener("click", async (e) => {
+      const b = e.target.closest("button[data-meta]");
+      if (!b) return;
+      if (b.dataset.meta === "copy") {
+        try {
+          await navigator.clipboard.writeText(reply);
+          b.textContent = "已复制";
+          setTimeout(() => (b.textContent = "复制"), 1200);
+        } catch {
+          toast("复制失败，手动选中文字复制", "error");
+        }
+      } else if (!streaming) {
+        meta.remove();
+        ask(userText, { silentUser: true });
+      }
+    });
+    node.after(meta);
   }
 
-  function remember(role, text) {
-    if (!text) return;
-    history.push({ role, text: String(text).slice(0, 1200) });
-    save();
+  /* ---------- 会话：存在 data/conversations/，刷新也不丢 ---------- */
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(async () => {
+      if (!messages.length) return;
+      if (!convId) convId = newId();
+      try {
+        localStorage.setItem(CONV_KEY, convId);
+      } catch {}
+      await api(`/api/conversations/${convId}`, { method: "PUT", body: { messages } }).catch(() => {});
+    }, 400);
   }
 
-  function restore() {
-    try {
-      history = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
-      if (!Array.isArray(history)) history = [];
-    } catch {
-      history = [];
-    }
-    history.slice(-20).forEach((h) => bubble(h.role, h.text));
+  function remember(role, text, extra = {}) {
+    if (!text && !extra.files?.length) return;
+    messages.push({ role, text: String(text || "").slice(0, 8000), files: extra.files || [], note: extra.note || "", at: new Date().toISOString() });
+    persist();
   }
 
-  function newChat() {
-    if (streaming) streaming.ctrl.abort();
-    history = [];
-    save();
+  function clearBody() {
     [...body().children].forEach((n) => {
       if (!n.classList.contains("ai-welcome")) n.remove();
     });
+  }
+
+  function renderMessages() {
+    clearBody();
+    messages.forEach((m) => {
+      const n = bubble(m.role, m.text, "", m.files);
+      if (m.note) n.insertAdjacentHTML("beforeend", `<p class="ai-cut-note">${escapeHtml(m.note)}</p>`);
+    });
+    scrollDown();
+  }
+
+  async function loadConv(id) {
+    try {
+      const { conversation } = await api(`/api/conversations/${id}`);
+      convId = conversation.id;
+      messages = conversation.messages || [];
+      try {
+        localStorage.setItem(CONV_KEY, convId);
+      } catch {}
+      renderMessages();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function newChat() {
+    if (streaming) stopNow();
+    convId = "";
+    messages = [];
+    atts = [];
+    renderTray();
+    try {
+      localStorage.removeItem(CONV_KEY);
+    } catch {}
+    clearBody();
+    closeHist();
     $("#aiInput").focus();
   }
 
-  function setMode(m) {
-    mode = ["auto", "confirm", "chat"].includes(m) ? m : "auto";
+  async function restore() {
+    let id = "";
     try {
-      localStorage.setItem(MODE_KEY, mode);
+      id = localStorage.getItem(CONV_KEY) || "";
     } catch {}
-    $$("#aiMode button").forEach((b) => {
-      const on = b.dataset.mode === mode;
-      b.classList.toggle("on", on);
-      b.setAttribute("aria-checked", String(on));
-    });
-    moveThumb($("#aiMode"), ".thumb", "button.on", true);
+    if (id && (await loadConv(id))) return;
+    // 老版本只存在浏览器里的一段对话：搬成第一段会话
+    try {
+      const old = JSON.parse(localStorage.getItem(OLD_HISTORY_KEY) || "[]");
+      if (Array.isArray(old) && old.length) {
+        messages = old.map((h) => ({ role: h.role === "user" ? "user" : "ai", text: String(h.text || ""), files: [], note: "", at: new Date().toISOString() }));
+        renderMessages();
+        persist();
+        localStorage.removeItem(OLD_HISTORY_KEY);
+      }
+    } catch {}
   }
 
-  function syncSendBtn() {
-    const btn = $("#aiSendBtn");
+  /* ---------- 历史会话浮层 ---------- */
+  function closeHist() {
+    const h = $("#aiHist");
+    if (!h || h.classList.contains("hidden")) return;
+    h.classList.add("hidden");
+    $("#aiHistBtn").classList.remove("on");
+    $("#aiHistBtn").setAttribute("aria-expanded", "false");
+  }
+
+  async function openHist() {
+    const h = $("#aiHist");
+    h.classList.remove("hidden");
+    $("#aiHistBtn").classList.add("on");
+    $("#aiHistBtn").setAttribute("aria-expanded", "true");
+    h.innerHTML = `<button class="ai-hist-new" type="button" data-hist-new="1">＋ 新对话</button><div class="ai-hist-empty">读取中…</div>`;
+    try {
+      const { conversations } = await api("/api/conversations");
+      const rows = conversations
+        .map(
+          (c) =>
+            `<div class="ai-hist-row${c.id === convId ? " on" : ""}" data-hist-id="${escapeHtml(c.id)}"><span class="t">${escapeHtml(c.title)}</span><small>${escapeHtml(fmtDate(c.updatedAt))}</small><button type="button" data-hist-del="${escapeHtml(c.id)}" title="删除这段对话" aria-label="删除">×</button></div>`,
+        )
+        .join("");
+      h.innerHTML = `<button class="ai-hist-new" type="button" data-hist-new="1">＋ 新对话</button>${rows || '<div class="ai-hist-empty">还没有历史对话</div>'}`;
+    } catch (error) {
+      const empty = h.querySelector(".ai-hist-empty");
+      if (empty) empty.textContent = `没读到：${error.message}`;
+    }
+  }
+
+  /* ---------- 附件：点 +、粘贴截图、拖进来 ---------- */
+  const TEXT_EXT = /\.(txt|md|json|log)$/i;
+  const CSV_EXT = /\.(csv|tsv)$/i;
+  const fmtSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+
+  /** 图片缩到最长边 1600、转成 JPEG，避免请求太大 */
+  function shrinkImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(img.width * k));
+        c.height = Math.max(1, Math.round(img.height * k));
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        resolve(c.toDataURL("image/jpeg", 0.85));
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("图片读不出来"));
+      };
+      img.src = url;
+    });
+  }
+
+  async function addFiles(fileList) {
+    const files = [...(fileList || [])].filter(Boolean);
+    for (const f of files) {
+      if (atts.length >= 6) {
+        toast("一次最多带 6 个附件", "warn");
+        break;
+      }
+      const isImage = /^image\/(png|jpe?g|webp|gif)$/i.test(f.type || "");
+      const name = f.name || (isImage ? `截图-${new Date().toLocaleTimeString().replace(/:/g, "")}.png` : "未命名文件");
+      try {
+        if (isImage) {
+          if (f.size > 15 * 1048576) throw new Error("图片超过 15 MB");
+          if (atts.filter((a) => a.kind === "image").length >= 3) throw new Error("一次最多 3 张图片");
+          const dataUrl = await shrinkImage(f);
+          atts.push({ name, kind: "image", size: f.size, dataUrl });
+        } else if (CSV_EXT.test(name) || TEXT_EXT.test(name) || /^text\//.test(f.type || "")) {
+          if (f.size > 5 * 1048576) throw new Error("文件超过 5 MB");
+          const text = await f.text();
+          const csv = CSV_EXT.test(name);
+          const rows = csv ? Math.max(0, text.split(/\r?\n/).filter((l) => l.trim()).length - 1) : 0;
+          atts.push({ name, kind: csv ? "csv" : "text", size: f.size, text, rows });
+        } else {
+          throw new Error("暂时只认 CSV 表格、截图和文字文件；Excel 请另存为 CSV");
+        }
+      } catch (error) {
+        toast(`「${name}」没加上：${error.message}`, "error");
+      }
+    }
+    renderTray();
+  }
+
+  function renderTray() {
+    const tray = $("#aiTray");
+    if (!atts.length) {
+      tray.classList.add("hidden");
+      tray.innerHTML = "";
+      syncBusy();
+      return;
+    }
+    tray.classList.remove("hidden");
+    tray.innerHTML = atts
+      .map((a, i) => {
+        const ico = a.kind === "image" ? `<img src="${a.dataUrl}" alt="" />` : `<span class="ico">${a.kind === "csv" ? "表" : "文"}</span>`;
+        const sub = a.kind === "csv" ? `${a.rows} 行` : fmtSize(a.size);
+        return `<span class="ai-att">${ico}<span class="nm" title="${escapeHtml(a.name)}">${escapeHtml(a.name)}</span><small>${escapeHtml(sub)}</small><button type="button" data-att-rm="${i}" title="去掉" aria-label="去掉 ${escapeHtml(a.name)}">×</button></span>`;
+      })
+      .join("");
+    syncBusy();
+  }
+
+  /* ---------- 忙碌状态：回复或干活时，右边出现「打断」 ---------- */
+  function syncBusy() {
     const busy = Boolean(streaming) || RunPanel.running;
-    const hasText = Boolean($("#aiInput").value.trim());
-    const stopMode = busy && !hasText;
-    btn.classList.toggle("is-stop", stopMode);
-    btn.title = stopMode ? "停止" : busy ? "插一句" : "发送";
-    btn.setAttribute("aria-label", btn.title);
+    const hasText = Boolean($("#aiInput").value.trim()) || atts.length > 0;
+    const comp = $("#aiComposer");
+    comp.classList.toggle("is-busy", busy);
+    comp.classList.toggle("has-text", hasText);
+    $("#aiBusyTip").textContent = streaming ? "AI 正在回复" : RunPanel.running ? "正在干活" : "";
+    const send = $("#aiSendBtn");
+    send.title = busy ? "打断并发送（Enter）" : "发送（Enter）";
+    send.setAttribute("aria-label", busy ? "打断并发送" : "发送");
+    $("#aiStopBtn").title = streaming ? "打断回复（Esc）" : "停止干活（Esc）";
   }
 
   function autoGrow() {
     const input = $("#aiInput");
     input.style.height = "auto";
-    input.style.height = `${Math.min(140, input.scrollHeight)}px`;
-    syncSendBtn();
+    input.style.height = `${Math.min(140, Math.max(40, input.scrollHeight))}px`;
+    syncBusy();
+    syncSlash();
   }
 
-  async function onSendClick() {
+  /** 打断：停住正在说的这一轮，已经说出来的话留着 */
+  function stopNow() {
+    if (streaming) streaming.ctrl.abort();
+    else if (RunPanel.running) RunPanel.stop();
+    const comp = $("#aiComposer");
+    comp.classList.remove("cut-flash");
+    void comp.offsetWidth;
+    comp.classList.add("cut-flash");
+  }
+
+  async function onSend() {
     const input = $("#aiInput");
     const text = input.value.trim();
-    if (!text) {
-      if (streaming) streaming.ctrl.abort();
-      if (RunPanel.running) await RunPanel.stop();
-      syncSendBtn();
-      return;
-    }
+    if (!text && !atts.length) return;
+    const files = atts.splice(0);
     input.value = "";
+    renderTray();
     autoGrow();
-    // 插一句：正在回复时，停下这一轮，把原话和新的一句合在一起重发
+    closeSlash();
+    const names = files.map((f) => f.name);
+    files.filter((f) => f.kind === "csv").forEach((f) => csvStore.set(f.name, f.text));
+    // 正在回复时发出去 = 打断并发送：停下这一轮，把原话和新的一句合在一起重发
     if (streaming) {
       const prev = streaming.userText;
       streaming.interrupted = true;
-      streaming.ctrl.abort();
-      bubble("user", text);
-      return ask(`${prev}\n（补充）${text}`, { silentUser: true });
+      stopNow();
+      bubble("user", text, "", names);
+      remember("user", text, { files: names });
+      return ask(`${prev}\n（补充）${text}`, { silentUser: true, files });
     }
-    bubble("user", text);
-    return ask(text);
+    bubble("user", text, "", names);
+    remember("user", text, { files: names });
+    return ask(text || "看一下我发的附件", { silentUser: true, files });
   }
 
-  async function ask(text, { silentUser = false } = {}) {
+  async function ask(text, { silentUser = false, files = [] } = {}) {
     const node = bubble("ai", "");
     node.classList.add("ai-thinking");
     node.innerHTML = '<p><i></i><i></i><i></i><span class="sr-only">正在想</span></p>';
     const ctrl = new AbortController();
     const me = { ctrl, userText: text, node, interrupted: false };
     streaming = me;
-    syncSendBtn();
+    syncBusy();
     let shown = "";
     let raf = 0;
     const paint = () => {
       raf = 0;
+      const stick = nearBottom();
       node.innerHTML = md(shown);
-      scrollDown();
+      if (stick) scrollDown();
     };
     let result = null;
-    const pastForServer = history.slice(-8);
+    // 不带本轮刚记下的这句，免得重复
+    const past = messages.slice(silentUser ? -9 : -8, silentUser ? -1 : undefined).map((m) => ({ role: m.role, text: m.text }));
     if (!silentUser) remember("user", text);
+    const attachments = files.map((f) =>
+      f.kind === "image" ? { name: f.name, kind: "image", dataUrl: f.dataUrl } : { name: f.name, kind: f.kind, text: f.text.slice(0, 6000), rows: f.rows },
+    );
     try {
       const res = await fetch("/api/chat/stream", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ message: text, history: pastForServer, mode: mode === "chat" ? "chat" : "auto" }),
+        body: JSON.stringify({ message: text, history: past, attachments }),
         signal: ctrl.signal,
       });
       if (!res.ok || !res.body) {
@@ -684,7 +891,10 @@ const AiChat = (() => {
           if (!ev || !dataLine) continue;
           const data = JSON.parse(dataLine);
           if (ev === "delta") {
-            if (node.classList.contains("ai-thinking")) node.classList.remove("ai-thinking");
+            if (node.classList.contains("ai-thinking")) {
+              node.classList.remove("ai-thinking");
+              node.classList.add("ai-streaming");
+            }
             shown += data.text;
             if (!raf) raf = requestAnimationFrame(paint);
           } else if (ev === "done") {
@@ -695,79 +905,80 @@ const AiChat = (() => {
         }
       }
     } catch (error) {
-      if (me.interrupted) {
-        node.classList.remove("ai-thinking");
-        node.classList.add("ai-cut");
-        if (!shown) node.remove();
-        else node.insertAdjacentHTML("beforeend", '<p class="ai-cut-note">已打断，合并你补充的话重新回答</p>');
-        return;
-      }
+      if (raf) cancelAnimationFrame(raf);
+      node.classList.remove("ai-thinking", "ai-streaming");
       if (ctrl.signal.aborted) {
-        node.classList.remove("ai-thinking");
-        node.innerHTML = md(shown || "已停止。");
-        node.insertAdjacentHTML("beforeend", '<p class="ai-cut-note">已停止</p>');
-        if (shown) remember("ai", shown);
+        // 打断：已经说出来的留着，打一个「已打断」的标，收一下
+        if (!shown) {
+          node.classList.add("ai-cut-empty");
+          setTimeout(() => node.remove(), 220);
+        } else {
+          node.innerHTML = md(shown);
+          node.classList.add("ai-cut");
+          node.insertAdjacentHTML("afterbegin", `<span class="ai-cut-tag">${me.interrupted ? "已打断，合并你补充的话重新回答" : "已打断，保留了前面这段"}</span>`);
+          remember("ai", shown, { note: "已打断" });
+        }
         return;
       }
-      node.classList.remove("ai-thinking");
       node.classList.add("error");
       node.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
       return;
     } finally {
-      if (raf) cancelAnimationFrame(raf);
       if (streaming === me) streaming = null;
-      syncSendBtn();
+      syncBusy();
     }
-    node.classList.remove("ai-thinking");
+    if (raf) cancelAnimationFrame(raf);
+    node.classList.remove("ai-thinking", "ai-streaming");
     const reply = (result?.reply || shown || "（AI 没返回内容）").trim();
     node.innerHTML = md(reply);
-    if (result?.provider === "rules") node.insertAdjacentHTML("beforeend", '<p class="ai-cut-note">没连上 AI，按关键词理解的</p>');
-    remember("ai", reply);
-    scrollDown();
+    const note = result?.provider === "rules" ? "没连上 AI，按关键词理解的" : result?.note || "";
+    if (note) node.insertAdjacentHTML("beforeend", `<p class="ai-cut-note">${escapeHtml(note)}</p>`);
+    remember("ai", reply, { note });
+    addMeta(node, reply, text);
+    scrollDown(false);
     const actions = Array.isArray(result?.actions) ? result.actions : [];
-    if (!actions.length || mode === "chat") return;
-    if (mode === "confirm") return planCard(actions);
-    return runActions(actions);
+    if (actions.length) return runActions(actions);
   }
 
-  function describe(a) {
-    const kw = a.keyword ? `「${a.keyword}」` : "";
-    return (
-      {
-        collect: `搜${kw}的作品 → 采评论 → AI 挑客户`,
-        search_works: `只搜${kw}的作品`,
-        collect_comments: "给还没采过的作品采评论",
-        score: "AI 把评论池挑一遍客户",
-        set_filters: "改筛选条件",
-        set_sources: "改数据源",
-        nav: `切到「${a.tab}」页`,
-        export_leads: "导出客户表格",
-        theme: a.mode === "dark" ? "切到暗色" : "切到亮色",
-        prepare_send: "带你去客户库（发送要你确认）",
-      }[a.type] || a.type
-    );
+  /* ---------- / 常用指令 ---------- */
+  function closeSlash() {
+    $("#aiSlash").classList.add("hidden");
+  }
+  function syncSlash() {
+    const v = $("#aiInput").value;
+    const box = $("#aiSlash");
+    if (!v.startsWith("/") || v.includes(" ") || v.includes("\n")) return closeSlash();
+    const q = v.slice(1);
+    // 指令名对得上的排前面，说明里带这个字的排后面
+    const byKey = SLASH.filter(([k]) => !q || k.slice(1).startsWith(q));
+    const byDesc = q ? SLASH.filter(([k, d]) => !byKey.some(([x]) => x === k) && d.includes(q)) : [];
+    const list = [...byKey, ...byDesc];
+    if (!list.length) return closeSlash();
+    slashIdx = Math.min(slashIdx, list.length - 1);
+    box.innerHTML = list
+      .map(([k, d], i) => `<button type="button" role="option" class="${i === slashIdx ? "on" : ""}" data-slash="${escapeHtml(k)}"><code>${escapeHtml(k)}</code>${escapeHtml(d)}<small>回车填入</small></button>`)
+      .join("");
+    box.classList.remove("hidden");
+  }
+  function pickSlash(key) {
+    const hit = SLASH.find(([k]) => k === key);
+    if (!hit) return;
+    const input = $("#aiInput");
+    input.value = hit[2]();
+    closeSlash();
+    autoGrow();
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
   }
 
-  /** 先确认档：列出要做的事，点「开始」才干 */
-  function planCard(actions) {
-    const card = document.createElement("div");
-    card.className = "ai-card ai-plan";
-    card.innerHTML = `<div class="ai-card-h">我准备这样做</div><ol>${actions.map((a) => `<li>${escapeHtml(describe(a))}</li>`).join("")}</ol>
-      <div class="ai-card-btns"><button class="primary-btn small" type="button" data-go="1">开始</button><button class="ghost-btn small" type="button" data-go="0">算了</button></div>`;
-    body().appendChild(card);
-    scrollDown();
-    card.addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-go]");
-      if (!b) return;
-      card.querySelectorAll("button").forEach((x) => { x.classList.add("is-done"); x.disabled = true; });
-      if (b.dataset.go === "1") {
-        card.classList.add("is-go");
-        runActions(actions);
-      } else {
-        card.classList.add("is-cancel");
-        bubble("ai", "好，先不动。");
-      }
-    });
+  /* ---------- 标题旁边显示现在用的模型 ---------- */
+  function syncModelName() {
+    const s = state.settings;
+    const el = $("#aiModelName");
+    if (!el || !s) return;
+    const mode = s.aiMode || "auto";
+    const name = mode === "codex" ? "codex" : mode === "claude" ? "claude" : mode === "rules" ? "关键词规则" : String(s.apiModel || "").split("/").pop() || "没选模型";
+    if (el.textContent !== name) el.textContent = name;
   }
 
   /** 对话里的任务卡：跟着过程面板实时变 */
@@ -779,7 +990,7 @@ const AiChat = (() => {
       <div class="ai-task-nums"></div><div class="ai-task-feed"></div><div class="ai-task-foot"></div>`;
     body().appendChild(card);
     scrollDown();
-    let shownRecent = new Set();
+    const shownRecent = new Set();
     const off = RunPanel.subscribe((s) => {
       card.querySelectorAll(".ai-task-steps span").forEach((n, i) => (n.className = s.steps[i] || ""));
       card.querySelector(".ai-task-nums").innerHTML = s.stats
@@ -815,7 +1026,10 @@ const AiChat = (() => {
       b.className = primary ? "primary-btn small" : "ghost-btn small";
       b.textContent = label;
       b.addEventListener("click", () => {
-        bar.querySelectorAll("button").forEach((x) => { x.classList.add("is-done"); x.disabled = true; });
+        bar.querySelectorAll("button").forEach((x) => {
+          x.classList.add("is-done");
+          x.disabled = true;
+        });
         fn();
       });
       bar.appendChild(b);
@@ -832,9 +1046,11 @@ const AiChat = (() => {
     } catch (error) {
       bubble("ai", `这步没执行成：${error.message}`, "error");
       t.done();
+      syncBusy();
       return;
     }
     t.done();
+    syncBusy();
     if (after) after(t.card, out);
   }
 
@@ -842,8 +1058,39 @@ const AiChat = (() => {
     decide(card, [
       ["去客户库看", goLeads, true],
       ["再挑一遍", () => runTask("AI 再挑一遍客户", () => flowScore({}), pipelineDecision)],
-      ["先不用", () => bubble("ai", "好，客户都在客户库「待联系」里，想发私信时去那里勾选确认。")],
+      ["先不用", () => bubble("ai", "好，客户都在客户库「待联系」里，按分数从高到低排好了，想发私信时去那里确认。")],
     ]);
+  }
+
+  function commentsDecision(ids) {
+    return (card, done) => {
+      if (done?.status === "done" && done.result?.totalInserted)
+        decide(card, [
+          ["让 AI 挑客户", () => runTask("AI 挑客户", () => flowScore({ workIds: ids }), pipelineDecision), true],
+          ["先不用", () => bubble("ai", "好，评论都在评论池里，想挑时跟我说「挑客户」。")],
+        ]);
+    };
+  }
+
+  /** 导入附件里的评论表格；score 为 true 时接着挑客户 */
+  async function importCsv(a) {
+    const name = String(a.file || "");
+    const key = csvStore.has(name) ? name : [...csvStore.keys()].pop();
+    if (!key) {
+      bubble("ai", "没找到要导入的表格，把 CSV 文件再拖进来一次。", "warn");
+      return;
+    }
+    switchTab("comments");
+    const res = await api("/api/import/csv", {
+      method: "POST",
+      body: { csvText: csvStore.get(key), keyword: key.replace(/\.[^.]+$/, "") || "CSV导入", platform: "csv" },
+    });
+    await loadState();
+    await loadComments();
+    const line = `「${key}」导入好了：${res.worksCount} 篇作品，新增 ${res.insertedComments}/${res.parsedComments} 条评论。`;
+    bubble("ai", line);
+    remember("ai", line);
+    if (a.score) await runTask("AI 挑客户", () => flowScore({ slot: "comments" }), pipelineDecision);
   }
 
   async function runActions(actions) {
@@ -887,6 +1134,8 @@ const AiChat = (() => {
         } else if (a.type === "score" || a.type === "analyze_latest") {
           switchTab("works");
           await runTask("AI 挑客户", () => flowScore({}), pipelineDecision);
+        } else if (a.type === "import_csv") {
+          await importCsv(a);
         } else if (a.type === "set_filters") {
           await applyAiFilters(a);
         } else if (a.type === "set_sources") {
@@ -914,52 +1163,131 @@ const AiChat = (() => {
     }
   }
 
-  function commentsDecision(ids) {
-    return (card, done) => {
-      if (done?.status === "done" && done.result?.totalInserted)
-        decide(card, [
-          ["让 AI 挑客户", () => runTask("AI 挑客户", () => flowScore({ workIds: ids }), pipelineDecision), true],
-          ["先不用", () => bubble("ai", "好，评论都在评论池里，想挑时跟我说「挑客户」。")],
-        ]);
-    };
-  }
-
   function bind() {
     const input = $("#aiInput");
     if (!input) return;
     restore();
-    let saved = "auto";
-    try {
-      saved = localStorage.getItem(MODE_KEY) || "auto";
-    } catch {}
-    setMode(saved);
-    $("#aiMode")?.addEventListener("click", (e) => {
-      const b = e.target.closest("button[data-mode]");
-      if (b) setMode(b.dataset.mode);
-    });
-    $("#aiSendBtn").addEventListener("click", onSendClick);
+    syncModelName();
+    setInterval(syncModelName, 3000);
+    $("#aiSendBtn").addEventListener("click", onSend);
+    $("#aiStopBtn").addEventListener("click", stopNow);
     input.addEventListener("keydown", (e) => {
+      const slashOpen = !$("#aiSlash").classList.contains("hidden");
+      if (slashOpen && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        const n = $$("#aiSlash button").length;
+        slashIdx = (slashIdx + (e.key === "ArrowDown" ? 1 : n - 1)) % n;
+        $$("#aiSlash button").forEach((b, i) => b.classList.toggle("on", i === slashIdx));
+        return;
+      }
+      if (e.key === "Escape") {
+        if (slashOpen) return closeSlash();
+        if (streaming || RunPanel.running) {
+          e.preventDefault();
+          stopNow();
+        }
+        return;
+      }
       // 输入法打字时回车是选字，不发送
       if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
         e.preventDefault();
-        if (input.value.trim()) onSendClick();
+        if (slashOpen) return pickSlash($$("#aiSlash button")[slashIdx]?.dataset.slash);
+        onSend();
       }
     });
-    input.addEventListener("input", autoGrow);
+    input.addEventListener("input", () => {
+      slashIdx = 0;
+      autoGrow();
+    });
+    input.addEventListener("paste", (e) => {
+      const imgs = [...(e.clipboardData?.items || [])]
+        .filter((it) => it.kind === "file" && /^image\//i.test(it.type))
+        .map((it) => it.getAsFile())
+        .filter(Boolean);
+      if (imgs.length) {
+        e.preventDefault();
+        addFiles(imgs);
+      }
+    });
+    $("#aiSlash").addEventListener("mousedown", (e) => {
+      const b = e.target.closest("button[data-slash]");
+      if (!b) return;
+      e.preventDefault();
+      pickSlash(b.dataset.slash);
+    });
+    $("#aiAttachBtn").addEventListener("click", () => $("#aiFiles").click());
+    $("#aiFiles").addEventListener("change", (e) => {
+      const files = [...(e.target.files || [])];
+      e.target.value = "";
+      addFiles(files);
+    });
+    $("#aiTray").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-att-rm]");
+      if (!b) return;
+      atts.splice(Number(b.dataset.attRm), 1);
+      renderTray();
+    });
+    // 拖文件进对话框
+    const panel = $("#aiPanel");
+    let depth = 0;
+    const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
+    panel.addEventListener("dragenter", (e) => {
+      if (!hasFiles(e) || panel.classList.contains("collapsed")) return;
+      e.preventDefault();
+      depth += 1;
+      panel.classList.add("drag-over");
+    });
+    panel.addEventListener("dragover", (e) => {
+      if (hasFiles(e)) e.preventDefault();
+    });
+    panel.addEventListener("dragleave", () => {
+      depth = Math.max(0, depth - 1);
+      if (!depth) panel.classList.remove("drag-over");
+    });
+    panel.addEventListener("drop", (e) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      depth = 0;
+      panel.classList.remove("drag-over");
+      addFiles(e.dataTransfer.files);
+    });
     $("#aiNewChatBtn")?.addEventListener("click", newChat);
-    // 快捷指令只填进输入框，不直接发
+    $("#aiHistBtn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      if ($("#aiHist").classList.contains("hidden")) openHist();
+      else closeHist();
+    });
+    $("#aiHist").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      if (e.target.closest("[data-hist-new]")) return newChat();
+      const del = e.target.closest("[data-hist-del]");
+      if (del) {
+        await api(`/api/conversations/${del.dataset.histDel}`, { method: "DELETE" }).catch(() => {});
+        if (del.dataset.histDel === convId) newChat();
+        return openHist();
+      }
+      const row = e.target.closest("[data-hist-id]");
+      if (row) {
+        if (streaming) stopNow();
+        await loadConv(row.dataset.histId);
+        closeHist();
+      }
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#aiHist")) closeHist();
+    });
+    // 欢迎语里的快捷指令只填进输入框，不直接发
     $("#aiChips")?.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-fill]");
       if (!b) return;
-      const kw = $("#keywordInput")?.value.trim() || state.settings?.industry || "合肥驾校";
+      const kw = $("#keywordInput")?.value.trim() || state.settings?.industry || "关键词";
       input.value = b.dataset.fill.replace("{kw}", kw);
       autoGrow();
       input.focus();
       input.setSelectionRange(input.value.length, input.value.length);
     });
-    RunPanel.subscribe(() => syncSendBtn());
-    // 面板宽度变了（拖宽、展开）重新对齐档位滑块
-    new ResizeObserver(() => moveThumb($("#aiMode"), ".thumb", "button.on", true)).observe($("#aiMode"));
+    RunPanel.subscribe(() => syncBusy());
+    syncBusy();
   }
 
   return { bind, ask, bubble };

@@ -170,34 +170,46 @@ export function ruleIntent(message) {
  * 跑一轮对话：优先流式接口；接口不行退回命令行（一次回完）；都不行用规则。
  * 返回 { provider, reply, actions }。
  */
-export async function runChatTurn({ settings, system, prompt, cwd, signal, onText, onProvider }) {
+export async function runChatTurn({ settings, system, prompt, cwd, signal, onText, onProvider, images = [] }) {
   const mode = settings.aiMode || "auto";
   const errors = [];
+  let note = "";
   const tryApi = mode === "api" || (mode === "auto" && settings.apiBase);
   if (tryApi) {
-    const splitter = createSplitter(onText);
-    let got = false;
-    try {
-      onProvider?.("api");
-      await streamCompletion({
-        settings,
-        signal,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: prompt },
-        ],
-        onDelta: (p) => {
-          got = true;
-          splitter.push(p);
-        },
-      });
-      return { provider: "api", ...splitter.finish() };
-    } catch (error) {
-      if (signal?.aborted) return { provider: "api", stopped: true, ...splitter.finish() };
-      // 已经吐了一半字就不换路，免得前端出现两段重复回复
-      if (got) return { provider: "api", ...splitter.finish(), error: error.message };
-      errors.push(`api：${error.message}`);
-      if (mode === "api") throw new Error(errors.join("；"));
+    // 带图片时用多段内容（文字 + 图片）；模型看不了图片就去掉图片再试一次
+    const attempts = images.length
+      ? [
+          [{ type: "text", text: prompt }, ...images.map((url) => ({ type: "image_url", image_url: { url } }))],
+          `${prompt}\n\n（用户还附了 ${images.length} 张图片，但当前模型看不了图片。回复时说一句「这个模型看不了图片」。）`,
+        ]
+      : [prompt];
+    for (let i = 0; i < attempts.length; i++) {
+      const splitter = createSplitter(onText);
+      let got = false;
+      try {
+        onProvider?.("api");
+        await streamCompletion({
+          settings,
+          signal,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: attempts[i] },
+          ],
+          onDelta: (p) => {
+            got = true;
+            splitter.push(p);
+          },
+        });
+        if (i > 0) note = "这个模型看不了图片，只按文字回答了";
+        return { provider: "api", note, ...splitter.finish() };
+      } catch (error) {
+        if (signal?.aborted) return { provider: "api", stopped: true, ...splitter.finish() };
+        // 已经吐了一半字就不换路，免得前端出现两段重复回复
+        if (got) return { provider: "api", ...splitter.finish(), error: error.message };
+        errors.push(`api：${error.message}`);
+        if (i < attempts.length - 1) continue;
+        if (mode === "api") throw new Error(errors.join("；"));
+      }
     }
   }
   if (mode !== "api" && mode !== "rules") {
