@@ -1752,9 +1752,11 @@ function fillSettings() {
   $("#setApiBase").value = s.apiBase || "";
   $("#setApiModel").value = s.apiModel || "";
   $("#setApiKey").value = s.apiKey || "";
-  $("#setDailyLimit").value = s.dailyLimit;
-  $("#setDelayMin").value = s.delayMin;
-  $("#setDelayMax").value = s.delayMax;
+  // 存的是 0 或空：框里留空显示建议值，实际按建议值执行
+  $("#setDailyLimit").value = Number(s.dailyLimit) > 0 ? s.dailyLimit : "";
+  $("#setDelayMin").value = Number(s.delayMin) > 0 ? s.delayMin : "";
+  $("#setDelayMax").value = Number(s.delayMax) > 0 ? s.delayMax : "";
+  renderSendRuleNow();
   $("#setDryRun").checked = Boolean(s.dryRun);
   if ($("#setWebhookType")) $("#setWebhookType").value = s.webhookType || "auto";
   if ($("#setWebhookUrl")) $("#setWebhookUrl").value = s.webhookUrl || "";
@@ -1813,7 +1815,53 @@ function setAutoSaveHint(text, cls = "") {
   }
 }
 
+/* 发送规则：建议值、允许范围；和后端 /api/settings 的校验一致 */
+const SEND_RULES = {
+  dailyLimit: { id: "#setDailyLimit", def: 20, min: 1, max: 50, name: "每天最多" },
+  delayMin: { id: "#setDelayMin", def: 30, min: 20, max: 300, name: "最短等待" },
+  delayMax: { id: "#setDelayMax", def: 90, min: 20, max: 600, name: "最长等待" },
+};
+
+/** 读三个框：空着 = 用建议值；填错的项不保存，返回原因 */
+function readSendRules() {
+  const out = {};
+  const errors = [];
+  for (const [key, r] of Object.entries(SEND_RULES)) {
+    const raw = String($(r.id).value || "").trim();
+    if (!raw) continue;
+    const n = Math.round(Number(raw));
+    if (!Number.isFinite(n) || n < r.min || n > r.max) {
+      errors.push(`${r.name}要填 ${r.min}–${r.max}`);
+      continue;
+    }
+    out[key] = n;
+  }
+  const min = out.delayMin ?? (Number(state.settings?.delayMin) || SEND_RULES.delayMin.def);
+  if (out.delayMax !== undefined && out.delayMax < min) {
+    errors.push("最长等待要比最短等待大");
+    delete out.delayMax;
+  }
+  return { values: out, errors };
+}
+
+function renderSendRuleNow() {
+  const el = $("#sendRuleNow");
+  if (!el) return;
+  const { values, errors } = readSendRules();
+  const s = state.settings || {};
+  const pick = (key) => values[key] ?? (Number(s[key]) > 0 ? Number(s[key]) : SEND_RULES[key].def);
+  const limit = pick("dailyLimit");
+  const dMin = pick("delayMin");
+  const dMax = Math.max(dMin, pick("delayMax"));
+  el.classList.toggle("warn", errors.length > 0);
+  el.textContent = errors.length
+    ? `填的不对：${errors.join("；")}。没改对之前，这一项先不保存。`
+    : `现在实际执行：每个号每天私信、回复评论各 ${limit} 条，每发一条随机等 ${dMin}–${dMax} 秒。`;
+}
+
 async function saveSettings({ silent = false } = {}) {
+  const sendRules = readSendRules();
+  renderSendRuleNow();
   try {
     setAutoSaveHint("保存中…", "saving");
     const { settings, providers } = await api("/api/settings", {
@@ -1825,9 +1873,7 @@ async function saveSettings({ silent = false } = {}) {
         apiBase: $("#setApiBase").value,
         apiModel: $("#setApiModel").value,
         apiKey: $("#setApiKey").value,
-        dailyLimit: Number($("#setDailyLimit").value),
-        delayMin: Number($("#setDelayMin").value),
-        delayMax: Number($("#setDelayMax").value),
+        ...sendRules.values,
         dryRun: $("#setDryRun").checked,
         webhookType: $("#setWebhookType")?.value || "auto",
         webhookUrl: $("#setWebhookUrl")?.value || "",
@@ -1843,6 +1889,7 @@ async function saveSettings({ silent = false } = {}) {
       },
     });
     state.settings = settings;
+    renderSendRuleNow();
     applyDefaultSearchAdapter();
     state.providers = providers;
     updateStatusBar();

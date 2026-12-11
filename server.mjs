@@ -695,8 +695,17 @@ app.post("/api/settings", (req, res) => {
       patch[key] = Math.round(value);
     }
   }
-  if (patch.delayMax !== undefined && patch.delayMin !== undefined && patch.delayMax < patch.delayMin) {
-    return res.status(400).json({ error: "最长等待不能小于最短等待。" });
+  const RANGES = { dailyLimit: [1, 50, "每天最多"], delayMin: [20, 300, "最短等待"], delayMax: [20, 600, "最长等待"] };
+  for (const [key, [lo, hi, name]] of Object.entries(RANGES)) {
+    if (patch[key] !== undefined && (patch[key] < lo || patch[key] > hi)) {
+      return res.status(400).json({ error: `${name}要填 ${lo}–${hi}。` });
+    }
+  }
+  if (patch.delayMax !== undefined || patch.delayMin !== undefined) {
+    const cur = getSettings();
+    const dMin = patch.delayMin ?? (Number(cur.delayMin) || 30);
+    const dMax = patch.delayMax ?? (Number(cur.delayMax) || 90);
+    if (dMax < dMin) return res.status(400).json({ error: "最长等待不能小于最短等待。" });
   }
   if (body.defaultSearchAdapter !== undefined) {
     if (!["auto", "tikhub", "local", "tikhub-douyin", "douyin-dy", "xhs-mcp"].includes(body.defaultSearchAdapter)) {
