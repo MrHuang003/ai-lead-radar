@@ -30,7 +30,7 @@ import {
   openProfile,
   sendChat,
 } from "./lib/dy.mjs";
-import { ensureHiddenDyBrowser, showDyWindow } from "./lib/qr-login.mjs";
+import { ensureHiddenDyBrowser, showDyWindow, dyLoginByCookie } from "./lib/qr-login.mjs";
 import { runAi, runChat, detectProviders, buildPrompt } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
@@ -58,7 +58,7 @@ import {
 import { getAccount, updateAccount } from "./src/db/index.mjs";
 import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
 import { sendWebhookNotification, syncLeadsToFeishuBitable } from "./src/engine/notifiers.mjs";
-import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
+import { initDefaultAdapters, listAdapters, getAdapter } from "./src/adapters/registry.mjs";
 import {
   normalizeWorkFilters,
   normalizeCommentFilters,
@@ -560,8 +560,15 @@ app.get("/api/chats", async (_req, res) => {
   }
 });
 
-// 抖音后台浏览器没开时自动在屏幕外静默拉起，再查一次登录状态
+// 抖音登录状态：先看后台浏览器的登录 cookie（快、不受验证码页影响）；
+// 浏览器没开时自动在屏幕外静默拉起，再查一次
 async function dyStatusHidden() {
+  try {
+    const byCookie = await dyLoginByCookie();
+    if (byCookie) return byCookie;
+  } catch {
+    /* 退回 dy 自己查 */
+  }
   const first = await dyStatus();
   if (first.ok || !/no longer reachable|not running|browser_not_running/i.test(first.error || "")) return first;
   try {
@@ -569,8 +576,32 @@ async function dyStatusHidden() {
   } catch (error) {
     return { ...first, error: error.message };
   }
-  return dyStatus();
+  return (await dyLoginByCookie().catch(() => null)) || dyStatus();
 }
+
+// 顶栏实时登录状态：前端每 30 秒、切回页面时来问一次。
+// 抖音只看 cookie，很快；小红书每查一次工具都要开一个无头浏览器，所以缓存 60 秒
+let xhsStatusCache = { at: 0, value: null };
+app.get("/api/login/status", async (req, res) => {
+  const force = req.query.force === "1";
+  const now = Date.now();
+  const [dy, xhs] = await Promise.all([
+    (async () => {
+      if (force || !statusCache.value || now - statusCache.at > 10_000) {
+        statusCache = { at: now, value: await dyStatusHidden() };
+      }
+      return statusCache.value;
+    })(),
+    (async () => {
+      if (force || !xhsStatusCache.value || now - xhsStatusCache.at > 60_000) {
+        const adapter = getAdapter("xhs-mcp");
+        xhsStatusCache = { at: now, value: adapter ? await adapter.healthCheck() : { ok: false, authenticated: false } };
+      }
+      return xhsStatusCache.value;
+    })(),
+  ]);
+  res.json({ dy, xhs });
+});
 
 app.get("/api/dy/status", async (_req, res) => {
   statusCache = { at: Date.now(), value: await dyStatusHidden() };

@@ -680,10 +680,15 @@ function updateStatusBar() {
   const dyOk = dy.ok && dy.authenticated;
   const dyState = $("#topbarDy");
   if (dyState) {
-    dyState.className = `topbar-dy ${!dy.ok ? "bad" : dyOk ? "ok" : "warn"}`;
+    // 登录了但页面卡在验证码上：照样算已登录，用黄色提醒去过一下验证
+    const needVerify = dyOk && dy.verificationRequired;
+    dyState.className = `topbar-dy ${!dy.ok ? "bad" : dyOk && !needVerify ? "ok" : "warn"}`;
+    dyState.title = needVerify ? "抖音已登录，但后台页面停在验证码上，点这里打开窗口过一下验证" : "查看抖音登录状态";
     dyState.querySelector("span").textContent = dy.ok
       ? dyOk
-        ? "抖音已登录"
+        ? needVerify
+          ? "抖音已登录 · 要验证"
+          : "抖音已登录"
         : dy.verificationRequired
           ? "需过验证码"
           : "抖音未登录"
@@ -715,6 +720,31 @@ function updateTopbarXhs(status) {
       ? "小红书已登录"
       : "小红书需登录"
     : "小红书未接";
+}
+
+/* 顶栏登录状态实时刷新：每 30 秒问一次，切回这个页面时马上问一次 */
+let loginStatusBusy = false;
+async function refreshLoginStatus({ force = false } = {}) {
+  if (loginStatusBusy || document.hidden) return;
+  loginStatusBusy = true;
+  try {
+    const { dy, xhs } = await api(`/api/login/status${force ? "?force=1" : ""}`);
+    state.dy = dy;
+    updateStatusBar();
+    updateTopbarXhs(xhs);
+  } catch {
+    /* 网络抖一下，下一轮再刷 */
+  } finally {
+    loginStatusBusy = false;
+  }
+}
+
+function startLoginStatusPolling() {
+  setInterval(() => refreshLoginStatus(), 30_000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshLoginStatus();
+  });
+  window.addEventListener("focus", () => refreshLoginStatus());
 }
 
 async function refreshXhsStatus() {
@@ -2722,7 +2752,19 @@ function bindEvents() {
 
   const topbarDy = $("#topbarDy");
   if (topbarDy) {
-    topbarDy.addEventListener("click", () => openSettingsPanel("platform"));
+    topbarDy.addEventListener("click", async () => {
+      // 已登录但卡在验证码页：直接把后台抖音窗口拿到屏幕上，拖完滑块就好
+      if (state.dy?.authenticated && state.dy?.verificationRequired) {
+        try {
+          await api("/api/dy/show-window", { method: "POST", body: { slot: 1 } });
+          toast("抖音窗口已打开：过完验证把窗口最小化就行，顶栏 30 秒内会变绿");
+        } catch (error) {
+          toast(error.message, "error");
+        }
+        return;
+      }
+      openSettingsPanel("platform");
+    });
   }
   const topbarXhs = $("#topbarXhs");
   if (topbarXhs) {
@@ -3184,6 +3226,7 @@ async function boot() {
     await loadState();
     await Promise.all([loadWorks(), loadComments()]);
     refreshXhsStatus();
+    startLoginStatusPolling();
     const initial = location.hash.replace("#", "");
     const valid = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "settings", "help", "collect"];
     switchTab(valid.includes(initial) ? initial : "home");
