@@ -337,6 +337,13 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 ### 5.2b 评论池按评论时间筛选
 
 - `GET /api/comments` 新增 `sinceDays`（0 = 不限）：只返回 `commented_at` 在最近 N 天内的评论；没有评论时间的不算在内。前端档位 不限/1/3/7/30/90 天。
+- 同一接口新增 `platform`（douyin/xhs/csv）和 `source`（作品的搜索关键词）；返回里多 `sources`（每个关键词的评论数、挑出的客户数）和 `platforms`。评论池不再提供按评论内容搜索，找客户交给 AI 分片挑客户。
+
+### 5.2d 客户跟进状态与防重复
+
+- `leads.status`：`new` 待联系、`review` AI 拟好稿待你确认、`contacted` 已联系、`replied` 已回复、`won` 已成交、`ignored` 不联系。`PATCH /api/leads/:id` 只接受这六个值。
+- 发送成功后状态改为 `contacted`；原来是 `replied` / `won` 的保持不变。
+- 防重复：同一位客户、同一种联系方式（私信 / 回复评论）真发过一次后，`POST /api/leads/:id/confirm` 返回 409 并写明上次时间。演练不受限制。
 
 ### 5.2c MCP 接入配置（`GET /api/mcp/config`）
 

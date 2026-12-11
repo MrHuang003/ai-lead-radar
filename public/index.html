@@ -217,7 +217,7 @@
           <div class="page-head">
             <div>
               <h1>评论池</h1>
-              <p>采集来的和导入的评论都在这里，可以按评论时间、属地和 AI 状态筛选。谁是客户不用自己找，点「AI 分片挑客户」让 AI 判断。</p>
+              <p>采集来的和导入的评论都在这里，可以按平台、来源关键词、评论时间、属地和 AI 状态筛选。谁是客户不用自己找，点「AI 分片挑客户」让 AI 判断。</p>
             </div>
             <div class="lead-stats">
               <div><strong id="commentStatTotal">0</strong><span>总评论</span></div>
@@ -239,6 +239,15 @@
               <button class="chip" data-ai-status="filtered_noise">已过滤噪音</button>
             </div>
             <div class="works-actions">
+              <select class="mini-select" id="commentPlatformFilter" aria-label="平台">
+                <option value="">全部平台</option>
+                <option value="douyin">抖音</option>
+                <option value="xhs">小红书</option>
+                <option value="csv">导入的表格</option>
+              </select>
+              <select class="mini-select" id="commentSourceFilter" aria-label="来源关键词" title="按搜作品时用的关键词筛，括号里是评论数和挑出的客户数">
+                <option value="">全部来源</option>
+              </select>
               <select class="mini-select" id="commentDaysFilter" aria-label="评论时间">
                 <option value="">评论时间不限</option>
                 <option value="1">最近 1 天</option>
@@ -312,13 +321,17 @@
               <div><strong id="statTotal">0</strong><span>全部</span></div>
               <div><strong id="statNew">0</strong><span>待联系</span></div>
               <div><strong id="statContacted">0</strong><span>已联系</span></div>
+              <div><strong id="statWon">0</strong><span>已成交</span></div>
             </div>
           </div>
           <div class="toolbar">
             <div class="chips" id="leadFilters">
               <button class="chip active" data-status="">全部</button>
               <button class="chip" data-status="new">待联系</button>
+              <button class="chip" data-status="review" title="AI 通过 MCP 拟好稿、等你确认的客户">待你确认</button>
               <button class="chip" data-status="contacted">已联系</button>
+              <button class="chip" data-status="replied">已回复</button>
+              <button class="chip" data-status="won">已成交</button>
               <button class="chip" data-status="ignored">不联系</button>
             </div>
             <div class="works-actions">

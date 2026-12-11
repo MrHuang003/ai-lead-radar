@@ -2188,3 +2188,5 @@ body.modal-open {
 .field-hint { display: block; margin-top: 6px; font-size: 11px; line-height: 1.55; color: var(--muted); }
 .send-rule-now { margin: 4px 0 14px; padding: 10px 12px; border-radius: var(--r-ctrl); font-size: 12px; line-height: 1.6; background: color-mix(in srgb, var(--good) 10%, transparent); color: var(--ink); }
 .send-rule-now.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); }
+
+.lead-status-select { font: inherit; font-size: 12px; padding: 6px 8px; border-radius: var(--r-ctrl); border: .5px solid color-mix(in srgb, var(--ink) 16%, transparent); background: var(--inner); color: var(--ink); cursor: pointer; }

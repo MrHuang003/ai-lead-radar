@@ -223,7 +223,9 @@ export class SendQueueEngine {
               text: lead.draft,
               result,
             });
-            this.deps.updateLead(lead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: "contacted" });
+            // 已回复 / 已成交的客户再发一条，状态保持不变，不降回「已联系」
+            const keep = ["replied", "won"].includes(lead.status);
+            this.deps.updateLead(lead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: keep ? lead.status : "contacted" });
             item.status = "done";
             item.phase = result === "uncertain" ? `${actionName}已发出，平台还没确认送达` : `${actionName}已发出`;
           }

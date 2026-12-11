@@ -303,10 +303,19 @@ export function upsertComments(comments) {
   return { total: Array.isArray(comments) ? comments.length : 0, inserted };
 }
 
-export function queryComments({ workId = "", aiStatus = "", ipLocation = "", keyword = "", since = "", sinceDays = 0, limit = 100, offset = 0 } = {}) {
+export function queryComments({ workId = "", aiStatus = "", ipLocation = "", keyword = "", since = "", sinceDays = 0, platform = "", source = "", limit = 100, offset = 0 } = {}) {
   const db = getDb();
   const where = [];
   const params = [];
+  if (platform) {
+    where.push("platform = ?");
+    params.push(platform);
+  }
+  // source：按「哪个关键词采来的」筛（作品的 keyword）
+  if (source) {
+    where.push("work_id IN (SELECT id FROM works WHERE keyword = ?)");
+    params.push(source);
+  }
   if (workId) {
     where.push("work_id = ?");
     params.push(workId);
@@ -693,6 +702,15 @@ export function sendsToday(accountAlias = "", action = "") {
   }
   const row = db.prepare(`SELECT COUNT(*) AS n FROM send_logs WHERE ${where.join(" AND ")}`).get(...params);
   return row ? row.n : 0;
+}
+
+/** 这位客户这个动作以前真发过没有：返回最近一次发送时间，没发过返回 null */
+export function lastRealSend(leadId, action = "") {
+  const db = getDb();
+  const row = action
+    ? db.prepare("SELECT created_at FROM send_logs WHERE lead_id = ? AND mode = 'real' AND result IN ('sent','uncertain') AND action = ? ORDER BY created_at DESC LIMIT 1").get(leadId, action)
+    : db.prepare("SELECT created_at FROM send_logs WHERE lead_id = ? AND mode = 'real' AND result IN ('sent','uncertain') ORDER BY created_at DESC LIMIT 1").get(leadId);
+  return row ? row.created_at : null;
 }
 
 /* ---------------- send_accounts（多账号轮流发） ---------------- */

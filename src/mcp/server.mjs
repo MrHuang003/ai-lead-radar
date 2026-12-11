@@ -8,7 +8,7 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { getDb, getDbStats, getSettings, listLeads, upsertWorks, upsertComments } from "../db/index.mjs";
+import { getDb, getDbStats, getSettings, listLeads, upsertWorks, upsertComments, getLead, updateLead } from "../db/index.mjs";
 import { initDefaultAdapters, getAdapter, listAdapters } from "../adapters/registry.mjs";
 import { runChunkedScoringPipeline } from "../engine/ai-pipeline.mjs";
 import {
@@ -101,10 +101,27 @@ const TOOLS = [
       type: "object",
       properties: {
         intentLevel: { type: "string", description: "可选：high | medium | low" },
-        status: { type: "string", description: "可选：new | contacted | ignored" },
+        status: { type: "string", description: "可选：new 待联系 | review 待你确认 | contacted 已联系 | replied 已回复 | won 已成交 | ignored 不联系" },
         keyword: { type: "string", description: "可选：按昵称、原话或关键词过滤" },
         limit: { type: "number", description: "返回条数上限，默认 30", default: 30 },
       },
+    },
+  },
+  {
+    name: "radar_prepare_outreach",
+    description:
+      "把挑好的客户和私信/回复草稿送进工作台「待你确认」列表，等用户在工作台界面逐条确认后才会发送。本工具绝不发送任何消息。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        leadIds: { type: "array", items: { type: "string" }, description: "要送去确认的线索 ID 列表（来自 radar_list_leads）" },
+        drafts: {
+          type: "object",
+          description: "可选：按线索 ID 给新草稿，如 {\"lead_xxx\": \"你好……\"}；不给就用线索里已有的草稿。每条最多 500 字",
+          additionalProperties: { type: "string" },
+        },
+      },
+      required: ["leadIds"],
     },
   },
   {
@@ -239,6 +256,38 @@ async function executeTool(name, args = {}) {
       q: String(args.keyword || "").trim(),
     }).slice(0, limit);
     return { total: leads.length, leads };
+  }
+
+  if (name === "radar_prepare_outreach") {
+    const ids = Array.isArray(args.leadIds) ? args.leadIds.map(String).slice(0, 200) : [];
+    if (!ids.length) throw new Error("leadIds 不能为空。");
+    const drafts = args.drafts && typeof args.drafts === "object" ? args.drafts : {};
+    const prepared = [];
+    const skipped = [];
+    for (const id of ids) {
+      const lead = getLead(id);
+      if (!lead) {
+        skipped.push({ id, reason: "线索不存在" });
+        continue;
+      }
+      if (["contacted", "replied", "won"].includes(lead.status)) {
+        skipped.push({ id, nickname: lead.nickname, reason: `已经是「${lead.status}」，不重复送确认` });
+        continue;
+      }
+      const draft = typeof drafts[id] === "string" && drafts[id].trim() ? drafts[id].trim().slice(0, 500) : lead.draft;
+      if (!String(draft || "").trim()) {
+        skipped.push({ id, nickname: lead.nickname, reason: "没有草稿，请在 drafts 里给一条" });
+        continue;
+      }
+      const updated = updateLead(id, { draft, status: "review" });
+      prepared.push({ id, nickname: updated.nickname, platform: updated.platform, draft: updated.draft });
+    }
+    return {
+      prepared: prepared.length,
+      skipped,
+      leads: prepared,
+      next: "已放进工作台「客户库 → 待你确认」。没有发送任何消息：请用户打开工作台逐条查看草稿，点「确认发送」后才会按号轮流发出。",
+    };
   }
 
   if (name === "radar_notify_leads") {

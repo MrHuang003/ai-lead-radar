@@ -56,7 +56,7 @@ import {
   startXhsLoginBrowser,
   xhsLoginBrowserStatus,
 } from "./src/engine/accounts.mjs";
-import { getAccount, updateAccount } from "./src/db/index.mjs";
+import { getAccount, updateAccount, lastRealSend } from "./src/db/index.mjs";
 import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
 import { sendWebhookNotification, syncLeadsToFeishuBitable } from "./src/engine/notifiers.mjs";
 import { initDefaultAdapters, listAdapters, getAdapter } from "./src/adapters/registry.mjs";
@@ -378,6 +378,9 @@ app.get("/api/state", async (_req, res) => {
       leads: leads.length,
       new: leads.filter((l) => l.status === "new").length,
       contacted: leads.filter((l) => l.status === "contacted").length,
+      review: leads.filter((l) => l.status === "review").length,
+      replied: leads.filter((l) => l.status === "replied").length,
+      won: leads.filter((l) => l.status === "won").length,
       ignored: leads.filter((l) => l.status === "ignored").length,
       sentToday: sendsToday(),
     },
@@ -459,9 +462,12 @@ app.patch("/api/leads/:id", (req, res) => {
   if (!lead) return res.status(404).json({ error: "客户不存在" });
   const patch = {};
   if (typeof req.body?.draft === "string") patch.draft = req.body.draft.slice(0, 500);
-  if (["new", "contacted", "ignored"].includes(req.body?.status)) patch.status = req.body.status;
+  // 跟进状态：new 待联系 / review AI 拟好稿待你确认 / contacted 已联系 / replied 已回复 / won 已成交 / ignored 不联系
+  if (LEAD_STATUSES.includes(req.body?.status)) patch.status = req.body.status;
   res.json({ lead: updateLead(lead.id, patch) });
 });
+
+const LEAD_STATUSES = ["new", "review", "contacted", "replied", "won", "ignored"];
 
 app.post("/api/leads/:id/confirm", (req, res) => {
   const lead = getLead(req.params.id);
@@ -475,6 +481,15 @@ app.post("/api/leads/:id/confirm", (req, res) => {
     return res.status(400).json({ error: `${PLATFORM_NAMES[platform]}不支持${ACTION_NAMES[action] || action}。` });
   }
   const dryRun = req.body?.dryRun === undefined ? settings.dryRun : Boolean(req.body.dryRun);
+  // 同一位客户、同一种联系方式只发一次，防止重复骚扰
+  if (!dryRun) {
+    const last = lastRealSend(lead.id, action);
+    if (last) {
+      return res.status(409).json({
+        error: `已经给「${lead.nickname}」${ACTION_NAMES[action]}过了（${new Date(last).toLocaleString("zh-CN", { hour12: false })}），同一个人不重复发。`,
+      });
+    }
+  }
   if (!dryRun) {
     // 先看有没有号还能发；都满了直接告诉用户，不进队列
     const pick = pickAccount(platform, action);
@@ -824,6 +839,9 @@ app.post("/api/chat", async (req, res) => {
         leads: leads.length,
         new: leads.filter((l) => l.status === "new").length,
         contacted: leads.filter((l) => l.status === "contacted").length,
+      review: leads.filter((l) => l.status === "review").length,
+      replied: leads.filter((l) => l.status === "replied").length,
+      won: leads.filter((l) => l.status === "won").length,
         sentToday: sendsToday(),
       },
       queue: sendEngine.getState().queue.length,

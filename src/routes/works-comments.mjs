@@ -275,7 +275,9 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw).toISOString() : "";
 
     const sinceDays = Math.max(0, Math.min(3650, Math.round(Number(req.query.sinceDays)) || 0));
-    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, since, sinceDays, limit, offset });
+    const platform = String(req.query.platform || "").trim();
+    const source = String(req.query.source || "").trim();
+    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, since, sinceDays, platform, source, limit, offset });
     const summary = db
       .prepare(
         `SELECT
@@ -306,6 +308,19 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         filteredNoise: summary?.filteredNoise || 0,
       },
       locations,
+      // 来源关键词：每个关键词采来多少条评论、挑出多少个客户，评论池「来源」下拉框用
+      sources: db
+        .prepare(
+          `SELECT w.keyword AS name, COUNT(c.id) AS count,
+                  (SELECT COUNT(*) FROM leads l WHERE l.work_id IN (SELECT id FROM works w2 WHERE w2.keyword = w.keyword)) AS leads
+             FROM works w JOIN comments c ON c.work_id = w.id
+            WHERE w.keyword != ''
+            GROUP BY w.keyword
+            ORDER BY count DESC
+            LIMIT 30`,
+        )
+        .all(),
+      platforms: db.prepare("SELECT platform AS name, COUNT(*) AS count FROM comments GROUP BY platform ORDER BY count DESC").all(),
       comments,
     });
   });

@@ -1093,10 +1093,14 @@ async function collectSelectedComments(overrideWorkIds = null) {
     state.commentLoc = "";
     state.commentQuery = "";
     state.commentDays = "";
-    const daysSel = $("#commentDaysFilter");
-    if (daysSel) {
-      daysSel.value = "";
-      syncSelectLabel(daysSel);
+    state.commentPlatform = "";
+    state.commentSource = "";
+    for (const id of ["#commentDaysFilter", "#commentPlatformFilter", "#commentSourceFilter"]) {
+      const sel = $(id);
+      if (sel) {
+        sel.value = "";
+        syncSelectLabel(sel);
+      }
     }
     $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", !c.dataset.aiStatus));
     state.liveCollect = { running: true, jobId: job.id, since: job.createdAt, lastDone: -1, lastFetchAt: 0 };
@@ -1209,11 +1213,14 @@ async function loadComments() {
   if (state.commentLoc) params.set("ipLocation", state.commentLoc);
   if (state.commentQuery) params.set("keyword", state.commentQuery);
   if (state.commentDays) params.set("sinceDays", state.commentDays);
+  if (state.commentPlatform) params.set("platform", state.commentPlatform);
+  if (state.commentSource) params.set("source", state.commentSource);
   params.set("limit", "200");
   const data = await api(`/api/comments?${params.toString()}`);
   state.comments = data.comments || [];
   state.commentSummary = data.summary || { total: 0, pending: 0, scored: 0, filteredNoise: 0 };
   state.commentLocations = data.locations || [];
+  state.commentSources = data.sources || [];
   renderComments();
   updateStatusBar();
 }
@@ -1231,6 +1238,18 @@ function renderComments() {
       .map((l) => `<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)}（${l.count}）</option>`)
       .join("");
   locSelect.value = currentLoc;
+  syncSelectLabel(locSelect);
+  // 来源关键词：括号里是评论数 / 挑出的客户数，一眼看出哪个词带来的客户多
+  const srcSelect = $("#commentSourceFilter");
+  if (srcSelect) {
+    srcSelect.innerHTML =
+      `<option value="">全部来源</option>` +
+      (state.commentSources || [])
+        .map((s) => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}（${s.count} 条 · ${s.leads} 客户）</option>`)
+        .join("");
+    srcSelect.value = state.commentSource || "";
+    syncSelectLabel(srcSelect);
+  }
 
   const tbody = $("#commentsTbody");
   if (!state.comments.length) {
@@ -1398,6 +1417,7 @@ async function loadLeads() {
   animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
   animateNumber($("#statNew"), state.counts.new || 0);
   animateNumber($("#statContacted"), state.counts.contacted || 0);
+  if ($("#statWon")) animateNumber($("#statWon"), state.counts.won || 0);
 }
 
 function renderQueueBanner(qState) {
@@ -1428,10 +1448,22 @@ async function resumeSendQueue() {
   }
 }
 
+const LEAD_STATUS_OPTIONS = [
+  ["new", "待联系"],
+  ["review", "待你确认"],
+  ["contacted", "已联系"],
+  ["replied", "已回复"],
+  ["won", "已成交"],
+  ["ignored", "不联系"],
+];
+
 function statusLabel(lead) {
   if (lead.sendStatus === "sent") return { text: `已发 · ${fmtDate(lead.sentAt).slice(-5)}`, ok: true };
   if (lead.sendStatus === "dry-run") return { text: "演练过，没真发", ok: true };
   if (lead.sendStatus && lead.sendStatus.startsWith("error")) return { text: lead.sendStatus, ok: false };
+  if (lead.status === "review") return { text: "AI 已拟好稿，等你确认", ok: true };
+  if (lead.status === "won") return { text: "已成交", ok: true };
+  if (lead.status === "replied") return { text: "对方回复了", ok: true };
   if (lead.status === "contacted") return { text: "已联系", ok: true };
   if (lead.status === "ignored") return { text: "已标不联系", ok: false };
   return null;
@@ -1471,7 +1503,9 @@ function renderLeads() {
           <div class="lead-actions">
             <button class="mini-btn grow" data-lead-action="copy" data-id="${lead.id}">复制草稿</button>
             ${lead.secUid || lead.profileUrl ? `<button class="mini-btn" data-lead-action="openProfile" data-id="${lead.id}">开主页</button>` : ""}
-            <button class="mini-btn" data-lead-action="ignore" data-id="${lead.id}">${lead.status === "ignored" ? "恢复" : "不联系"}</button>
+            <select class="lead-status-select" data-lead-status="${lead.id}" aria-label="跟进状态" title="跟进状态：对方回了就改成已回复，成交了改成已成交">
+              ${LEAD_STATUS_OPTIONS.map(([v, t]) => `<option value="${v}" ${lead.status === v ? "selected" : ""}>${t}</option>`).join("")}
+            </select>
             <button class="mini-btn" data-lead-action="send" data-id="${lead.id}">确认发送</button>
           </div>
         </div>
@@ -2441,7 +2475,7 @@ function syncSelectLabel(select) {
 
 function initCustomSelects() {
   $$("select").forEach((select) => {
-    if (select.closest(".maitian-select")) return;
+    if (select.closest(".maitian-select") || select.classList.contains("lead-status-select")) return;
 
     const searchable = select.dataset.msSearch === "1";
     const grouped = select.dataset.msGroup === "1";
@@ -2916,6 +2950,14 @@ function bindEvents() {
     state.commentDays = event.target.value;
     loadComments();
   });
+  $("#commentPlatformFilter").addEventListener("change", (event) => {
+    state.commentPlatform = event.target.value;
+    loadComments();
+  });
+  $("#commentSourceFilter").addEventListener("change", (event) => {
+    state.commentSource = event.target.value;
+    loadComments();
+  });
 
 
   $("#openCsvModalBtn").addEventListener("click", openCsvModal);
@@ -3105,9 +3147,20 @@ function bindEvents() {
     onLeadAction(button.dataset.leadAction, button.dataset.id);
   });
 
-  $("#leadList").addEventListener("change", (event) => {
+  $("#leadList").addEventListener("change", async (event) => {
     const textarea = event.target.closest("textarea[data-draft]");
     if (textarea) saveDraft(textarea.dataset.draft, textarea.value);
+    const sel = event.target.closest("select[data-lead-status]");
+    if (sel) {
+      try {
+        await api(`/api/leads/${sel.dataset.leadStatus}`, { method: "PATCH", body: { status: sel.value } });
+        toast(`已改成「${sel.options[sel.selectedIndex].textContent}」`);
+        await loadState();
+        await loadLeads();
+      } catch (error) {
+        toast(error.message, "error");
+      }
+    }
   });
 
   $("#modalSend").addEventListener("click", confirmSend);
