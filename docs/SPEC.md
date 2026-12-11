@@ -397,7 +397,9 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 ## 六、AI 分片并发筛选流水线规范
 
-- AI 链路顺序（2026-12-12）：`runAi`（挑客户、旧批次分析）在 `aiMode=auto` 且填了 `apiBase` 时按 api → codex → claude → rules 走，api 用设置里的 `apiModel`；没填 `apiBase` 仍按 codex → claude → api → rules。拆爆款仿写（`src/engine/viral.mjs`）顺序未改。
+- AI 链路顺序（2026-12-12）：`aiMode=auto` 且填了 `apiBase` 时，挑客户（`runAi`）、拆爆款仿写（`src/engine/viral.mjs`）、对话（`runChat`）都先走接口（默认本机 Magpie，用 `apiModel`），不通再按 codex → claude（→ rules）退；没填 `apiBase` 仍先试命令行。
+- 多模型打分（2026-12-12）：设置 `scoreModels`（字符串数组，最多 3 个，保存时校验）。走接口（`aiMode=api` 或 auto 且有 `apiBase`）且选了 2–3 个时，每片评论同时发给这几个模型（`aiMode: "api"`、`apiModel` 换成各自模型）。合并规则 `mergeVotes`：在判成了的模型里过半数给到 55 分以上才算客户；分数取这些模型给分的平均；理由和私信稿用给分最高的那个；每个模型的分写进 `leads.ai_provider`（如 `DeepSeek-V4-Pro-max 没选 · kimi-k3-max 62 · Doubao-Seed-2.1-Pro 62`）。全部模型都失败时退回单模型链路。选了多个模型时分片并发降为 2。
+- 打分提示词（`buildPrompt` 的 leads 模式）每条评论带「属地」；同时写搜索关键词和设置里的行业（两者不同时都写）；新增规则：属地明显对不上降分，已经买过/在学、只分享经历的不算。
 
 解决原型版“单次塞入截断 + 最多 20 人”的瓶颈，按以下四步流转：
 

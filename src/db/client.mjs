@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   apiBase: "https://api.openai.com/v1",
   apiKey: "",
   apiModel: "gpt-4o-mini",
+  scoreModels: [], // 挑客户一起打分的模型（2–3 个，走接口）；空 = 只用 apiModel 一个
   dailyLimit: 20,
   delayMin: 30,
   delayMax: 90,

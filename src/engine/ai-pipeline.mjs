@@ -27,6 +27,44 @@ export const DEFAULT_NOISE_WORDS = DEFAULT_CONTENT_NOISE_WORDS;
 
 const PURE_EMOJI_OR_PUNCT = /^[\s\p{P}\p{S}\p{Emoji_Presentation}\[\]0-9]+$/u;
 
+/** 模型名去掉通道前缀，给人看：trae-cn/DeepSeek-V4-Pro-max → DeepSeek-V4-Pro-max */
+export function shortModel(model) {
+  return String(model || "").split("/").pop();
+}
+
+/**
+ * 合并多个模型的判断。ok：[{ model, leads }]（只含判成了的模型），models：选中的全部模型。
+ * 过半数（判成的模型里）给到 55 分以上才算客户；分数取这些模型给的分的平均；
+ * 理由和私信稿用给分最高的那个模型的。_votes 记每个模型给的分，写进 aiProvider 给客户卡显示。
+ */
+export function mergeVotes(ok, models, keyOf) {
+  const need = Math.floor(ok.length / 2) + 1;
+  const byKey = new Map();
+  for (const { model, leads } of ok) {
+    for (const raw of leads) {
+      if (!String(raw?.comment || "").trim()) continue;
+      const key = keyOf(raw);
+      if (!byKey.has(key)) byKey.set(key, new Map());
+      const votes = byKey.get(key);
+      const score = Math.max(0, Math.min(100, Number(raw.score) || 0));
+      if (!votes.has(model) || votes.get(model).score < score) votes.set(model, { raw, score });
+    }
+  }
+  const merged = [];
+  for (const votes of byKey.values()) {
+    const yes = [...votes.values()].filter((v) => v.score >= 55);
+    if (yes.length < need) continue;
+    const best = yes.reduce((a, b) => (b.score > a.score ? b : a));
+    const avg = Math.round(yes.reduce((s, v) => s + v.score, 0) / yes.length);
+    const okSet = new Set(ok.map((o) => o.model));
+    const detail = models
+      .map((m) => `${shortModel(m)} ${votes.has(m) ? votes.get(m).score : okSet.has(m) ? "没选" : "没判成"}`)
+      .join(" · ");
+    merged.push({ ...best.raw, score: avg, _votes: detail });
+  }
+  return merged.sort((a, b) => b.score - a.score);
+}
+
 export function intentLevelFromScore(score) {
   const n = Number(score) || 0;
   if (n >= 75) return "high";
@@ -199,9 +237,15 @@ export async function runChunkedScoringPipeline({
 
   onProgress({ chunksPlanned: targetChunks.length, pendingCount: pendingRows.length });
 
+  // 选了 2–3 个打分模型、并且走接口时才多模型打分；只走命令行或规则时照旧单个
+  const apiFirst = settings.aiMode === "api" || (settings.aiMode === "auto" && String(settings.apiBase || "").trim());
+  const scoreModels = apiFirst
+    ? [...new Set((Array.isArray(settings.scoreModels) ? settings.scoreModels : []).map((m) => String(m || "").trim()).filter(Boolean))].slice(0, 3)
+    : [];
+
   const effectiveConcurrency =
     concurrency ||
-    (settings.aiMode === "rules" ? 4 : settings.aiMode === "api" ? 3 : 1);
+    (settings.aiMode === "rules" ? 4 : apiFirst ? (scoreModels.length >= 2 ? 2 : 3) : 1);
 
   const batchRunId = `ai_run_${Date.now()}`;
   const markScored = db.prepare("UPDATE comments SET ai_status = 'scored', ai_batch_id = ? WHERE id = ?");
@@ -226,23 +270,43 @@ export async function runChunkedScoringPipeline({
     }
 
     onProgress({ chunkStart: { index: chunkIndex, total: targetChunks.length, size: chunk.length } });
+    const matchRow = (raw) => {
+      const comment = String(raw.comment || "").trim();
+      const nickname = String(raw.nickname || "匿名").trim() || "匿名";
+      return byCommentText.get(`${nickname}|${comment}`) || byCommentText.get(comment) || null;
+    };
     try {
-      const { provider, data } = await runAi({
-        settings,
-        keyword,
-        videos,
-        mode: "leads",
-        cwd,
-      });
+      let provider = "";
+      let rawLeads = [];
+      const models = scoreModels.length >= 2 ? scoreModels : [];
+      if (models.length) {
+        // 多模型一起打分：同一片评论同时发给每个模型，过半数说是客户才算，分数取这些模型的平均
+        const settled = await Promise.allSettled(
+          models.map((m) => runAi({ settings: { ...settings, aiMode: "api", apiModel: m }, keyword, videos, mode: "leads", cwd })),
+        );
+        const ok = [];
+        settled.forEach((r, i) => {
+          if (r.status === "fulfilled") ok.push({ model: models[i], leads: Array.isArray(r.value.data?.leads) ? r.value.data.leads : [] });
+          else onProgress({ message: `第 ${chunkIndex + 1} 片：${shortModel(models[i])} 没判成（${String(r.reason?.message || r.reason).slice(0, 60)}）` });
+        });
+        if (ok.length) {
+          provider = ok.length === models.length ? `${ok.length} 个模型` : `${ok.length}/${models.length} 个模型`;
+          rawLeads = mergeVotes(ok, models, (raw) => matchRow(raw)?.id || `${raw.nickname}|${raw.comment}`);
+        }
+      }
+      if (!provider) {
+        const single = await runAi({ settings, keyword, videos, mode: "leads", cwd });
+        provider = single.provider;
+        rawLeads = Array.isArray(single.data?.leads) ? single.data.leads : [];
+      }
       providersUsed.add(provider);
 
-      const rawLeads = Array.isArray(data?.leads) ? data.leads : [];
       const toInsert = [];
       for (const raw of rawLeads) {
         const comment = String(raw.comment || "").trim();
         if (!comment) continue;
         const nickname = String(raw.nickname || "匿名").trim() || "匿名";
-        const matchedRow = byCommentText.get(`${nickname}|${comment}`) || byCommentText.get(comment) || null;
+        const matchedRow = matchRow(raw);
         const work = matchedRow ? worksById.get(matchedRow.work_id) : null;
         const score = Math.max(0, Math.min(100, Number(raw.score) || 0));
         if (score < 55) continue;
@@ -264,7 +328,7 @@ export async function runChunkedScoringPipeline({
           score,
           reason: String(raw.reason || "").trim(),
           draft: String(raw.draft || "").trim(),
-          aiProvider: provider,
+          aiProvider: raw._votes || provider,
         });
       }
 

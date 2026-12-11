@@ -836,6 +836,13 @@ app.post("/api/settings", (req, res) => {
       comment: normalizeCommentFilters(body.collectFilters.comment || {}),
     };
   }
+  if (body.scoreModels !== undefined) {
+    if (!Array.isArray(body.scoreModels)) return res.status(400).json({ error: "打分模型要传一个列表。" });
+    const list = [...new Set(body.scoreModels.map((m) => String(m || "").trim()).filter(Boolean))];
+    if (list.length > 3) return res.status(400).json({ error: "打分模型最多选 3 个。" });
+    if (list.some((m) => m.length > 120)) return res.status(400).json({ error: "模型名太长。" });
+    patch.scoreModels = list;
+  }
   if (typeof body.dryRun === "boolean") patch.dryRun = body.dryRun;
   if (typeof body.autoNotifyOnMonitor === "boolean") patch.autoNotifyOnMonitor = body.autoNotifyOnMonitor;
   res.json({ settings: setSettings(patch), providers: detectProviders(getSettings()) });

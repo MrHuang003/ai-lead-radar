@@ -1667,7 +1667,7 @@ function renderLeads() {
             <span class="lead-name">${escapeHtml(lead.nickname)}</span>
             <span class="tag intent">${escapeHtml(lead.intent)}</span>
             <span class="tag">${escapeHtml(lead.keyword)}</span>
-            <div class="lead-score${lead.score >= 80 ? " hi" : ""}" title="意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分。55 分以上才进客户库，80 分以上算高意向。${lead.aiProvider ? `这条由 ${escapeHtml(lead.aiProvider)} 打分。` : ""}"><b>${lead.score}</b><small>意向分</small><i style="--s:${Math.max(0, Math.min(100, lead.score))}%"></i></div>
+            <div class="lead-score${lead.score >= 80 ? " hi" : ""}" title="意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分。55 分以上才进客户库，80 分以上算高意向。${lead.aiProvider ? (String(lead.aiProvider).includes(" · ") ? `几个模型各给的分：${escapeHtml(lead.aiProvider)}，过半数说是客户才算，分数取平均。` : `这条由 ${escapeHtml(lead.aiProvider)} 打分。`) : ""}"><b>${lead.score}</b><small>意向分</small><i style="--s:${Math.max(0, Math.min(100, lead.score))}%"></i></div>
             <span class="lead-video" title="${escapeHtml(lead.videoTitle)}">${escapeHtml(lead.videoTitle || "来源视频")}</span>
           </div>
           <div class="lead-quote">“${escapeHtml(lead.comment)}”</div>

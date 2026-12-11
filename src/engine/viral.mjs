@@ -145,6 +145,8 @@ export async function generateOriginalRewrite({
 
   const chain = [];
   if (["claude", "codex", "api", "rules"].includes(settings.aiMode)) chain.push(settings.aiMode);
+  // 自动：填了接口地址（默认本机 Magpie）就先走接口
+  else if (String(settings.apiBase || "").trim()) chain.push("api", "codex", "claude", "rules");
   else chain.push("codex", "claude", "api", "rules");
 
   // 记录每个 AI 渠道失败的原因；最后落到规则模板时一并告诉前端
