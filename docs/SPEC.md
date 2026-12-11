@@ -350,6 +350,12 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 按当前代码所在目录生成路径，别人克隆后生成的是他们自己的路径。默认命令用 `node`，另给 `jsonFullPath`（node 完整路径）兜底。
 - `deployPrompt`：给新电脑的一段话，克隆 `package.json` 里 `repository` 的地址、`npm install`、接 MCP、调 `radar_get_status` 确认。fork 后自动换成 fork 的地址。
 
+### 5.2e 登录状态、小红书工具路径、发送规则范围
+
+- `GET /api/login/status?force=1`：顶栏实时登录状态，返回 `{ dy, xhs }`。抖音看后台浏览器 `sessionid` cookie（缓存 10 秒，带 `verificationRequired` 表示页面卡在验证码），小红书调工具 `check_login_status`（缓存 60 秒）。前端每 30 秒、切回页面时调用。
+- 设置 `xhsMcpExe`：小红书工具 xiaohongshu-mcp 的位置；优先级 设置 > 环境变量 `XHS_MCP_EXE` > 默认位置；找不到时报错并提示去「平台接入 → 高级设置」填。
+- `POST /api/settings` 校验发送规则范围：`dailyLimit` 1–50、`delayMin` 20–300、`delayMax` 20–600，且最长不小于最短；超范围返回 400。存 0 或空时按 20 条、30–90 秒执行。
+
 ### 5.3 评论监控通道
 
 - `monitors` 新增 `channel`：`local`（默认，本地浏览器，不花钱）/ `tikhub`（按次扣费）。
@@ -396,6 +402,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 | `radar_collect_comments` | 采集指定作品的评论 | `workIds[]`, `limitPerWork`，可选 `sinceDays`, `locations`, `includeWords`, `excludeWords` | 新增评论数与跳过重复数 |
 | `radar_score_comments` | 触发 AI 分片筛选 | `workIds[]` 或 `allPending` | 扫描条数、新增高/中意向客户数 |
 | `radar_list_leads` | 查询本地线索池 | `intentLevel`, `status`, `keyword`, `limit` | 结构化线索列表（含草稿与主页链接） |
+| `radar_prepare_outreach` | 把挑好的客户和草稿送进工作台「待你确认」（`status = review`），不发送任何消息 | `leadIds[]`, `drafts{}`（可选） | 送达条数、跳过原因 |
 | `radar_notify_leads` | 将指定线索推至群机器人或飞书表 | `leadIds[]`, `channel` | 推送成功/跳过统计 |
 
 > 注意：MCP 工具**不暴露**无确认直接真发私信的接口，真发私信仅允许在本地界面经人工点击确认触发。
