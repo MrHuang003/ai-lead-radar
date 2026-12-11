@@ -10,41 +10,53 @@
 
 ---
 
-## 0. 最省事：让 AI 帮你接
+## 0. 先把代码拉到本机
 
-1. 打开工作台「账号与设置 → AI 与模型 → 外部 AI 接工具（MCP）」。
-2. 点「复制给 AI 的一段话」，粘贴给你要接入的 AI。
-3. 这段话里已经填好你这台电脑上的 `node` 路径和 `server.mjs` 路径，AI 会自己改配置，并调用一次 `radar_get_status` 确认接通。
+MCP 读的是你本机工作台的数据库，所以要先把仓库克隆下来。下面的 `<克隆目录>` 都换成你克隆到的位置。
 
-不想用界面，也可以把下面第 1～3 节对应的配置手动填进去。
+```bash
+git clone https://github.com/MrHuang003/ai-lead-radar.git
+cd ai-lead-radar
+npm install
+```
+
+想同时用网页界面，再运行 `npm start`，浏览器打开 `http://127.0.0.1:4173`。只用 MCP 不开网页也行。
 
 ---
 
-## 1. Claude Code（一行命令）
+## 1. 最省事：让 AI 帮你接
 
-在终端运行（把路径换成你本机的；设置页「Claude Code 一行命令」按钮会自动填好）：
+- **已经装好的电脑**：打开工作台「账号与设置 → AI 与模型 → 外部 AI 接工具（MCP）」，点「复制给 AI 的一段话」，粘给你的 AI。里面的路径是这台电脑自动生成的，不用改。
+- **新电脑还没装**：在已经装好的电脑上点「新电脑从 GitHub 部署」，把那段话粘给新电脑上的 AI，它会克隆仓库、装依赖、接好 MCP。
+
+也可以照下面第 2～4 节手动配。
+
+---
+
+## 2. Claude Code（一行命令）
 
 ```bash
-claude mcp add ai-lead-radar --scope user -- node "E:/项目总部/AI自动获客工作台/src/mcp/server.mjs"
+claude mcp add ai-lead-radar --scope user -- \
+  node <克隆目录>/src/mcp/server.mjs
 ```
 
 跑完用 `claude mcp list` 看到 `ai-lead-radar` 显示已连接即可。
 
 ---
 
-## 2. Codex（`~/.codex/config.toml`）
+## 3. Codex（`~/.codex/config.toml`）
 
 Windows 在 `C:\Users\<你的用户名>\.codex\config.toml`，macOS 在 `~/.codex/config.toml`，追加：
 
 ```toml
 [mcp_servers.ai_lead_radar]
 command = "node"
-args = ["E:/项目总部/AI自动获客工作台/src/mcp/server.mjs"]
+args = ["<克隆目录>/src/mcp/server.mjs"]
 ```
 
 ---
 
-## 3. Cursor / WorkBuddy / Antigravity / Claude Desktop（标准 JSON）
+## 4. Cursor / WorkBuddy / Antigravity / Claude Desktop（标准 JSON）
 
 在客户端的 MCP 配置文件（如 `.cursor/mcp.json`、WorkBuddy MCP 设置、Antigravity `mcp_config.json`）的 `mcpServers` 里加入：
 
@@ -53,18 +65,18 @@ args = ["E:/项目总部/AI自动获客工作台/src/mcp/server.mjs"]
   "mcpServers": {
     "ai-lead-radar": {
       "command": "node",
-      "args": ["E:/项目总部/AI自动获客工作台/src/mcp/server.mjs"]
+      "args": ["<克隆目录>/src/mcp/server.mjs"]
     }
   }
 }
 ```
 
-- 换电脑或用 macOS 时，把 `args` 里的路径改成本机项目路径。
-- 如果 AI 客户端找不到 `node`，把 `command` 改成 node 的完整路径（设置页复制出来的配置已经是完整路径）。
+- Windows 路径用正斜杠 `/`，比如 `D:/code/ai-lead-radar/src/mcp/server.mjs`。
+- AI 客户端找不到 `node` 时，把 `command` 改成 node 的完整路径。设置页「找不到 node 时用这个」按钮会按本机自动填好。
 
 ---
 
-## 4. 怎么确认接通
+## 5. 怎么确认接通
 
 对 AI 说：
 
@@ -72,11 +84,11 @@ args = ["E:/项目总部/AI自动获客工作台/src/mcp/server.mjs"]
 调用 radar_get_status，告诉我工作台里作品、评论、线索各有多少条。
 ```
 
-能回出数字就算接通。回不出来，按第 6 节排查。
+能回出数字就算接通。回不出来，按第 7 节排查。
 
 ---
 
-## 5. 6 个工具和示例说法
+## 6. 6 个工具和示例说法
 
 | 工具 | 做什么 | 主要参数 | 示例说法 |
 |---|---|---|---|
@@ -95,9 +107,9 @@ args = ["E:/项目总部/AI自动获客工作台/src/mcp/server.mjs"]
 
 ---
 
-## 6. 接不上时排查
+## 7. 接不上时排查
 
-- 提示找不到 `node`：把 `command` 改成 node 完整路径，如 `D:/软件安装点/nodejs/node.exe`。
+- 提示找不到 `node`：把 `command` 改成 node 完整路径。Windows 上在终端运行 `where node` 能查到，macOS 用 `which node`。
 - 提示找不到文件：检查 `args` 路径，Windows 路径用正斜杠 `/`。
 - 搜作品或采评论报错：`douyin-dy` 需要先在网页里扫码登录抖音；`tikhub-douyin` 需要在设置里填 TikHub Key；小红书需要本机先启动 `xiaohongshu-mcp`。
 - 推送报错：先在「通知同步」里填群机器人地址或飞书表信息。

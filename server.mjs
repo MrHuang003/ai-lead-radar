@@ -1,4 +1,5 @@
 import express from "express";
+import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -673,25 +674,45 @@ app.get("/api/magpie/probe", async (_req, res) => {
 });
 
 // 按本机真实路径生成 MCP 接入配置，设置页一键复制用
+// MCP 接入配置：按「当前这份代码在哪」自动生成，别人从 GitHub 克隆后生成的就是他们自己的路径。
+// 默认用 node 命令（大多数客户端能找到）；同时给一份 node 完整路径版本兜底。
+// 仓库地址读 package.json 的 repository，fork 之后自动换成 fork 的地址。
+function repoUrl() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    const r = typeof pkg.repository === "string" ? pkg.repository : pkg.repository?.url || "";
+    return r.replace(/^git\+/, "");
+  } catch {
+    return "";
+  }
+}
+
 app.get("/api/mcp/config", (_req, res) => {
   const slash = (p) => p.replace(/\\/g, "/");
   const serverPath = slash(path.join(root, "src", "mcp", "server.mjs"));
   const nodePath = slash(process.execPath);
-  const json = JSON.stringify({ mcpServers: { "ai-lead-radar": { command: nodePath, args: [serverPath] } } }, null, 2);
-  const toml = `[mcp_servers.ai_lead_radar]\ncommand = "${nodePath}"\nargs = ["${serverPath}"]`;
-  const claudeCmd = `claude mcp add ai-lead-radar --scope user -- "${nodePath}" "${serverPath}"`;
+  const repo = repoUrl();
+  const cfg = (command) => JSON.stringify({ mcpServers: { "ai-lead-radar": { command, args: [serverPath] } } }, null, 2);
+  const json = cfg("node");
+  const jsonFullPath = cfg(nodePath);
+  const toml = `[mcp_servers.ai_lead_radar]\ncommand = "node"\nargs = ["${serverPath}"]`;
+  const claudeCmd = `claude mcp add ai-lead-radar --scope user -- node "${serverPath}"`;
+  // 本机已经装好了：只告诉 AI 服务名和启动命令，配置格式让它按自己的客户端写
   const prompt = [
-    "请帮我把本机的「AI 获客雷达」接成你的 MCP 工具（本地 stdio 方式，不需要联网，不需要 Key）。",
-    `启动命令：${nodePath}`,
-    `参数：${serverPath}`,
-    "服务名：ai-lead-radar",
-    "如果你用 JSON 配置（Claude Code / Cursor / WorkBuddy 等），在 mcpServers 里加入：",
-    json,
-    "如果你是 Codex，在 ~/.codex/config.toml 里加入：",
-    toml,
-    "接好后请调用 radar_get_status 工具，告诉我作品、评论、线索各有多少条，确认接通。",
+    "请把本机的「AI 获客雷达」接成你的 MCP 工具（本地 stdio，不联网、不要 Key）。",
+    `服务名 ai-lead-radar，启动命令：node "${serverPath}"（找不到 node 就用 "${nodePath}"）。`,
+    "接好后调用 radar_get_status，告诉我作品、评论、线索各有多少条。",
   ].join("\n");
-  res.json({ serverPath, nodePath, json, toml, claudeCmd, prompt });
+  // 还没装：从 GitHub 拉代码再接（给新电脑或别人用）
+  const deployPrompt = repo
+    ? [
+        "请帮我部署「AI 获客雷达」并接成你的 MCP 工具（本地 stdio，不要 Key）。",
+        `1. 需要 Node.js 22.19 以上。把 ${repo} 克隆到本机，进目录运行 npm install。`,
+        "2. 加一个 MCP 服务：服务名 ai-lead-radar，启动命令 node <克隆目录>/src/mcp/server.mjs。",
+        "3. 接好后调用 radar_get_status，告诉我作品、评论、线索各有多少条。",
+      ].join("\n")
+    : "";
+  res.json({ serverPath, nodePath, repo, json, jsonFullPath, toml, claudeCmd, prompt, deployPrompt });
 });
 
 app.post("/api/settings", (req, res) => {

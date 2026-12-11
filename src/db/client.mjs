@@ -303,7 +303,7 @@ export function upsertComments(comments) {
   return { total: Array.isArray(comments) ? comments.length : 0, inserted };
 }
 
-export function queryComments({ workId = "", aiStatus = "", ipLocation = "", keyword = "", since = "", limit = 100, offset = 0 } = {}) {
+export function queryComments({ workId = "", aiStatus = "", ipLocation = "", keyword = "", since = "", sinceDays = 0, limit = 100, offset = 0 } = {}) {
   const db = getDb();
   const where = [];
   const params = [];
@@ -326,6 +326,11 @@ export function queryComments({ workId = "", aiStatus = "", ipLocation = "", key
   if (since) {
     where.push("collected_at > ?");
     params.push(since);
+  }
+  // sinceDays：只看最近 N 天发的评论（按评论时间，不是入库时间）；没有评论时间的不算在内
+  if (Number(sinceDays) > 0) {
+    where.push("commented_at != '' AND commented_at >= ?");
+    params.push(new Date(Date.now() - Number(sinceDays) * 86_400_000).toISOString());
   }
   const sql = `SELECT * FROM comments ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY collected_at DESC LIMIT ? OFFSET ?`;
   params.push(Number(limit) || 100, Number(offset) || 0);

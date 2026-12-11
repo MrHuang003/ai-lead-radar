@@ -30,11 +30,24 @@
 ### 安装与启动
 
 ```bash
+git clone https://github.com/MrHuang003/ai-lead-radar.git
+cd ai-lead-radar
 npm install
 npm start
 ```
 
 启动后在浏览器打开 `http://127.0.0.1:4173`。
+
+### 接成 AI 的 MCP 工具（可选）
+
+把 `<克隆目录>` 换成上面克隆到的位置，以 Claude Code 为例：
+
+```bash
+claude mcp add ai-lead-radar --scope user -- \
+  node <克隆目录>/src/mcp/server.mjs
+```
+
+Codex、Cursor、WorkBuddy 的写法见 [docs/MCP接入指南.md](./docs/MCP接入指南.md)。工作台设置页「外部 AI 接工具（MCP）」也能一键复制按本机路径填好的配置。
 
 ### 语法自检
 

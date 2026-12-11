@@ -334,6 +334,15 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 小红书取码 45 秒没返回，按被安全验证拦住处理，`/api/login/qr/xhs` 返回 `{ ok, blocked: true }`，前端先弹提示，用户确认后才开浏览器。
 - 浏览器登录判定：有 `id_token` cookie，且页面侧栏没有「登录」按钮；登录成功后自动关浏览器。10 分钟没登上或浏览器被关，返回 `error`。
 
+### 5.2b 评论池按评论时间筛选
+
+- `GET /api/comments` 新增 `sinceDays`（0 = 不限）：只返回 `commented_at` 在最近 N 天内的评论；没有评论时间的不算在内。前端档位 不限/1/3/7/30/90 天。
+
+### 5.2c MCP 接入配置（`GET /api/mcp/config`）
+
+- 按当前代码所在目录生成路径，别人克隆后生成的是他们自己的路径。默认命令用 `node`，另给 `jsonFullPath`（node 完整路径）兜底。
+- `deployPrompt`：给新电脑的一段话，克隆 `package.json` 里 `repository` 的地址、`npm install`、接 MCP、调 `radar_get_status` 确认。fork 后自动换成 fork 的地址。
+
 ### 5.3 评论监控通道
 
 - `monitors` 新增 `channel`：`local`（默认，本地浏览器，不花钱）/ `tikhub`（按次扣费）。

@@ -12,6 +12,11 @@
     "local-first",
     "douyin"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MrHuang003/ai-lead-radar.git"
+  },
+  "homepage": "https://github.com/MrHuang003/ai-lead-radar",
   "scripts": {
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",

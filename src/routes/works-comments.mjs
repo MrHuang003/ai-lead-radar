@@ -274,7 +274,8 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const sinceRaw = String(req.query.since || "").trim();
     const since = sinceRaw && !Number.isNaN(Date.parse(sinceRaw)) ? new Date(sinceRaw).toISOString() : "";
 
-    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, since, limit, offset });
+    const sinceDays = Math.max(0, Math.min(3650, Math.round(Number(req.query.sinceDays)) || 0));
+    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, since, sinceDays, limit, offset });
     const summary = db
       .prepare(
         `SELECT

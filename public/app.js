@@ -1092,6 +1092,12 @@ async function collectSelectedComments(overrideWorkIds = null) {
     state.commentAiStatus = "";
     state.commentLoc = "";
     state.commentQuery = "";
+    state.commentDays = "";
+    const daysSel = $("#commentDaysFilter");
+    if (daysSel) {
+      daysSel.value = "";
+      syncSelectLabel(daysSel);
+    }
     $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", !c.dataset.aiStatus));
     if ($("#commentSearchInput")) $("#commentSearchInput").value = "";
     state.liveCollect = { running: true, jobId: job.id, since: job.createdAt, lastDone: -1, lastFetchAt: 0 };
@@ -1203,6 +1209,7 @@ async function loadComments() {
   if (state.commentAiStatus) params.set("aiStatus", state.commentAiStatus);
   if (state.commentLoc) params.set("ipLocation", state.commentLoc);
   if (state.commentQuery) params.set("keyword", state.commentQuery);
+  if (state.commentDays) params.set("sinceDays", state.commentDays);
   params.set("limit", "200");
   const data = await api(`/api/comments?${params.toString()}`);
   state.comments = data.comments || [];
@@ -1228,7 +1235,10 @@ function renderComments() {
 
   const tbody = $("#commentsTbody");
   if (!state.comments.length) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:28px;color:var(--ink-3)">暂无符合条件的评论。可从「作品库」勾选采集，或点右上角「导入 CSV（免登录）」。</td></tr>`;
+    const tip = state.commentDays
+      ? `最近 ${state.commentDays} 天没有符合条件的评论，把「评论时间」放宽一点试试。`
+      : "暂无符合条件的评论。可从「作品库」勾选采集，或点右上角「导入评论表格」。";
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-3)">${tip}</td></tr>`;
     return;
   }
   tbody.innerHTML = state.comments
@@ -1243,11 +1253,23 @@ function renderComments() {
           <td class="comment-content-cell">${escapeHtml(c.content)}</td>
           <td>${authorHtml}</td>
           <td>${escapeHtml(c.ip_location || "-")}</td>
+          <td title="${escapeHtml(c.commented_at || "")}">${fmtCommentTime(c.commented_at)}</td>
           <td>${c.like_count ?? 0}</td>
           <td>${aiStatusBadge(c.ai_status)}</td>
         </tr>`;
     })
     .join("");
+}
+
+/** 评论时间：今年显示「月日 时:分」，往年带上年份；没有时间显示 - */
+function fmtCommentTime(value) {
+  if (!value) return "-";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "-";
+  const md = `${d.getMonth() + 1}月${d.getDate()}日`;
+  return d.getFullYear() === new Date().getFullYear()
+    ? `${md} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`
+    : `${d.getFullYear()}年${md}`;
 }
 
 function openCsvModal() {
@@ -2891,6 +2913,10 @@ function bindEvents() {
     state.commentLoc = event.target.value;
     loadComments();
   });
+  $("#commentDaysFilter").addEventListener("change", (event) => {
+    state.commentDays = event.target.value;
+    loadComments();
+  });
 
   let commentSearchTimer = null;
   $("#commentSearchInput").addEventListener("input", (event) => {
@@ -2921,7 +2947,14 @@ function bindEvents() {
   $("#mcpCopyList")?.addEventListener("click", async (event) => {
     const btn = event.target.closest("[data-mcp-copy]");
     if (!btn) return;
-    const names = { prompt: "给 AI 的一段话", json: "JSON 配置", toml: "Codex 配置", claudeCmd: "Claude Code 命令" };
+    const names = {
+      prompt: "给 AI 的一段话",
+      deployPrompt: "从 GitHub 部署的一段话",
+      json: "JSON 配置",
+      jsonFullPath: "完整路径版 JSON 配置",
+      toml: "Codex 配置",
+      claudeCmd: "Claude Code 命令",
+    };
     try {
       state.mcpConfig = state.mcpConfig || (await api("/api/mcp/config"));
     } catch (error) {
@@ -2930,6 +2963,10 @@ function bindEvents() {
     }
     const text = state.mcpConfig[btn.dataset.mcpCopy] || "";
     const name = names[btn.dataset.mcpCopy] || "";
+    if (!text) {
+      toast(btn.dataset.mcpCopy === "deployPrompt" ? "package.json 里没写仓库地址（repository），生成不了部署说明" : "这项配置是空的", "error");
+      return;
+    }
     try {
       await navigator.clipboard.writeText(text);
       $("#mcpCopyFallback")?.remove();
