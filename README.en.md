@@ -10,6 +10,23 @@ Search public works or import comment spreadsheets → qualify high-intent leads
 
 ---
 
+## One-click setup: paste this to your AI
+
+Works with AI tools that can run commands on your computer (Claude Code, Codex, Cursor, WorkBuddy). Copy the block and paste it; the AI installs everything and checks the connection.
+
+```text
+Please set up "AI Lead Radar" on this computer and add it as your MCP tool:
+1. Make sure Node.js 22.19+ is installed; install it if not.
+2. Clone https://github.com/MrHuang003/ai-lead-radar.git and run npm install in it.
+3. Add an MCP server named ai-lead-radar with command: node <clone dir>/src/mcp/server.mjs (local stdio, no key needed).
+4. Call radar_get_status and tell me how many works, comments and leads there are.
+5. Tell me how to open the web UI: run npm start in the clone dir, then open http://127.0.0.1:4173 .
+```
+
+> Everything runs and is stored on your own computer, with no cloud in between. MCP only lets your AI call the workbench; QR login and confirming outgoing messages still happen in the web UI.
+
+---
+
 ## Key Features
 
 - **Local-First Privacy**: All comments, leads, and settings stay on your machine under `data/` (ignored by `.gitignore`).
