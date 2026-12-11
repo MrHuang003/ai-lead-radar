@@ -189,12 +189,15 @@ function readCommentFilters() {
   };
 }
 
-function renderFilterSummary() {
-  const el = $("#filterSummary");
-  if (!el) return;
+function filterSummaryParts() {
   const w = readWorkFilters();
   const c = readCommentFilters();
-  const parts = [];
+  const optText = (id) => {
+    const el = $(`#${id}`);
+    const opt = el?.options[el.selectedIndex];
+    return opt ? opt.dataset.short || opt.textContent : "";
+  };
+  const parts = [optText("workSearchAdapter"), `搜 ${optText("workSearchLimit")}`, `每篇 ${optText("commentLimit")}`];
   if (w.publishDays) parts.push(`作品近 ${w.publishDays} 天`);
   if (w.sortType === "1") parts.push("按点赞");
   if (w.sortType === "2") parts.push("按最新");
@@ -205,7 +208,15 @@ function renderFilterSummary() {
   if (c.locations) parts.push(`归属地 ${c.locations}`);
   if (c.includeWords) parts.push(`含 ${c.includeWords}`);
   if (c.excludeWords) parts.push(`排除 ${c.excludeWords}`);
-  el.textContent = parts.length ? parts.join(" · ") : "未设置，按平台默认结果抓";
+  return parts.filter(Boolean);
+}
+
+function renderFilterSummary() {
+  const el = $("#filterSummary");
+  if (!el) return;
+  el.innerHTML = filterSummaryParts()
+    .map((p) => `<span class="filter-token">${escapeHtml(p)}</span>`)
+    .join("");
 }
 
 function readCollectFilters() {
@@ -270,6 +281,12 @@ function initCollectFilters() {
     el.addEventListener("change", () => saveCollectFilters());
     el.addEventListener("input", () => saveCollectFilters());
   }
+  for (const id of ["workSearchAdapter", "workSearchLimit", "commentLimit"]) {
+    $(`#${id}`)?.addEventListener("change", renderFilterSummary);
+  }
+  $("#collectFiltersClose")?.addEventListener("click", () => {
+    $("#collectFilters").open = false;
+  });
   renderFilterSummary();
 }
 
@@ -289,7 +306,7 @@ async function applyAiFilters(action) {
   if (!touched) return;
   applyCollectFilters(current);
   await saveCollectFilters({ immediate: true });
-  appendAiMessage("ai", `已按你说的改了筛选：${$("#filterSummary").textContent}`);
+  appendAiMessage("ai", `已按你说的改了筛选：${filterSummaryParts().join(" · ")}`);
 }
 
 function fmtDay(value) {
@@ -795,14 +812,53 @@ async function loadState() {
 
 /* ---------------- collect ---------------- */
 
+function setBatchDrop(open) {
+  const drop = $("#batchDrop");
+  if (!drop) return;
+  drop.classList.toggle("open", open);
+  if (open) placeBatchMenu();
+  $("#batchDropBtn").setAttribute("aria-expanded", String(open));
+}
+
+/** 菜单右边放不下就往左挪，免得超出屏幕、撑出横向滚动条 */
+function placeBatchMenu() {
+  const drop = $("#batchDrop");
+  const menu = $("#batchMenu");
+  if (!drop || !menu) return;
+  const btnRect = drop.getBoundingClientRect();
+  if (!btnRect.width) return;
+  const viewport = document.documentElement.clientWidth;
+  const width = Math.min(400, viewport - 32);
+  let left = 0;
+  if (btnRect.left + width > viewport - 16) left = Math.max(16, viewport - 16 - width) - btnRect.left;
+  menu.style.left = `${left}px`;
+}
+
+function initBatchDrop() {
+  window.addEventListener("resize", debounce(placeBatchMenu, 80));
+  $("#batchDropBtn")?.addEventListener("click", () => setBatchDrop(!$("#batchDrop").classList.contains("open")));
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("#batchDrop")) setBatchDrop(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") setBatchDrop(false);
+  });
+  // 点了批次里的按钮就收起菜单
+  $("#batchList")?.addEventListener("click", (event) => {
+    if (event.target.closest("button[data-action]")) setBatchDrop(false);
+  });
+}
+
 function renderBatches() {
   const list = $("#batchList");
+  const count = $("#batchDropCount");
+  if (count) count.textContent = String(state.batches.length);
   if (!state.batches.length) {
     list.innerHTML = `
       <div class="empty">
         <div class="empty-mark">01</div>
         <h3>还没有采集过</h3>
-        <p>上面输入一个词，先从 3 条视频、每条 30 条评论试一轮。</p>
+        <p>在上面输入一个词，先从 3 条视频、每条 30 条评论试一轮。</p>
       </div>`;
     return;
   }
@@ -913,6 +969,7 @@ async function quickRun() {
   $("#workSearchAdapter").value = $("#quickAdapter").value || preferredSearchAdapter();
   syncSelectLabel($("#workSearchAdapter"));
   $("#commentLimit").value = $("#quickCommentLimit").value;
+  syncSelectLabel($("#commentLimit"));
   const button = $("#quickRunBtn");
   const idleLabel = button.textContent;
   button.disabled = true;
@@ -2459,8 +2516,42 @@ function closeAllSelects(except) {
   });
 }
 
+/** 筛选面板里的下拉换成苹果分段按钮：原生 select 仍是数据来源，按钮只负责显示和点选 */
+function syncSegSelect(select) {
+  let seg = select.nextElementSibling;
+  if (!seg || !seg.classList.contains("seg")) {
+    seg = document.createElement("div");
+    seg.className = "seg";
+    seg.setAttribute("role", "radiogroup");
+    select.after(seg);
+    seg.addEventListener("click", (event) => {
+      event.preventDefault();
+      const btn = event.target.closest("button[data-value]");
+      if (!btn || select.value === btn.dataset.value) return;
+      select.value = btn.dataset.value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      syncSegSelect(select);
+    });
+  }
+  seg.innerHTML = [...select.options]
+    .map((opt) => {
+      const on = opt.value === select.value;
+      return `<button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-value="${escapeHtml(opt.value)}">${escapeHtml(opt.dataset.short || opt.textContent)}</button>`;
+    })
+    .join("");
+}
+
+function initSegSelects() {
+  $$("select.seg-select").forEach(syncSegSelect);
+}
+
 function syncSelectLabel(select) {
   if (!select) return;
+  if (select.classList.contains("seg-select")) {
+    syncSegSelect(select);
+    renderFilterSummary();
+    return;
+  }
   const wrap = select.closest(".maitian-select");
   if (!wrap) return;
   const label = wrap.querySelector(".ms-label");
@@ -2470,7 +2561,7 @@ function syncSelectLabel(select) {
 
 function initCustomSelects() {
   $$("select").forEach((select) => {
-    if (select.closest(".maitian-select") || select.classList.contains("lead-status-select")) return;
+    if (select.closest(".maitian-select") || select.classList.contains("lead-status-select") || select.classList.contains("seg-select")) return;
 
     const searchable = select.dataset.msSearch === "1";
     const grouped = select.dataset.msGroup === "1";
@@ -3298,7 +3389,9 @@ function bindEvents() {
 async function boot() {
   bindEvents();
   initCustomSelects();
+  initSegSelects();
   initCollectFilters();
+  initBatchDrop();
   try {
     await loadState();
     await Promise.all([loadWorks(), loadComments()]);
@@ -3370,6 +3463,7 @@ async function runAiActions(actions) {
         $("#workSearchAdapter").value = preferredSearchAdapter();
         syncSelectLabel($("#workSearchAdapter"));
         $("#commentLimit").value = String(action.commentLimit || 30);
+        syncSelectLabel($("#commentLimit"));
         await applyAiFilters(action);
         if (type === "search_works") {
           await startWorksSearch({ preventDefault() {} });

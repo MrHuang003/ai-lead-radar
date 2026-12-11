@@ -68,39 +68,43 @@
             <p class="hero-sub">搜索同行作品入库，Shift 连选后批量采评论、自动去重</p>
             <form class="search-bar" id="worksSearchForm">
               <input id="keywordInput" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
-              <div class="search-options">
-                <label>数据源
-                  <select id="workSearchAdapter">
-                    <option value="tikhub">TikHub（抖音+小红书）</option>
-                    <option value="local" selected>本地浏览器插件（抖音+小红书）</option>
-                  </select>
-                </label>
-                <label>搜作品数
-                  <select id="workSearchLimit">
-                    <option value="10">10 篇</option>
-                    <option value="20" selected>20 篇</option>
-                    <option value="50">50 篇</option>
-                    <option value="100">100 篇</option>
-                  </select>
-                </label>
-                <label>每篇评论
-                  <select id="commentLimit">
-                    <option value="30" selected>30 条</option>
-                    <option value="50">50 条</option>
-                    <option value="100">100 条</option>
-                  </select>
-                </label>
-              </div>
               <button class="primary-btn" type="submit" id="searchWorksBtn">仅搜作品</button>
               <button class="ghost-btn" type="button" id="quickCollectBtn" title="搜 3 条视频并立刻采评论加挑客">一步快扫</button>
             </form>
             <details class="filter-panel" id="collectFilters">
-              <summary>筛选条件 <span class="filter-summary" id="filterSummary">未设置，按平台默认结果抓</span></summary>
+              <summary><span class="filter-head"><svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>筛选条件</span><span class="filter-summary" id="filterSummary"></span><span class="filter-hint">点开修改</span><svg class="filter-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+              <div class="filter-body">
+              <div class="filter-group">
+                <div class="filter-title">采集范围</div>
+                <div class="filter-row">
+                  <label>数据源
+                    <select id="workSearchAdapter" class="seg-select">
+                      <option value="local" selected data-short="本地浏览器插件">本地浏览器插件（抖音+小红书）</option>
+                      <option value="tikhub" data-short="TikHub">TikHub（抖音+小红书）</option>
+                    </select>
+                  </label>
+                  <label>搜作品数
+                    <select id="workSearchLimit" class="seg-select">
+                      <option value="10">10 篇</option>
+                      <option value="20" selected>20 篇</option>
+                      <option value="50">50 篇</option>
+                      <option value="100">100 篇</option>
+                    </select>
+                  </label>
+                  <label>每篇评论
+                    <select id="commentLimit" class="seg-select">
+                      <option value="30" selected>30 条</option>
+                      <option value="50">50 条</option>
+                      <option value="100">100 条</option>
+                    </select>
+                  </label>
+                </div>
+              </div>
               <div class="filter-group">
                 <div class="filter-title">搜作品时</div>
                 <div class="filter-row">
                   <label>发布时间
-                    <select id="fWorkDays">
+                    <select id="fWorkDays" class="seg-select">
                       <option value="0">不限</option>
                       <option value="1">近 1 天</option>
                       <option value="3">近 3 天</option>
@@ -110,14 +114,14 @@
                     </select>
                   </label>
                   <label>排序
-                    <select id="fWorkSort">
+                    <select id="fWorkSort" class="seg-select">
                       <option value="0" selected>综合</option>
                       <option value="1">最多点赞</option>
                       <option value="2">最新发布</option>
                     </select>
                   </label>
                   <label>类型
-                    <select id="fWorkType">
+                    <select id="fWorkType" class="seg-select">
                       <option value="0" selected>不限</option>
                       <option value="1">只要视频</option>
                       <option value="2">只要图文</option>
@@ -132,7 +136,7 @@
                 <div class="filter-title">采评论时</div>
                 <div class="filter-row">
                   <label>评论时间
-                    <select id="fCommentDays">
+                    <select id="fCommentDays" class="seg-select">
                       <option value="0" selected>不限</option>
                       <option value="1">近 1 天</option>
                       <option value="3">近 3 天</option>
@@ -152,7 +156,9 @@
                   </label>
                 </div>
               </div>
-              <p class="filter-note">抖音评论接口没有排序选项，抓的是平台默认顺序（一般热门在前）；小红书评论按最新在前抓。开了评论筛选后，TikHub 会多翻几页补够条数，每篇最多扫约 500 条，费用会比不筛高。排序和类型只有 TikHub 通道支持；本地浏览器插件通道拿不到发布时间、评论数和归属地，这几项不生效。数据源选一个通道就同时搜抖音和小红书，每个平台各取「搜作品数」篇，TikHub 费用约是单平台的两倍。条件自动保存，「一步快扫」、首页快捷开始、AI 助手、MCP 工具和评论监控都按这里的条件抓。</p>
+              <details class="filter-note"><summary>各通道支持哪些条件？</summary><p>抖音评论接口没有排序选项，抓的是平台默认顺序（一般热门在前）；小红书评论按最新在前抓。开了评论筛选后，TikHub 会多翻几页补够条数，每篇最多扫约 500 条，费用会比不筛高。排序和类型只有 TikHub 通道支持；本地浏览器插件通道拿不到发布时间、评论数和归属地，这几项不生效。数据源选一个通道就同时搜抖音和小红书，每个平台各取「搜作品数」篇，TikHub 费用约是单平台的两倍。条件自动保存，「一步快扫」、首页快捷开始、AI 助手、MCP 工具和评论监控都按这里的条件抓。</p></details>
+              <div class="filter-foot"><span>搜作品时、采评论时两组条件改了自动保存</span><button class="primary-btn small" type="button" id="collectFiltersClose">收起</button></div>
+              </div>
             </details>
             <div class="hero-foot">
               <span>点第一行再按 Shift 点末行可连选</span>
@@ -181,6 +187,13 @@
               <button class="chip active" data-synced="">全部作品</button>
               <button class="chip" data-synced="no">待采评论</button>
               <button class="chip" data-synced="yes">已采评论</button>
+              <div class="batch-drop" id="batchDrop">
+                <button class="chip batch-drop-btn" type="button" id="batchDropBtn" aria-haspopup="true" aria-expanded="false">最近批次 <span id="batchDropCount">0</span><svg class="filter-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                <div class="batch-menu" id="batchMenu">
+                  <div class="batch-menu-head">点一批，继续让 AI 挑客户或拆爆款</div>
+                  <div class="batch-list" id="batchList"></div>
+                </div>
+              </div>
             </div>
             <div class="works-actions">
               <input class="mini-search" id="workFilterInput" type="search" placeholder="筛选作品标题或关键词" />
@@ -206,11 +219,6 @@
             </table>
           </div>
 
-          <div class="section-head" style="margin-top:28px">
-            <h2>最近的采集批次</h2>
-            <span class="section-note">点一批，继续让 AI 挑客户或拆爆款</span>
-          </div>
-          <div class="batch-list" id="batchList"></div>
         </section>
 
         <section class="view hidden" id="view-comments">
