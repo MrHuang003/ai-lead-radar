@@ -4273,6 +4273,12 @@ function bindAiPanel() {
     event.stopPropagation();
     applyCollapsed(!panel.classList.contains("collapsed"));
   });
+  // 收起后整栏消失，从顶栏右边的「AI 助手」打开
+  $("#aiOpenBtn")?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    applyCollapsed(false);
+    setTimeout(() => $("#aiInput")?.focus({ preventScroll: true }), 340);
+  });
   // 浮层模式下：点面板外面或按 Esc 收起
   document.addEventListener("click", (event) => {
     if (!compactMq.matches || panel.classList.contains("collapsed")) return;
