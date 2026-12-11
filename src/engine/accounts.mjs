@@ -19,7 +19,17 @@ import {
   sendsToday,
 } from "../db/index.mjs";
 import { dyStatus } from "../../lib/dy.mjs";
-import { DY_HOME, dyQrState, xhsQrState, ensureXhsService, xhsCall, stopDyBrowser } from "../../lib/qr-login.mjs";
+import {
+  DY_HOME,
+  dyQrState,
+  xhsQrState,
+  ensureXhsService,
+  xhsCall,
+  stopDyBrowser,
+  startXhsBrowserLogin,
+  xhsBrowserLoginState,
+  xhsDefaultCookiesPath,
+} from "../../lib/qr-login.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ACCOUNTS_DIR = path.resolve(rootDir, process.env.RADAR_ACCOUNTS_DIR || path.join("data", "accounts"));
@@ -66,10 +76,63 @@ export async function loginQr(platform, slot, { refresh = false } = {}) {
     const account = upsertAccount({ platform, slot: n, uid: st.userId || "", loginStatus: "ok" });
     return { loggedIn: true, account };
   }
+  // 用浏览器登录成功的：直接登记，不再去工具那里取码
+  const viaBrowser = xhsBrowserLoginState(xhsCookiesFile(n));
+  if (viaBrowser && viaBrowser.state === "ok" && !refresh) {
+    if (!viaBrowser.registered) {
+      viaBrowser.registered = true;
+      await restartXhsService(rt);
+    }
+    const account = upsertAccount({ platform, slot: n, loginStatus: "ok" });
+    return { loggedIn: true, account };
+  }
   const state = await xhsQrState(settings, { refresh, endpoint: rt.endpoint, cookiesPath: rt.cookiesPath });
   if (!state.loggedIn) return state;
   const account = upsertAccount({ platform, slot: n, nickname: state.nickname || "", loginStatus: "ok" });
   return { loggedIn: true, account };
+}
+
+function xhsCookiesFile(slot) {
+  return slot === 1 ? xhsDefaultCookiesPath() : accountRuntime("xhs", slot).cookiesPath;
+}
+
+/** 工具启动时才读登录文件：换了文件要重启这个号的小红书服务 */
+async function restartXhsService(rt) {
+  try {
+    const port = new URL(rt.endpoint).port || "18060";
+    const { execFileSync } = await import("node:child_process");
+    if (process.platform === "win32") {
+      const out = execFileSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8", windowsHide: true });
+      const pid = out
+        .split(/\r?\n/)
+        .map((l) => l.trim().split(/\s+/))
+        .find((c) => c[1] && c[1].endsWith(`:${port}`) && c[3] === "LISTENING")?.[4];
+      if (pid) execFileSync("taskkill", ["/PID", pid, "/T", "/F"], { windowsHide: true, stdio: "ignore" });
+    }
+  } catch {
+    /* 没在跑 */
+  }
+  await ensureXhsService(getSettings(), rt);
+}
+
+/** 小红书被拦（安全验证）：打开真浏览器让人自己过验证、扫码登录，成功后存成这个号的登录文件 */
+export async function startXhsLoginBrowser(slot) {
+  const n = clampSlots(slot);
+  const profile = path.join(ACCOUNTS_DIR, "xhs", `slot-${n}`, "browser");
+  const run = await startXhsBrowserLogin({ profile, cookiesPath: xhsCookiesFile(n) });
+  return { state: run.state, message: run.message };
+}
+
+export async function xhsLoginBrowserStatus(slot) {
+  const n = clampSlots(slot);
+  const run = xhsBrowserLoginState(xhsCookiesFile(n));
+  if (!run) return { state: "none" };
+  if (run.state === "ok" && !run.registered) {
+    run.registered = true;
+    await restartXhsService(accountRuntime("xhs", n));
+    upsertAccount({ platform: "xhs", slot: n, loginStatus: "ok" });
+  }
+  return { state: run.state, message: run.message };
 }
 
 /** 现在去平台查一次这个号还登没登着，结果写回账号表 */

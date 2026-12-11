@@ -16,6 +16,7 @@ export function createMonitorsRouter({ scheduler, newJob, logJob, finishJob, fai
       const monitor = scheduler.createMonitor({
         type: req.body?.type || "keyword_radar",
         platform: req.body?.platform || "douyin",
+        channel: req.body?.channel || "local",
         target: req.body?.target || "",
         cronExpr: req.body?.cronExpr || "every:60m",
         enabled: req.body?.enabled !== false,

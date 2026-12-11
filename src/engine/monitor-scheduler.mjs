@@ -9,27 +9,46 @@ import {
 import { getAdapter } from "../adapters/registry.mjs";
 import { runChunkedScoringPipeline } from "./ai-pipeline.mjs";
 
+/** 监控用哪个适配器：平台 × 通道 */
+export const MONITOR_ADAPTERS = {
+  douyin: { local: "douyin-dy", tikhub: "tikhub-douyin" },
+  xhs: { local: "xhs-mcp", tikhub: "tikhub-xhs" },
+};
+
+/**
+ * 解析作品链接：抖音 /video/123、/note/123、?modal_id=123；小红书 /explore/<id>、/discovery/item/<id>（带 xsec_token）。
+ * 短链接（v.douyin.com、xhslink.com）要先在浏览器打开，复制地址栏里的完整链接。
+ */
 export function parseWorkTarget(target, platform = "douyin") {
   const raw = String(target || "").trim();
   if (!raw) return null;
+  if (/v\.douyin\.com|xhslink\.com/i.test(raw)) {
+    throw new Error("这是分享短链接，先在浏览器里打开它，再把地址栏里的完整链接贴进来。");
+  }
   if (raw.includes(":") && !raw.startsWith("http")) {
     const [plat, ...rest] = raw.split(":");
-    return { platform: plat, platformWorkId: rest.join(":"), workId: raw, workUrl: "" };
+    return { platform: plat, platformWorkId: rest.join(":"), workId: raw, workUrl: "", xsecToken: "" };
   }
-  const dyMatch = /\/video\/(\d+)/.exec(raw);
+  const dyMatch = /douyin\.com\/(?:video|note)\/(\d+)/.exec(raw) || /[?&]modal_id=(\d+)/.exec(raw);
   if (dyMatch) {
-    return {
-      platform: "douyin",
-      platformWorkId: dyMatch[1],
-      workId: `douyin:${dyMatch[1]}`,
-      workUrl: raw,
-    };
+    return { platform: "douyin", platformWorkId: dyMatch[1], workId: `douyin:${dyMatch[1]}`, workUrl: raw, xsecToken: "" };
+  }
+  const xhsMatch = /xiaohongshu\.com\/(?:explore|discovery\/item)\/([0-9a-z]+)/i.exec(raw);
+  if (xhsMatch) {
+    let xsecToken = "";
+    try {
+      xsecToken = new URL(raw).searchParams.get("xsec_token") || "";
+    } catch {
+      /* 不是完整网址 */
+    }
+    return { platform: "xhs", platformWorkId: xhsMatch[1], workId: `xhs:${xhsMatch[1]}`, workUrl: raw, xsecToken };
   }
   return {
     platform,
     platformWorkId: raw,
     workId: `${platform}:${raw}`,
     workUrl: raw.startsWith("http") ? raw : "",
+    xsecToken: "",
   };
 }
 
@@ -95,19 +114,26 @@ export class MonitorScheduler {
     return db.prepare("SELECT * FROM monitors WHERE id = ?").get(id) || null;
   }
 
-  createMonitor({ type, platform = "douyin", target, cronExpr = "every:60m", enabled = 1 }) {
+  createMonitor({ type, platform = "douyin", channel = "local", target, cronExpr = "every:60m", enabled = 1 }) {
     if (!["keyword_radar", "work_comments"].includes(type)) {
       throw new Error("监控类型仅支持 keyword_radar 或 work_comments。");
     }
     const cleanTarget = String(target || "").trim();
     if (!cleanTarget) throw new Error("监控目标（关键词或作品链接）不能为空。");
+    // 作品链接以链接里的平台为准
+    if (type === "work_comments") {
+      const parsed = parseWorkTarget(cleanTarget, platform);
+      if (parsed && MONITOR_ADAPTERS[parsed.platform]) platform = parsed.platform;
+    }
+    if (!MONITOR_ADAPTERS[platform]) throw new Error("平台只支持抖音或小红书。");
+    if (!["local", "tikhub"].includes(channel)) throw new Error("通道只支持本地浏览器或 TikHub。");
 
     const db = getDb();
     const id = `mon_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     db.prepare(
-      `INSERT INTO monitors (id, type, platform, target, cron_expr, enabled, last_run_at, last_status)
-       VALUES (?, ?, ?, ?, ?, ?, NULL, 'ready')`,
-    ).run(id, type, String(platform || "douyin"), cleanTarget, String(cronExpr || "every:60m"), enabled ? 1 : 0);
+      `INSERT INTO monitors (id, type, platform, channel, target, cron_expr, enabled, last_run_at, last_status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'ready')`,
+    ).run(id, type, platform, channel, cleanTarget, String(cronExpr || "every:60m"), enabled ? 1 : 0);
     return this.getMonitor(id);
   }
 
@@ -149,9 +175,14 @@ export class MonitorScheduler {
     const startedAt = new Date().toISOString();
 
     try {
-      const adapterId = monitor.platform === "douyin" ? "douyin-dy" : monitor.platform;
+      const platform = MONITOR_ADAPTERS[monitor.platform] ? monitor.platform : "douyin";
+      const channel = monitor.channel === "tikhub" ? "tikhub" : "local";
+      const adapterId = MONITOR_ADAPTERS[platform][channel];
       const adapter = this.adapterResolver(adapterId);
       if (!adapter) throw new Error(`找不到平台适配器：${adapterId}`);
+      if (channel === "tikhub" && !String(getSettings().tikhubApiKey || "").trim()) {
+        throw new Error("这个监控选的是 TikHub，但设置里还没填 TikHub Key。");
+      }
 
       // 用工作台里存的默认筛选（作品页「筛选条件」面板）
       const settings = getSettings();
@@ -164,11 +195,12 @@ export class MonitorScheduler {
         const accept = makeCommentPredicate(commentFilters, Date.now(), { skipLocation: !raw.some((c) => c.ipLocation) });
         return raw.filter(accept);
       };
-      const fetchFiltered = async (platformWorkId, limit) =>
+      const fetchFiltered = async (platformWorkId, limit, xsecToken = "") =>
         filterComments(
           await adapter.fetchComments({
             platformWorkId,
             limit,
+            xsecToken,
             accept: commentFilterOn ? makeCommentPredicate(commentFilters) : null,
           }),
         );
@@ -212,7 +244,7 @@ export class MonitorScheduler {
         ]);
         worksFound = 1;
         onProgress({ phase: "增量采评论", message: `拉取作品 ${parsed.platformWorkId} 最新评论`, percent: 25 });
-        const comments = await fetchFiltered(parsed.platformWorkId, 50);
+        const comments = await fetchFiltered(parsed.platformWorkId, 50, parsed.xsecToken);
         const stat = upsertComments(comments);
         fetchedComments = stat.total;
         insertedComments = stat.inserted;

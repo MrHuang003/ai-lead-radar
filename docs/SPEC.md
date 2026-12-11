@@ -328,6 +328,18 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 | `POST /api/accounts/:id/check` | 去平台查一次登录是否有效 |
 | `DELETE /api/accounts/:id` | 解除登记；第 2 个号起连本地登录文件一起删 |
 | `POST /api/leads/:id/confirm` | 新增 `action`（dm/reply），默认平台第一个可用动作；所有号额度都满时返回 429 |
+| `POST /api/login/xhs-browser` | `{ slot }` 小红书被安全验证拦住时，打开看得见的 Chrome（资料目录 `data/accounts/xhs/slot-N/browser`），人工过验证并扫码登录 |
+| `GET /api/login/xhs-browser?slot=N` | 浏览器登录进度：`waiting` / `ok` / `error`；`ok` 时已把 cookie 写成该号的 `cookies.json`（保留原 `seed`，覆盖前留 `.bak-时间戳`），重启该号服务并登记 |
+
+- 小红书取码 45 秒没返回，按被安全验证拦住处理，`/api/login/qr/xhs` 返回 `{ ok, blocked: true }`，前端先弹提示，用户确认后才开浏览器。
+- 浏览器登录判定：有 `id_token` cookie，且页面侧栏没有「登录」按钮；登录成功后自动关浏览器。10 分钟没登上或浏览器被关，返回 `error`。
+
+### 5.3 评论监控通道
+
+- `monitors` 新增 `channel`：`local`（默认，本地浏览器，不花钱）/ `tikhub`（按次扣费）。
+- 适配器：抖音 local=`douyin-dy`、tikhub=`tikhub-douyin`；小红书 local=`xhs-mcp`、tikhub=`tikhub-xhs`。选 TikHub 但没填 Key 时直接报错。
+- 作品链接自动认平台：抖音 `/video/`、`/note/`、`modal_id`；小红书 `/explore/`、`/discovery/item/`，链接里的 `xsec_token` 一起带给适配器。分享短链接（v.douyin.com、xhslink.com）提示先打开再复制完整链接。
+- `POST /api/monitors` 新增 `channel`；作品监控以链接里的平台为准。
 
 ---
 

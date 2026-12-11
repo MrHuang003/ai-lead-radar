@@ -393,13 +393,21 @@
             <div class="toolbar" style="margin-bottom:12px">
               <div>
                 <h2 style="margin:0">定时雷达与评论增量监控</h2>
-                <p class="panel-note" style="margin:4px 0 0">按周期只抓增量新评论并自动挑客，重复运行不重复入库、不重复提醒。</p>
+                <p class="panel-note" style="margin:4px 0 0">按周期只抓增量新评论并自动挑客，重复运行不重复入库、不重复提醒。每个任务自己选走本地浏览器还是 TikHub；关键词雷达每次要搜 5 篇作品，走 TikHub 花得多，建议用本地。</p>
               </div>
             </div>
             <div class="works-actions" style="margin-bottom:14px">
               <select class="mini-select" id="monType">
                 <option value="keyword_radar">关键词雷达</option>
                 <option value="work_comments">指定作品评论监控</option>
+              </select>
+              <select class="mini-select" id="monPlatform" title="贴作品链接时会按链接自动认平台">
+                <option value="douyin">抖音</option>
+                <option value="xhs">小红书</option>
+              </select>
+              <select class="mini-select" id="monChannel" title="走 TikHub 每次都按次扣费，关键词雷达每次搜 5 篇，花得多">
+                <option value="local">本地浏览器（不花钱）</option>
+                <option value="tikhub">TikHub（按次扣费）</option>
               </select>
               <input class="mini-search" id="monTarget" type="text" placeholder="填关键词或作品链接" style="flex:1;min-width:120px" />
               <select class="mini-select" id="monCron">
@@ -776,6 +784,14 @@
             <div class="qr-wait" id="acctQrWait">正在取二维码…</div>
           </div>
           <div class="acct-qr-state" id="acctQrState">准备中</div>
+          <div class="acct-block hidden" id="acctQrBlock">
+            <b>小红书要先验证一下身份</b>
+            <p>小红书把这台电脑的登录拦下了，二维码出不来。点「打开浏览器」，会弹出一个浏览器窗口：页面上有滑块就拖一下，要求扫码验证就用手机扫，然后在同一个窗口里直接扫码登录。登录成功后浏览器会自动关掉，这里显示登记好了。</p>
+            <div class="acct-block-actions">
+              <button class="ghost-btn small" id="acctQrBlockCancel">先不弄</button>
+              <button class="primary-btn small" id="acctQrBlockOk">打开浏览器</button>
+            </div>
+          </div>
         </div>
         <div class="modal-foot">
           <button class="ghost-btn" data-close-acctqr="1">先扫到这里</button>

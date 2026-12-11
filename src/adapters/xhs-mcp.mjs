@@ -1,5 +1,6 @@
 import { BaseSourceAdapter } from "./base.mjs";
 import { getSettings } from "../db/index.mjs";
+import { ensureXhsService } from "../../lib/qr-login.mjs";
 
 const DEFAULT_XHS_MCP_URL = "http://127.0.0.1:18060/mcp";
 
@@ -32,6 +33,14 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
 
   async callMcpTool(toolName, args = {}) {
     const endpoint = this.getEndpoint();
+    // 本机服务没开就后台静默拉起（和扫码登录同一套）；连不上远端地址时照旧报错
+    if (!this.customEndpoint) {
+      try {
+        await ensureXhsService(getSettings());
+      } catch {
+        /* 下面的请求会给出具体错误 */
+      }
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 25_000);
     try {
@@ -141,9 +150,9 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
     return results;
   }
 
-  async fetchComments({ platformWorkId, limit = 50 }) {
+  async fetchComments({ platformWorkId, limit = 50, xsecToken: givenToken = "" }) {
     const noteId = String(platformWorkId || "").trim();
-    const xsecToken = this.xsecTokenCache.get(noteId) || "";
+    const xsecToken = givenToken || this.xsecTokenCache.get(noteId) || "";
     const data = await this.callMcpTool("get_feed_detail", {
       feed_id: noteId,
       note_id: noteId,

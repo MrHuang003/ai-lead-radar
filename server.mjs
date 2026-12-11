@@ -52,6 +52,8 @@ import {
   accountsOverview,
   pickAccount,
   accountRuntime,
+  startXhsLoginBrowser,
+  xhsLoginBrowserStatus,
 } from "./src/engine/accounts.mjs";
 import { getAccount, updateAccount } from "./src/db/index.mjs";
 import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
@@ -590,6 +592,25 @@ app.get("/api/login/qr/:platform", async (req, res) => {
     return res.json({ ok: true, ...state });
   } catch (error) {
     res.json({ ok: false, error: error.message });
+  }
+});
+
+// 小红书被安全验证拦住：用户确认后打开真浏览器，自己过验证、扫码登录
+app.post("/api/login/xhs-browser", async (req, res) => {
+  try {
+    res.json({ ok: true, ...(await startXhsLoginBrowser(Number(req.body?.slot) || 1)) });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.get("/api/login/xhs-browser", async (req, res) => {
+  try {
+    const st = await xhsLoginBrowserStatus(Number(req.query.slot) || 1);
+    if (st.state === "ok") sendEngine.retryWaiting();
+    res.json({ ok: true, ...st });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
   }
 });
 

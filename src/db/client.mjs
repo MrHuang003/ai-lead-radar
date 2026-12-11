@@ -84,6 +84,7 @@ export function getDb(customPath) {
   const db = new DatabaseSync(targetPath);
   db.exec(fs.readFileSync(schemaPath, "utf8"));
   ensureColumn(db, "send_logs", "action", "TEXT NOT NULL DEFAULT 'dm'"); // dm 私信 / reply 回复评论
+  ensureColumn(db, "monitors", "channel", "TEXT NOT NULL DEFAULT 'local'"); // 监控走哪条通道：local 本地 / tikhub
   dbInstance = db;
   currentDbPath = targetPath;
 

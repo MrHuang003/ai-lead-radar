@@ -1965,12 +1965,17 @@ function renderAcctQrModal(view) {
     (run.chain ? "扫完自动出下一个。" : "");
   const img = $("#acctQrImg");
   const wait = $("#acctQrWait");
+  const blocked = view.kind === "blocked" || view.kind === "browser";
+  $("#acctQrBlock").classList.toggle("hidden", view.kind !== "blocked");
+  $("#acctQrText").classList.toggle("hidden", blocked);
+  img.closest(".acct-qr-box").classList.toggle("hidden", view.kind === "blocked");
+  $("#acctQrRefresh").classList.toggle("hidden", blocked);
   img.classList.toggle("hidden", view.kind !== "qr");
   wait.classList.toggle("hidden", view.kind === "qr");
   if (view.kind === "qr" && img.getAttribute("src") !== view.qr) img.src = view.qr;
   if (view.text) wait.textContent = view.text;
   $("#acctQrVerify").classList.toggle("hidden", view.kind !== "verify");
-  const labels = { ok: "登记好了", error: "出错了", verify: "要过验证", loading: "准备中" };
+  const labels = { ok: "登记好了", error: "出错了", verify: "要过验证", loading: "准备中", blocked: "被小红书拦了", browser: "在浏览器里操作" };
   const st = $("#acctQrState");
   st.dataset.state = view.kind;
   st.textContent = view.kind === "qr" ? (view.scanned ? "已扫码，请在手机上确认" : "等你扫码，二维码过期会自动换新") : labels[view.kind] || "准备中";
@@ -1987,6 +1992,7 @@ async function pollAcctQr({ refresh = false } = {}) {
     else if (res.loggedIn) view = { kind: "ok", text: "登记好了" };
     else if (res.qr) view = { kind: "qr", qr: res.qr, scanned: res.scanned };
     else if (res.verify) view = { kind: "verify", text: "抖音要先过一下滑块验证，点「打开验证窗口」拖一下就好" };
+    else if (res.blocked) view = { kind: "blocked" };
     else view = { kind: "loading", text: "正在取二维码…" };
   } catch (error) {
     view = { kind: "error", text: error.message };
@@ -2012,8 +2018,51 @@ async function pollAcctQr({ refresh = false } = {}) {
     else closeAcctQr();
     return;
   }
+  // 被拦了：停下来等用户点「打开浏览器」，不再反复取码
+  if (view.kind === "blocked") return;
   const delay = view.kind === "error" ? 10_000 : ACCT_PLATFORMS[run.p].interval;
   run.timer = setTimeout(() => pollAcctQr(), delay);
+}
+
+async function startXhsBrowser() {
+  const run = acctQr.run;
+  if (!run) return;
+  const btn = $("#acctQrBlockOk");
+  btn.disabled = true;
+  try {
+    const res = await api("/api/login/xhs-browser", { method: "POST", body: { slot: run.slot } });
+    renderAcctQrModal({ kind: "browser", text: res.message || "浏览器已打开" });
+    pollXhsBrowser();
+  } catch (error) {
+    renderAcctQrModal({ kind: "error", text: error.message });
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function pollXhsBrowser() {
+  const run = acctQr.run;
+  if (!run || run.stopped) return;
+  let res;
+  try {
+    res = await api(`/api/login/xhs-browser?slot=${run.slot}`);
+  } catch (error) {
+    res = { state: "waiting", message: error.message };
+  }
+  if (run.stopped || acctQr.run !== run) return;
+  if (res.state === "ok") {
+    // 登录已存好：走一遍正常取码，接口会直接返回已登录并登记
+    renderAcctQrModal({ kind: "loading", text: "登录成功，正在登记…" });
+    pollAcctQr();
+    return;
+  }
+  if (res.state === "error") {
+    renderAcctQrModal({ kind: "blocked" });
+    toast(res.message || "浏览器登录没成功", "error");
+    return;
+  }
+  renderAcctQrModal({ kind: "browser", text: res.message || "等你在浏览器里操作" });
+  run.timer = setTimeout(pollXhsBrowser, 3000);
 }
 
 function openAcctQr(p, slot, chain = false) {
@@ -2148,6 +2197,8 @@ function bindQrCards() {
     renderAcctQrModal({ kind: "loading", text: "正在换新二维码…" });
     pollAcctQr({ refresh: true });
   });
+  $("#acctQrBlockOk")?.addEventListener("click", startXhsBrowser);
+  $("#acctQrBlockCancel")?.addEventListener("click", closeAcctQr);
   $("#acctQrSkip")?.addEventListener("click", () => {
     const run = acctQr.run;
     if (!run) return;
@@ -2181,7 +2232,8 @@ async function loadMonitors() {
       .map(
         (m) => `
         <tr>
-          <td><span class="plat-tag ${m.type === "keyword_radar" ? "" : "csv"}">${m.type === "keyword_radar" ? "关键词雷达" : "评论监控"}</span></td>
+          <td><span class="plat-tag ${m.type === "keyword_radar" ? "" : "csv"}">${m.type === "keyword_radar" ? "关键词雷达" : "评论监控"}</span>
+            <div class="work-kw-sub">${m.platform === "xhs" ? "小红书" : "抖音"} · ${m.channel === "tikhub" ? "TikHub" : "本地"}</div></td>
           <td class="comment-content-cell">${escapeHtml(m.target)}</td>
           <td>${escapeHtml(m.cron_expr)}</td>
           <td>${escapeHtml(m.last_status || "未运行")}${m.last_run_at ? `<div class="work-kw-sub">${fmtDate(m.last_run_at)}</div>` : ""}</td>
@@ -2211,6 +2263,8 @@ async function addMonitor() {
       method: "POST",
       body: {
         type: $("#monType").value,
+        platform: $("#monPlatform").value,
+        channel: $("#monChannel").value,
         target,
         cronExpr: $("#monCron").value,
       },
