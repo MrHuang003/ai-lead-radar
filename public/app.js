@@ -471,7 +471,7 @@ function renderAccountBoard() {
           if (a.loginStatus !== "ok") tag = '<span class="badge warn dot">登录过期</span>';
           else if (a.limitedToday) tag = '<span class="badge crit dot">今天被限流</span>';
           else if (full) tag = '<span class="badge mute">今日已满</span>';
-          else if (a.current) tag = '<span class="badge good dot">正在用</span>';
+          else if (a.current) tag = '<span class="badge biz dot">正在用</span>';
           else tag = '<span class="badge mute">排队轮换</span>';
           const foot =
             a.loginStatus !== "ok"
@@ -625,7 +625,7 @@ function renderMagpieUi() {
   const connected = m.status === "ok" && isMagpieBase($("#setApiBase").value);
   applyBtn.disabled = connected || probing;
   applyBtn.classList.toggle("is-done", connected);
-  applyBtn.textContent = connected ? "已接入 ✓" : probing ? "检测中…" : "接入 Magpie";
+  applyBtn.textContent = connected ? "已接入" : probing ? "检测中…" : "接入 Magpie";
   applyBtn.title = connected
     ? "当前正在走本机 Magpie 网关"
     : "把 API 地址设为本机 Magpie 网关、清空 Key；「用哪个」保持你当前的选择";
@@ -2035,7 +2035,7 @@ async function saveSettings({ silent = false } = {}) {
         feishuAppSecret: $("#setFeishuAppSecret")?.value || "",
         feishuBitableAppToken: $("#setFeishuAppToken")?.value || "",
         feishuBitableTableId: $("#setFeishuTableId")?.value || "",
-        xhsMcpUrl: $("#setXhsMcpUrl")?.value || "",
+        ...($("#setXhsMcpUrl") ? { xhsMcpUrl: $("#setXhsMcpUrl").value || "" } : {}),
         xhsMcpExe: $("#setXhsMcpExe")?.value || "",
         tikhubApiKey: $("#setTikhubApiKey")?.value || "",
         tikhubApiBase: $("#setTikhubApiBase")?.value || "https://api.tikhub.io",
@@ -2049,8 +2049,8 @@ async function saveSettings({ silent = false } = {}) {
     state.providers = providers;
     updateStatusBar();
     refreshXhsStatus();
-    setAutoSaveHint("✓ 已自动保存", "saved");
-    if (!silent) toast("✓ 已自动保存");
+    setAutoSaveHint("已自动保存", "saved");
+    if (!silent) toast("已自动保存");
     return true;
   } catch (error) {
     setAutoSaveHint("保存失败", "");
@@ -2083,29 +2083,42 @@ function qrPanelVisible() {
   return Boolean(modal && !modal.classList.contains("hidden") && panel && panel.classList.contains("active"));
 }
 
-function acctSlotHtml(p, a, slot) {
-  if (!a) {
-    return `<div class="acct-slot empty">
-      <div class="acct-slot-top"><span class="acct-no">第 ${slot} 个</span><span class="acct-tag idle">空位</span></div>
-      <div class="acct-meta">${slot === 1 ? "原来扫过的号点一下就能登记" : "还没登记"}</div>
-      <div class="acct-slot-actions"><button class="primary-btn small" data-acct="scan" data-p="${p}" data-slot="${slot}">扫码登记</button></div>
+const acctEmptyOpen = new Set(); // 哪个平台展开了空位列表，重渲染后保持
+
+const ICON_MORE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18.5" cy="12" r="1.5"/></svg>';
+const ICON_CHEV = '<svg class="acct-chev" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.2 2.4L7.8 6L4.2 9.6"/></svg>';
+
+function acctEmptyRow(p, slot) {
+  return `<div class="acct-row is-empty">
+      <span class="acct-no is-empty">${slot}</span>
+      <div class="acct-row-main"><div class="acct-row-name">空位</div><small>${slot === 1 ? "原来扫过的号点一下就能登记" : "还没登记"}</small></div>
+      <button class="ghost-btn small" data-acct="scan" data-p="${p}" data-slot="${slot}">扫码登记</button>
     </div>`;
-  }
+}
+
+function acctSlotHtml(p, a, slot) {
+  if (!a) return acctEmptyRow(p, slot);
   const expired = a.loginStatus !== "ok";
   const tag = expired
-    ? '<span class="acct-tag warn">登录过期</span>'
+    ? '<span class="badge warn dot">登录过期</span>'
     : a.limitedToday
-      ? '<span class="acct-tag warn">今天被限流</span>'
-      : '<span class="acct-tag ok">登录有效</span>';
-  return `<div class="acct-slot" data-id="${a.id}">
-    <div class="acct-slot-top"><span class="acct-no">第 ${slot} 个${slot === 1 ? " · 也用来搜作品" : ""}</span>${tag}</div>
-    <div class="acct-name" data-acct-name="${a.id}">${escapeHtml(acctName(a))}</div>
-    <div class="acct-meta">${ACCT_PLATFORMS[p].name}${a.uid ? ` ID …${escapeHtml(a.uid.slice(-6))}` : ""}</div>
-    <div class="acct-slot-actions">
-      ${expired ? `<button class="primary-btn small" data-acct="scan" data-p="${p}" data-slot="${slot}">重新扫码</button>` : ""}
-      <button class="ghost-btn small" data-acct="alias" data-id="${a.id}">改备注</button>
-      <button class="ghost-btn small" data-acct="check" data-id="${a.id}">查登录</button>
-      <button class="ghost-btn small" data-acct="remove" data-id="${a.id}">解除</button>
+      ? '<span class="badge warn dot">今天被限流</span>'
+      : '<span class="badge good dot">登录有效</span>';
+  return `<div class="acct-row" data-id="${a.id}">
+    <span class="acct-no">${slot}</span>
+    <div class="acct-row-main">
+      <div class="acct-row-name" data-acct-name="${a.id}">${escapeHtml(acctName(a))}</div>
+      <small>${ACCT_PLATFORMS[p].name}${a.uid ? ` ID …${escapeHtml(a.uid.slice(-6))}` : ""}${slot === 1 ? " · 也用来搜作品" : ""}</small>
+    </div>
+    ${tag}
+    ${expired ? `<button class="ghost-btn small" data-acct="scan" data-p="${p}" data-slot="${slot}">重新扫码</button>` : ""}
+    <div class="acct-more">
+      <button class="icon-btn" data-acct-menu="${a.id}" title="更多操作" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">${ICON_MORE}</button>
+      <div class="acct-menu" role="menu">
+        <button role="menuitem" data-acct="alias" data-id="${a.id}">改备注</button>
+        <button role="menuitem" data-acct="check" data-id="${a.id}">查登录</button>
+        <button role="menuitem" class="danger" data-acct="remove" data-id="${a.id}">解除</button>
+      </div>
     </div>
   </div>`;
 }
@@ -2119,18 +2132,35 @@ function renderAccountMgr() {
       const info = platforms[p];
       const bySlot = new Map(info.accounts.map((a) => [a.slot, a]));
       const ok = info.accounts.filter((a) => a.loginStatus === "ok").length;
-      const missing = Array.from({ length: info.slots }, (_, i) => i + 1).some((n) => !bySlot.get(n) || bySlot.get(n).loginStatus !== "ok");
-      const opts = Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i + 1 === info.slots ? "selected" : ""}>${i + 1} 个</option>`).join("");
+      const slots = Array.from({ length: info.slots }, (_, i) => i + 1);
+      const missing = slots.some((n) => !bySlot.get(n) || bySlot.get(n).loginStatus !== "ok");
       const quota = info.actions.map((act) => `${ACTION_LABEL[act]} ${ok * limit} 条`).join("、");
+      const filled = slots.filter((n) => bySlot.get(n)).map((n) => acctSlotHtml(p, bySlot.get(n), n)).join("");
+      const empties = slots.filter((n) => !bySlot.get(n));
+      let emptyHtml = "";
+      if (empties.length === 1) emptyHtml = acctEmptyRow(p, empties[0]);
+      else if (empties.length > 1) {
+        const open = acctEmptyOpen.has(p);
+        emptyHtml = `<button class="acct-row more" type="button" data-acct-empty="${p}" aria-expanded="${open}">
+            <span class="acct-no is-empty">+</span>
+            <div class="acct-row-main"><div class="acct-row-name">还有 ${empties.length} 个空位</div><small>点开逐个扫码，或用上面的「一键依次扫码」</small></div>
+            ${ICON_CHEV}
+          </button>
+          <div class="acc-rows${open ? " open" : ""}"><div>${empties.map((n) => acctEmptyRow(p, n)).join("")}</div></div>`;
+      }
       return `<section class="acct-plat">
         <div class="acct-plat-head">
           <div><h3>${cfg.name}</h3><span class="acct-sub">已登录 ${ok} / ${info.slots} 个 · 每个号每天${info.actions.map((x) => ACTION_LABEL[x]).join("、")}${info.actions.length > 1 ? "各" : ""} ${limit} 条，今天最多能${quota}</span></div>
-          <div class="acct-ctrl">准备登记
-            <select data-acct-slots="${p}" aria-label="${cfg.name}准备登记几个号">${opts}</select>
+          <div class="acct-ctrl">
+            <div class="stepper" role="group" aria-label="${cfg.name}准备登记几个号">
+              <button type="button" data-acct="step" data-p="${p}" data-delta="-1" aria-label="少登记一个" ${info.slots <= 1 ? "disabled" : ""}>−</button>
+              <span>${info.slots} 个</span>
+              <button type="button" data-acct="step" data-p="${p}" data-delta="1" aria-label="多登记一个" ${info.slots >= 10 ? "disabled" : ""}>+</button>
+            </div>
             <button class="primary-btn small" data-acct="scanAll" data-p="${p}" ${missing ? "" : "disabled"}>${missing ? "一键依次扫码" : "都登好了"}</button>
           </div>
         </div>
-        <div class="acct-grid">${Array.from({ length: info.slots }, (_, i) => acctSlotHtml(p, bySlot.get(i + 1), i + 1)).join("")}</div>
+        <div class="acct-list">${filled}${emptyHtml}</div>
       </section>`;
     })
     .join("");
@@ -2347,9 +2377,48 @@ function bindQrCards() {
       }
     });
     box.addEventListener("click", async (e) => {
+      const menuBtn = e.target.closest("[data-acct-menu]");
+      const openMenus = box.querySelectorAll(".acct-more.open");
+      openMenus.forEach((m) => {
+        if (!menuBtn || m !== menuBtn.parentElement) {
+          m.classList.remove("open");
+          m.querySelector("[data-acct-menu]")?.setAttribute("aria-expanded", "false");
+        }
+      });
+      if (menuBtn) {
+        const wrap = menuBtn.parentElement;
+        const open = !wrap.classList.contains("open");
+        wrap.classList.toggle("open", open);
+        menuBtn.setAttribute("aria-expanded", String(open));
+        return;
+      }
+      const emptyBtn = e.target.closest("[data-acct-empty]");
+      if (emptyBtn) {
+        const p = emptyBtn.dataset.acctEmpty;
+        const open = !acctEmptyOpen.has(p);
+        if (open) acctEmptyOpen.add(p);
+        else acctEmptyOpen.delete(p);
+        emptyBtn.setAttribute("aria-expanded", String(open));
+        emptyBtn.nextElementSibling?.classList.toggle("open", open);
+        return;
+      }
       const btn = e.target.closest("[data-acct]");
       if (!btn) return;
       const { acct, p, id } = btn.dataset;
+      if (acct === "step") {
+        const cur = state.accounts.platforms[p].slots;
+        const count = Math.max(1, Math.min(10, cur + Number(btn.dataset.delta)));
+        if (count === cur) return;
+        try {
+          state.accounts = await api("/api/accounts/slots", { method: "POST", body: { platform: p, count } });
+          renderAccountMgr();
+        } catch (error) {
+          toast(error.message, "error");
+        }
+        return;
+      }
+      // 菜单里的项点完就收起菜单（「解除」要点两下，第一下保持打开）
+      if (acct !== "remove") btn.closest(".acct-more")?.classList.remove("open");
       if (acct === "scan") openAcctQr(p, Number(btn.dataset.slot), false);
       if (acct === "scanAll") {
         const n = nextMissingSlot(p);
@@ -2377,6 +2446,7 @@ function bindQrCards() {
             if (btn.isConnected) {
               btn.dataset.armed = "";
               btn.textContent = "解除";
+              btn.closest(".acct-more")?.classList.remove("open");
             }
           }, 3000);
           return;
@@ -2391,6 +2461,14 @@ function bindQrCards() {
       }
     });
   }
+  // 点账号列表外面，收起「⋯」菜单
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".acct-more")) return;
+    document.querySelectorAll(".acct-more.open").forEach((m) => {
+      m.classList.remove("open");
+      m.querySelector("[data-acct-menu]")?.setAttribute("aria-expanded", "false");
+    });
+  });
   document.querySelectorAll("[data-close-acctqr]").forEach((el) => el.addEventListener("click", closeAcctQr));
   $("#acctQrRefresh")?.addEventListener("click", () => {
     const run = acctQr.run;
@@ -3030,13 +3108,36 @@ function bindEvents() {
   $("#quickResult").addEventListener("click", (event) => {
     if (event.target.id === "quickGoLeads") switchTab("leads");
   });
-  $("#refreshBtn").addEventListener("click", async () => {
-    await loadState();
-    await loadWorks();
-    await loadComments();
-    if (state.activeTab === "leads") await loadLeads();
-    await refreshLoginStatus({ force: true });
-    toast("已刷新");
+  $("#refreshBtn").addEventListener("click", async (event) => {
+    const btn = event.currentTarget;
+    if (btn.classList.contains("spinning")) return;
+    btn.classList.add("spinning");
+    btn.setAttribute("aria-busy", "true");
+    try {
+      await loadState();
+      const tab = state.activeTab;
+      const current = {
+        home: () => renderHome(),
+        works: () => loadWorks(),
+        comments: () => loadComments(),
+        leads: () => loadLeads(),
+        dm: () => loadDm(),
+        monitor: () => loadMonitors(),
+        viral: () => Promise.all([fillViralBatches(), loadViralPreview(), loadContentDrafts()]),
+      }[tab];
+      await Promise.all([
+        tab === "works" ? null : loadWorks(),
+        tab === "comments" ? null : loadComments(),
+        current ? current() : null,
+        refreshLoginStatus({ force: true }),
+      ]);
+      toast("已刷新");
+    } catch (error) {
+      toast(`刷新失败：${error.message}`, "error");
+    } finally {
+      btn.classList.remove("spinning");
+      btn.removeAttribute("aria-busy");
+    }
   });
 
   $("#workSyncFilters").addEventListener("click", (event) => {

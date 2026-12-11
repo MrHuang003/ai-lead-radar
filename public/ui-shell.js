@@ -33,7 +33,12 @@
     setTimeout(() => { app.classList.remove("side-moving"); syncNavThumb(); }, 340);
   };
   if (store.get("aiLeadSideMini") === "1") setMini(true, false);
-  collapseBtn?.addEventListener("click", () => setMini(!app.classList.contains("side-mini")));
+  // 宽屏：收起 / 展开（按钮就是左上角 logo，两种状态在同一个点）；窄屏抽屉里点它就是关抽屉
+  const narrow = window.matchMedia("(max-width: 720px)");
+  collapseBtn?.addEventListener("click", () => {
+    if (narrow.matches) { app.classList.remove("side-open"); return; }
+    setMini(!app.classList.contains("side-mini"));
+  });
   // 收起后导航只剩图标，用 title 当提示
   qa(".nav-item").forEach((item) => {
     if (!item.title) item.title = item.querySelector("span")?.textContent.trim() || "";
@@ -137,7 +142,6 @@
   };
   const runSpot = (i) => { const h = hits[i]; if (!h) return; closeSpot(); setDrawer(false); h[2](); };
   q("#spotlightBtn")?.addEventListener("click", openSpot);
-  q("#spotlightHint")?.addEventListener("click", openSpot);
   spot.addEventListener("click", (e) => {
     if (e.target.closest("[data-spot-close]")) return closeSpot();
     const it = e.target.closest("[data-si]");
@@ -163,7 +167,7 @@
   tip.setAttribute("role", "tooltip");
   document.body.appendChild(tip);
   let tipEl = null, tipT;
-  const TIP_SEL = ".icon-btn[title], .topbar [title], .side-collapse, .side-foot, .app.side-mini .nav-item[title], .ai-send";
+  const TIP_SEL = ".icon-btn[title], .topbar [title], .brand-toggle, .app.side-mini .nav-item[title], .ai-send";
   const hideTip = () => {
     clearTimeout(tipT);
     tip.classList.remove("show");
@@ -183,7 +187,7 @@
       if (tipEl !== t) return;
       tip.textContent = text;
       const r = t.getBoundingClientRect();
-      const side = t.closest(".app.side-mini .nav");
+      const side = t.closest(".app.side-mini .nav") || (t.matches(".brand-toggle") && app.classList.contains("side-mini"));
       const left = side ? r.right + 10 : r.left + r.width / 2 - tip.offsetWidth / 2;
       const top = side ? r.top + r.height / 2 - tip.offsetHeight / 2 : r.bottom + 8;
       tip.style.left = `${Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, left))}px`;

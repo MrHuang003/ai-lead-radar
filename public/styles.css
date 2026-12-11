@@ -3359,3 +3359,236 @@ details > summary::-webkit-details-marker { display: none; }
 .data-table input[type="checkbox"].ios-switch:checked::after { transform: translateX(16px); }
 .data-table input[type="checkbox"].ios-switch:active::after { width: 20px; }
 .data-table input[type="checkbox"].ios-switch:active:checked::after { transform: translateX(12px); }
+
+/* ============================================================
+   整站重设计层 · 第四轮：折叠动效与按钮定点、账号列表、刷新反馈
+   ============================================================ */
+
+/* ---------- 左侧栏：logo 就是收起键，固定在左上角；悬停 logo 变成侧栏图标 ---------- */
+.brand, .app.side-mini .brand { flex-direction: row; gap: 10px; padding: 0 6px 6px; }
+.brand-toggle {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  transition: background-color .16s ease, transform .28s var(--ease-spring);
+}
+.brand-toggle:active { transform: scale(.92); }
+.brand-toggle .brand-mark { display: block; width: 32px; height: 32px; transition: opacity .16s ease; }
+.brand-toggle-ico { position: absolute; inset: 7px; color: var(--t2); opacity: 0; transition: opacity .16s ease; }
+.brand-toggle:hover, .brand-toggle:focus-visible { background: color-mix(in srgb, var(--t1) 7%, transparent); }
+.brand-toggle:hover .brand-mark, .brand-toggle:focus-visible .brand-mark { opacity: 0; }
+.brand-toggle:hover .brand-toggle-ico, .brand-toggle:focus-visible .brand-toggle-ico { opacity: 1; }
+.app.side-mini .brand-name { opacity: 0; transform: translate3d(-6px, 0, 0); pointer-events: none; position: absolute; }
+
+/* ---------- AI 助手：收起 = 缩成右侧细条（宽屏）/ 右上角一颗按钮（浮层），按钮始终在右上角同一个点 ---------- */
+:root { --chat-mini: 46px; }
+.ai-head { padding: 6px 6px 6px 16px; min-height: 46px; overflow: hidden; gap: 8px; }
+.ai-head-title { min-width: 0; white-space: nowrap; overflow: hidden; transition: opacity .09s ease; }
+#aiCollapseBtn { flex: none; margin-left: auto; }
+#aiCollapseBtn svg { transition: transform .32s var(--ease-out); }
+.ai-body, .ai-foot { transition: opacity .18s ease .16s; }
+.ai-panel.collapsed .ai-head-title,
+.ai-panel.collapsed .ai-body,
+.ai-panel.collapsed .ai-foot { opacity: 0; pointer-events: none; transition: opacity .09s ease; }
+.ai-panel.collapsed .ai-head-title { display: flex; }
+.ai-panel.collapsed .ai-head-title span:last-child { display: inline; }
+.ai-panel.collapsed .ai-body { display: flex; }
+.ai-panel.collapsed .ai-foot { display: flex; }
+.ai-panel.collapsed .ai-head { justify-content: flex-start; padding: 6px 6px 6px 16px; height: auto; border-bottom: .5px solid transparent; background: transparent; }
+.ai-panel.collapsed #aiCollapseBtn { width: 34px; height: 34px; border-radius: var(--r-ctrl); color: var(--t2); }
+.ai-panel.collapsed #aiCollapseBtn:hover { background: color-mix(in srgb, var(--t1) 6%, transparent); color: var(--ink); }
+
+@media (min-width: 1281px) {
+  .app.ai-collapsed { grid-template-columns: var(--side-w) minmax(0, 1fr) var(--chat-mini); }
+  .ai-panel, .ai-panel.collapsed {
+    position: sticky;
+    top: 10px;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    height: calc(100vh - 20px);
+    border-radius: var(--r-panel);
+    background: var(--glass);
+    box-shadow: var(--shadow-card);
+    animation: none;
+  }
+  /* 内容按展开宽度排版，栏变窄时只是被裁掉，不会挤成一团 */
+  .ai-body { min-width: var(--chat-w); }
+  .ai-foot { min-width: calc(var(--chat-w) - 20px); }
+}
+@media (max-width: 1280px) {
+  .ai-panel, .ai-panel:not(.collapsed), .ai-panel.collapsed {
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    bottom: auto;
+    z-index: 60;
+    width: min(360px, calc(100vw - 20px));
+    height: calc(100dvh - 20px);
+    border-radius: var(--r-panel);
+    background: var(--glass);
+    box-shadow: var(--shadow-pop);
+    animation: none;
+    overflow: hidden;
+    transition: width .32s var(--ease-out), height .32s var(--ease-out), border-radius .32s var(--ease-out), box-shadow .2s ease;
+  }
+  .ai-panel.collapsed { width: var(--chat-mini); height: var(--chat-mini); border-radius: 14px; box-shadow: var(--shadow-card); }
+  .ai-body { min-width: min(360px, calc(100vw - 20px)); }
+  .ai-foot { min-width: calc(min(360px, calc(100vw - 20px)) - 20px); }
+  /* 右上角那颗按钮不压住顶栏右侧的图标 */
+  .app.ai-collapsed .topbar { margin-right: calc(var(--chat-mini) + 8px); }
+}
+@media (max-width: 720px) {
+  .ai-panel, .ai-panel:not(.collapsed), .ai-panel.collapsed { top: 8px; right: 8px; }
+  .app.ai-collapsed .topbar { margin-right: calc(var(--chat-mini) + 6px); }
+}
+@media (max-width: 430px) {
+  .ai-panel.collapsed { right: 8px; bottom: auto; }
+}
+
+/* AI 欢迎语等固定文案：不保留源码里的换行缩进；AI 回复正文仍保留换行 */
+.ai-msg { white-space: normal; }
+.ai-msg p { white-space: pre-wrap; }
+
+/* ---------- 刷新：点下就转，拉完停 ---------- */
+#refreshBtn.spinning { pointer-events: none; color: var(--accent); }
+#refreshBtn.spinning svg { animation: btn-ring .8s linear infinite; }
+
+/* ---------- 私信：「正在用」是当前选中状态，外圈用主色 ---------- */
+.acct-card.live { box-shadow: var(--shadow-card), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent); }
+
+/* ---------- 发信账号登记：iOS 设置式列表 ---------- */
+.acct-mgr { gap: 18px; }
+.acct-plat { padding: 0; border: 0; background: transparent; box-shadow: none; }
+.acct-plat-head { margin-bottom: 8px; padding: 0 4px; }
+.acct-plat-head h3 { font-size: 15px; }
+.acct-ctrl { display: flex; align-items: center; gap: 8px; }
+.stepper { display: inline-flex; align-items: center; padding: 2px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--t1) 6%, transparent); }
+.stepper button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--accent);
+  font-size: 16px;
+  line-height: 1;
+  transition: background-color .16s ease, transform .2s var(--ease-spring);
+}
+.stepper button:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.stepper button:active:not(:disabled) { transform: scale(.88); }
+.stepper button:disabled { color: var(--t3); cursor: default; }
+.stepper span { min-width: 44px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.acct-list {
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--m-line);
+}
+.acct-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 10px 9px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+}
+.acct-list > .acct-row + .acct-row,
+.acct-list > .acct-row + .acc-rows,
+.acct-list > .acc-rows + .acct-row,
+.acc-rows .acct-row + .acct-row,
+.acc-rows .acct-row:first-child { box-shadow: inset 0 .5px 0 var(--m-line); }
+.acct-no {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.acct-no.is-empty { color: var(--t3); background: color-mix(in srgb, var(--t1) 6%, transparent); }
+.acct-row-main { flex: 1; min-width: 0; }
+.acct-row-name { font-size: 13.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-row.is-empty .acct-row-name, .acct-row.more .acct-row-name { font-weight: 400; color: var(--t2); }
+.acct-row-main small { font-size: 11.5px; color: var(--t2); }
+.acct-row.more { cursor: pointer; border-radius: 0 0 14px 14px; transition: background-color .16s ease; }
+.acct-row.more:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.acct-chev { color: var(--t3); transition: transform .3s var(--ease-out); }
+.acct-row.more[aria-expanded="true"] .acct-chev { transform: rotate(90deg); }
+.acc-rows { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--ease-out); }
+.acc-rows.open { grid-template-rows: 1fr; }
+.acc-rows > div { overflow: hidden; min-height: 0; }
+.acct-alias-input { width: 100%; max-width: 220px; padding: 4px 8px; font-size: 13px; }
+/* ⋯ 菜单：磨砂浮层，240ms 浮起 */
+.acct-more { position: relative; flex: none; }
+.acct-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  min-width: 132px;
+  padding: 5px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card) 94%, transparent);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate3d(0, -4px, 0) scale(.96);
+  transform-origin: top right;
+  transition: opacity .16s ease, transform .24s var(--ease-pop), visibility 0s .24s;
+}
+.acct-more.open .acct-menu { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.acct-menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--ink);
+}
+.acct-menu button:hover { background: var(--accent); color: #fff; }
+.acct-menu button.danger { color: var(--crit); }
+.acct-menu button.danger:hover { background: var(--crit); color: #fff; }
+.acct-menu button:disabled { opacity: .55; }
+@media (max-width: 430px) {
+  .acct-row { flex-wrap: wrap; }
+  .acct-row-main { flex-basis: calc(100% - 80px); }
+}
+
+/* ---------- 弹窗里的取消类按钮退中性灰（主动作才用主色） ---------- */
+.modal-foot .ghost-btn[data-close],
+.modal-foot .ghost-btn[data-close-csv],
+.modal-foot .ghost-btn[data-close-acctqr],
+#acctQrBlockCancel {
+  background: color-mix(in srgb, var(--t1) 6%, transparent);
+  color: var(--ink);
+}
+.modal-foot .ghost-btn[data-close]:hover,
+.modal-foot .ghost-btn[data-close-csv]:hover,
+.modal-foot .ghost-btn[data-close-acctqr]:hover,
+#acctQrBlockCancel:hover { background: color-mix(in srgb, var(--t1) 10%, transparent); }
+.modal-head { align-items: center; }
+.modal-head h3 { margin: 0; font-size: 17px; }
+/* 收起后标题宽度收成 0，按钮右边距不变：展开 / 收起时按钮落在同一个点 */
+.ai-head-title { flex: 1 1 auto; }
+.ai-panel.collapsed .ai-head { gap: 0; padding-left: 6px; }
+.ai-head { transition: padding .32s var(--ease-out), gap .32s var(--ease-out); }
