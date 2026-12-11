@@ -28,6 +28,7 @@ const state = {
   magpie: { status: "idle", models: [], error: "" },
   // 不在 Magpie 列表里、但用户填过的模型名，本次会话内一直保留在下拉顶部「自定义」组
   customModels: new Set(),
+  apiModels: null, // { base, list }：「读取模型」从某个接口读到的模型
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -99,6 +100,30 @@ function animateNumber(el, to) {
     if (p < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+
+/** 局部切换后只让下方内容区横向滑入，邻近区域不动 */
+function slideIn(el, dir) {
+  if (!el || prefersReducedMotion()) return;
+  el.animate(
+    [
+      { transform: `translate3d(${42 * dir}px, 0, 0)`, opacity: 0.86 },
+      { transform: "translate3d(0, 0, 0)", opacity: 1 },
+    ],
+    { duration: 260, easing: "cubic-bezier(.22, 1, .36, 1)" },
+  );
+}
+
+/** 筛选胶囊点击：算出方向，等数据回来再滑入 */
+async function switchChip(box, chip, load, target) {
+  const chips = [...box.querySelectorAll(".chip")];
+  const from = chips.findIndex((c) => c.classList.contains("active"));
+  const to = chips.indexOf(chip);
+  chips.forEach((c) => c.classList.toggle("active", c === chip));
+  moveThumb(box, ".thumb", ".active", prefersReducedMotion());
+  if (from === to) return;
+  await load();
+  slideIn(target, to > from ? 1 : -1);
 }
 
 function moveThumb(box, thSel = ".thumb", actSel = ".active", prev = false) {
@@ -203,7 +228,7 @@ function filterSummaryParts() {
     const opt = el?.options[el.selectedIndex];
     return opt ? opt.dataset.short || opt.textContent : "";
   };
-  const parts = [optText("workSearchAdapter"), `搜 ${optText("workSearchLimit")}`, `每篇 ${optText("commentLimit")}`];
+  const parts = [sourcesLabel(panelSources()), `搜 ${optText("workSearchLimit")}`, `每篇 ${optText("commentLimit")}`];
   if (w.publishDays) parts.push(`作品近 ${w.publishDays} 天`);
   if (w.sortType === "1") parts.push("按点赞");
   if (w.sortType === "2") parts.push("按最新");
@@ -220,9 +245,9 @@ function filterSummaryParts() {
 function renderFilterSummary() {
   const el = $("#filterSummary");
   if (!el) return;
-  // 前三项是采集范围（数据源 / 搜作品数 / 每篇评论），走淡雾主色；其余条件走中性灰
+  // 标签只是展示当前条件，统一淡雾主色；要改点右边「修改」
   el.innerHTML = filterSummaryParts()
-    .map((p, i) => `<span class="filter-token${i < 3 ? " biz" : ""}">${escapeHtml(p)}</span>`)
+    .map((p) => `<span class="filter-token">${escapeHtml(p)}</span>`)
     .join("");
 }
 
@@ -288,11 +313,32 @@ function initCollectFilters() {
     el.addEventListener("change", () => saveCollectFilters());
     el.addEventListener("input", () => saveCollectFilters());
   }
-  for (const id of ["workSearchAdapter", "workSearchLimit", "commentLimit"]) {
+  for (const id of ["workSearchLimit", "commentLimit"]) {
     $(`#${id}`)?.addEventListener("change", renderFilterSummary);
   }
-  $("#collectFiltersClose")?.addEventListener("click", () => {
-    $("#collectFilters").open = false;
+  const srcPair = [["#srcDouyin", "#srcXhs"], ["#srcXhs", "#srcDouyin"], ["#setSrcDouyin", "#setSrcXhs"], ["#setSrcXhs", "#setSrcDouyin"]];
+  for (const [a, b] of srcPair) {
+    $(a)?.addEventListener("change", (event) => {
+      if (!guardSources($(a), $(b))) {
+        event.stopImmediatePropagation();
+        return;
+      }
+      renderFilterSummary();
+    });
+  }
+  // 摘要行本身不能点（免得把标签当按钮）；只有「修改」按钮负责展开收起
+  const panel = $("#collectFilters");
+  const editBtn = $("#filterEditBtn");
+  panel?.querySelector("summary")?.addEventListener("click", (event) => event.preventDefault());
+  editBtn?.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    panel.open = !panel.open;
+  });
+  panel?.addEventListener("toggle", () => {
+    if (!editBtn) return;
+    editBtn.setAttribute("aria-expanded", String(panel.open));
+    editBtn.querySelector("span").textContent = panel.open ? "收起" : "修改";
   });
   // 面板收着时按钮量不到宽度，展开后再把滑块对上
   $("#collectFilters")?.addEventListener("toggle", (event) => {
@@ -599,7 +645,7 @@ async function applyMagpie() {
   if (state.magpie.status !== "ok") await probeMagpie();
   else renderMagpieUi();
   const model = $("#setApiModel").value.trim();
-  toast(model ? `已接入 Magpie：${model}` : "已接入 Magpie，在上面的「模型」里选一个");
+  toast(model ? `已接入 Magpie：${model}` : "已接入 Magpie，在下面的「模型」里选一个");
 }
 
 function renderMagpieUi() {
@@ -609,26 +655,30 @@ function renderMagpieUi() {
   const applyBtn = $("#magpieApplyBtn");
   if (!probeBtn || !applyBtn) return;
   const probing = m.status === "probing";
+  const connected = m.status === "ok" && isMagpieBase($("#setApiBase").value);
 
   probeBtn.disabled = probing;
-  probeBtn.textContent = probing ? "探测中…" : m.status === "ok" ? "重新探测" : "探测本机 Magpie";
+  probeBtn.textContent = probing ? "检测中…" : m.status === "ok" || m.status === "error" ? "重新检测" : "检测";
   if (status) {
-    status.textContent = probing
-      ? "探测中…"
-      : m.status === "ok"
-        ? `已连接，${m.models.length} 个可用模型`
-        : m.status === "error"
-          ? `不可用：${m.error}`
-          : "未探测";
+    // 已接入：绿；检测到但没接入：主色；没检测到：灰
+    const cls = probing ? "busy" : connected ? "ok" : m.status === "ok" ? "biz" : "off";
+    status.className = `ai-conn ${cls}`;
+    const text = probing
+      ? "检测中…"
+      : connected
+        ? `已接入 · ${m.models.length} 个模型`
+        : m.status === "ok"
+          ? `检测到 · 还没接入`
+          : m.status === "error"
+            ? "没检测到"
+            : "未检测";
+    status.innerHTML = `<i></i>${escapeHtml(text)}`;
+    status.title = m.status === "error" ? m.error : connected ? "AI 正在走本机 Magpie 网关" : "";
   }
-
-  const connected = m.status === "ok" && isMagpieBase($("#setApiBase").value);
-  applyBtn.disabled = connected || probing;
-  applyBtn.classList.toggle("is-done", connected);
-  applyBtn.textContent = connected ? "已接入" : probing ? "检测中…" : "接入 Magpie";
-  applyBtn.title = connected
-    ? "当前正在走本机 Magpie 网关"
-    : "把 API 地址设为本机 Magpie 网关、清空 Key；「用哪个」保持你当前的选择";
+  // 已接入就不再显示「接入」按钮，状态看左边的绿色胶囊
+  applyBtn.classList.toggle("hidden", connected || m.status !== "ok");
+  applyBtn.disabled = probing;
+  applyBtn.title = "把 API 地址设为本机 Magpie 网关、清空 Key";
 
   renderModelField();
 }
@@ -639,8 +689,17 @@ function renderModelField() {
   const select = $("#apiModelSelect");
   if (!input || !select) return;
   const wrap = select.closest(".maitian-select") || select;
-  const models = state.magpie.models || [];
-  const useSelect = state.magpie.status === "ok" && models.length > 0 && isMagpieBase($("#setApiBase").value);
+  const base = String($("#setApiBase").value || "").trim().replace(/\/+$/, "");
+  // 优先用「读取模型」从当前地址读到的列表；没读过且是 Magpie 地址，就用探测到的列表
+  const models =
+    state.apiModels && state.apiModels.base === base
+      ? state.apiModels.list
+      : state.magpie.status === "ok" && isMagpieBase(base)
+        ? state.magpie.models || []
+        : [];
+  const useSelect = models.length > 0;
+  const note = $("#modelFieldNote");
+  if (note) note.textContent = useSelect ? `可选 ${models.length} 个` : "点「读取模型」列出能用的";
 
   input.classList.toggle("hidden", useSelect);
   wrap.classList.toggle("hidden", !useSelect);
@@ -664,6 +723,68 @@ function renderModelField() {
   }
   select.value = current;
   syncSelectLabel(select);
+}
+
+/** 「读取模型」：问当前 API 地址有哪些模型，读到就把模型框换成可搜索的下拉 */
+async function readApiModels() {
+  const btn = $("#readModelsBtn");
+  const base = String($("#setApiBase").value || "").trim().replace(/\/+$/, "");
+  if (!base) {
+    toast("先填 API 地址", "error");
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "读取中…";
+  try {
+    const res = await api("/api/ai/models", { method: "POST", body: { base, key: $("#setApiKey").value.trim() } });
+    if (!res.ok) {
+      toast(`没读到模型：${res.error}`, "error");
+      return;
+    }
+    if (!res.models.length) {
+      toast("接口通了，但没返回模型，模型名请手动填", "warn");
+      return;
+    }
+    state.apiModels = { base, list: res.models };
+    renderModelField();
+    toast(`读到 ${res.models.length} 个模型，在下拉里选一个`);
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "读取模型";
+  }
+}
+
+/** 说明卡选择：原生 select 仍是数据来源（自动保存照旧），卡片只负责显示和点选 */
+function syncCardSelect(select) {
+  const box = select?.nextElementSibling;
+  if (!box || !box.classList.contains("mode-cards")) return;
+  box.querySelectorAll("button[data-value]").forEach((b) => {
+    const on = b.dataset.value === select.value;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+}
+
+function initCardSelect(select) {
+  if (!select || select.nextElementSibling?.classList.contains("mode-cards")) return;
+  const box = document.createElement("div");
+  box.className = "mode-cards";
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", select.getAttribute("aria-label") || "");
+  box.innerHTML = [...select.options]
+    .map((o) => `<button type="button" role="radio" data-value="${escapeHtml(o.value)}"><b>${escapeHtml(o.textContent)}</b><span>${escapeHtml(o.dataset.desc || "")}</span></button>`)
+    .join("");
+  select.after(box);
+  box.addEventListener("click", (event) => {
+    const b = event.target.closest("button[data-value]");
+    if (!b || b.dataset.value === select.value) return;
+    select.value = b.dataset.value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    syncCardSelect(select);
+  });
+  syncCardSelect(select);
 }
 
 async function generateScript() {
@@ -718,8 +839,7 @@ function updateStatusBar() {
     // 登录了但页面卡在验证码上：照样算已登录，用黄色提醒去过一下验证
     const needVerify = dyOk && dy.verificationRequired;
     dyState.className = `topbar-dy ${!dy.ok ? "bad" : dyOk && !needVerify ? "ok" : "warn"}`;
-    dyState.title = needVerify ? "抖音已登录，但后台页面停在验证码上，点这里打开窗口过一下验证" : "查看抖音登录状态";
-    dyState.querySelector("span").textContent = dy.ok
+    const dyText = dy.ok
       ? dyOk
         ? needVerify
           ? "抖音已登录 · 要验证"
@@ -728,6 +848,9 @@ function updateStatusBar() {
           ? "需过验证码"
           : "抖音未登录"
       : "抖音不可用";
+    dyState.querySelector("span").textContent = "抖音";
+    dyState.title = needVerify ? "抖音已登录，但后台页面停在验证码上，点这里打开窗口过一下验证" : `${dyText}，点一下重新检查`;
+    dyState.setAttribute("aria-label", dyText);
   }
 
   const ai = state.providers || {};
@@ -740,7 +863,14 @@ function updateStatusBar() {
   else if (ai.codex) text = "codex 可用";
   else if (ai.claude) text = "claude 可用";
   else if (ai.api) text = "API 可用";
-  $("#aiPill").textContent = `AI：${text}`;
+  const aiPill = $("#aiPill");
+  if (aiPill) {
+    const real = text !== "关键词规则";
+    aiPill.className = `topbar-ai ${real ? "ok" : "bad"}`;
+    aiPill.querySelector("em").textContent = text.replace(" 可用", "");
+    aiPill.title = real ? `AI 用 ${text}，点一下打开 AI 设置` : "没找到可用的 AI，现在按关键词规则判断，点一下去设置";
+    aiPill.setAttribute("aria-label", `AI：${text}`);
+  }
 }
 
 function updateTopbarXhs(status) {
@@ -750,11 +880,10 @@ function updateTopbarXhs(status) {
   const authed = ok && status.authenticated;
   state.xhs = status;
   chip.className = `topbar-xhs ${!ok ? "bad" : authed ? "ok" : "warn"}`;
-  chip.querySelector("span").textContent = ok
-    ? authed
-      ? "小红书已登录"
-      : "小红书需登录"
-    : "小红书未接";
+  const xhsText = ok ? (authed ? "小红书已登录" : "小红书需登录") : "小红书未接";
+  chip.querySelector("span").textContent = "小红书";
+  chip.title = `${xhsText}，点一下去平台接入`;
+  chip.setAttribute("aria-label", xhsText);
 }
 
 /* 顶栏登录状态：只在打开页面（loadState）和点右上角刷新时查，不在后台定时查。
@@ -784,25 +913,79 @@ async function refreshXhsStatus() {
 }
 
 // 搜作品默认来源：设置里选的优先；选「自动」时有 TikHub Key 走 TikHub，否则走本地浏览器
-function preferredSearchAdapter() {
+const SRC_NAME = { tikhub: "TikHub", local: "本地浏览器", off: "不搜" };
+
+/** 设置里的默认通道：没单独设过时，填了 TikHub Key 两个平台都走 TikHub，没填都走本地 */
+function defaultSources() {
   const s = state.settings || {};
-  const chosen = s.defaultSearchAdapter || "auto";
-  // 老设置里存的是单平台 ID，统一换成两个通道
-  if (chosen === "tikhub" || chosen === "tikhub-douyin") return "tikhub";
-  if (chosen === "local" || chosen === "douyin-dy" || chosen === "xhs-mcp") return "local";
-  return String(s.tikhubApiKey || "").trim() ? "tikhub" : "local";
+  if (s.searchSources && s.searchSources.douyin && s.searchSources.xhs) return { douyin: s.searchSources.douyin, xhs: s.searchSources.xhs };
+  const old = s.defaultSearchAdapter || "auto";
+  const hasKey = Boolean(String(s.tikhubApiKey || "").trim());
+  const ch = ["tikhub", "tikhub-douyin"].includes(old) ? "tikhub" : ["local", "douyin-dy", "xhs-mcp"].includes(old) ? "local" : hasKey ? "tikhub" : "local";
+  return { douyin: ch, xhs: ch };
+}
+
+/** 把两个平台的选择换成后端认的通道 ID：两边一样用 tikhub / local，不一样用 mix:douyin=…,xhs=… */
+function adapterIdFor(src) {
+  const d = src.douyin || "off";
+  const x = src.xhs || "off";
+  if (d === "off" && x === "off") return "";
+  if (d === x) return d;
+  return `mix:douyin=${d},xhs=${x}`;
+}
+
+/** 搜作品面板里当前选的通道 */
+function panelSources() {
+  return { douyin: $("#srcDouyin")?.value || "tikhub", xhs: $("#srcXhs")?.value || "tikhub" };
+}
+
+function setPanelSources(src) {
+  for (const [id, v] of [["#srcDouyin", src.douyin], ["#srcXhs", src.xhs]]) {
+    const el = $(id);
+    if (!el) continue;
+    el.value = v;
+    syncSelectLabel(el);
+  }
+}
+
+function searchAdapterId() {
+  return adapterIdFor(panelSources()) || preferredSearchAdapter();
+}
+
+function sourcesLabel(src) {
+  const d = src.douyin;
+  const x = src.xhs;
+  if (d === x) return SRC_NAME[d];
+  if (d === "off") return `只搜小红书 · ${SRC_NAME[x]}`;
+  if (x === "off") return `只搜抖音 · ${SRC_NAME[d]}`;
+  return `抖音 ${SRC_NAME[d]} · 小红书 ${SRC_NAME[x]}`;
+}
+
+/** 两个平台都选了「不搜」时，把刚改的那个改回去 */
+function guardSources(changed, other) {
+  if (changed.value === "off" && other.value === "off") {
+    changed.value = changed.dataset.last || "tikhub";
+    syncSelectLabel(changed);
+    toast("抖音和小红书至少要搜一个", "warn");
+    return false;
+  }
+  changed.dataset.last = changed.value;
+  return true;
+}
+
+function preferredSearchAdapter() {
+  return adapterIdFor(defaultSources()) || "local";
 }
 
 let searchAdapterApplied = false;
 
 function applyDefaultSearchAdapter() {
-  const select = $("#workSearchAdapter");
-  if (!select) return;
-  select.value = preferredSearchAdapter();
-  syncSelectLabel(select);
+  const src = defaultSources();
+  setPanelSources(src);
+  ["#srcDouyin", "#srcXhs"].forEach((id) => { if ($(id)) $(id).dataset.last = $(id).value; });
   const quick = $("#quickAdapter");
   if (quick) {
-    quick.value = select.value;
+    quick.value = src.douyin === "off" ? src.xhs : src.douyin;
     syncSelectLabel(quick);
   }
 }
@@ -984,8 +1167,8 @@ async function quickRun() {
   }
   $("#keywordInput").value = keyword;
   // 首页和作品页用同一组通道：TikHub / 本地插件，都是抖音+小红书一起搜
-  $("#workSearchAdapter").value = $("#quickAdapter").value || preferredSearchAdapter();
-  syncSelectLabel($("#workSearchAdapter"));
+  const quickCh = $("#quickAdapter")?.value;
+  setPanelSources(quickCh ? { douyin: quickCh, xhs: quickCh } : defaultSources());
   $("#commentLimit").value = $("#quickCommentLimit").value;
   syncSelectLabel($("#commentLimit"));
   const button = $("#quickRunBtn");
@@ -1046,7 +1229,19 @@ function aiStatusBadge(status) {
 function showSkeleton(container, rows) {
   if (!container) return;
   const count = Math.max(0, Number(rows) || 0);
-  container.innerHTML = Array.from({ length: count }, () => '<div class="skel" style="height:40px"></div>').join("");
+  clearTimeout(container._skelT);
+  container._skelObs?.disconnect();
+  // 数据 300ms 内回来（内容被换掉）就不显示骨架，免得一闪
+  const obs = new MutationObserver(() => {
+    clearTimeout(container._skelT);
+    obs.disconnect();
+  });
+  obs.observe(container, { childList: true });
+  container._skelObs = obs;
+  container._skelT = setTimeout(() => {
+    obs.disconnect();
+    container.innerHTML = Array.from({ length: count }, () => '<div class="skel" style="height:40px"></div>').join("");
+  }, 300);
 }
 
 async function loadWorks() {
@@ -1112,7 +1307,7 @@ async function startWorksSearch(event) {
       method: "POST",
       body: {
         keyword,
-        adapterId: $("#workSearchAdapter")?.value || preferredSearchAdapter(),
+        adapterId: searchAdapterId(),
         limit: Number($("#workSearchLimit").value) || 20,
         filters: readWorkFilters(),
       },
@@ -1150,8 +1345,8 @@ async function collectSelectedComments(overrideWorkIds = null) {
       method: "POST",
       body: {
         workIds,
-        // 评论和搜作品走同一个通道（TikHub / 本地插件），后端按作品平台分给抖音或小红书
-        adapterId: $("#workSearchAdapter")?.value || preferredSearchAdapter(),
+        // 评论和搜作品走同一套通道选择，后端按作品所属平台分给对应的采集器
+        adapterId: searchAdapterId(),
         limitPerWork: Number($("#commentLimit").value) || 30,
         filters: readCommentFilters(),
       },
@@ -1553,17 +1748,17 @@ function renderLeads() {
       const note = statusLabel(lead);
       return `
       <article class="lead-card ${lead.status}" data-id="${lead.id}">
-        <div class="score" style="--score:${lead.score}"><span>${lead.score}</span></div>
         <div class="lead-main">
           <div class="lead-top">
             ${platformBadge(lead.platform)}
             <span class="lead-name">${escapeHtml(lead.nickname)}</span>
             <span class="tag intent">${escapeHtml(lead.intent)}</span>
             <span class="tag">${escapeHtml(lead.keyword)}</span>
+            <div class="lead-score${lead.score >= 80 ? " hi" : ""}" title="意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分。55 分以上才进客户库，80 分以上算高意向。${lead.aiProvider ? `这条由 ${escapeHtml(lead.aiProvider)} 打分。` : ""}"><b>${lead.score}</b><small>意向分</small><i style="--s:${Math.max(0, Math.min(100, lead.score))}%"></i></div>
             <span class="lead-video" title="${escapeHtml(lead.videoTitle)}">${escapeHtml(lead.videoTitle || "来源视频")}</span>
           </div>
           <div class="lead-quote">“${escapeHtml(lead.comment)}”</div>
-          <div class="lead-reason">${escapeHtml(lead.reason || "AI 判断为潜在客户")}${lead.aiProvider ? ` · ${escapeHtml(lead.aiProvider)}` : ""}</div>
+          <div class="lead-reason">AI 理由：${escapeHtml(lead.reason || "判断为潜在客户")}</div>
           ${note ? `<div class="status-note ${note.ok ? "ok" : ""}">${escapeHtml(note.text)}</div>` : ""}
         </div>
         <div class="lead-draft">
@@ -1922,9 +2117,15 @@ function fillSettings() {
   if ($("#setTikhubApiKey")) $("#setTikhubApiKey").value = s.tikhubApiKey || "";
   if ($("#setTikhubApiBase")) $("#setTikhubApiBase").value = s.tikhubApiBase || "https://api.tikhub.io";
   if ($("#setTikhubConcurrency")) $("#setTikhubConcurrency").value = s.tikhubConcurrency ?? 5;
-  if ($("#setDefaultSearchAdapter")) $("#setDefaultSearchAdapter").value = !s.defaultSearchAdapter || s.defaultSearchAdapter === "auto" ? "auto" : preferredSearchAdapter();
+  const defSrc = defaultSources();
+  for (const [id, v] of [["#setSrcDouyin", defSrc.douyin], ["#setSrcXhs", defSrc.xhs]]) {
+    if (!$(id)) continue;
+    $(id).value = v;
+    $(id).dataset.last = v;
+    syncSelectLabel($(id));
+  }
   // 用 .value 赋值不会触发 MutationObserver，需要手动同步自定义下拉的显示文字
-  ["#setAiMode", "#setWebhookType", "#setDefaultSearchAdapter"].forEach((sel) => {
+  ["#setAiMode", "#setWebhookType"].forEach((sel) => {
     if ($(sel)) syncSelectLabel($(sel));
   });
   renderDyIndicator();
@@ -2040,7 +2241,7 @@ async function saveSettings({ silent = false } = {}) {
         tikhubApiKey: $("#setTikhubApiKey")?.value || "",
         tikhubApiBase: $("#setTikhubApiBase")?.value || "https://api.tikhub.io",
         tikhubConcurrency: Number($("#setTikhubConcurrency")?.value) || 5,
-        defaultSearchAdapter: $("#setDefaultSearchAdapter")?.value || "auto",
+        ...($("#setSrcDouyin") ? { searchSources: { douyin: $("#setSrcDouyin").value, xhs: $("#setSrcXhs").value } } : {}),
       },
     });
     state.settings = settings;
@@ -2675,6 +2876,10 @@ function initSegSelects() {
 
 function syncSelectLabel(select) {
   if (!select) return;
+  if (select.classList.contains("card-select")) {
+    syncCardSelect(select);
+    return;
+  }
   if (select.classList.contains("seg-select")) {
     syncSegSelect(select);
     renderFilterSummary();
@@ -2689,7 +2894,7 @@ function syncSelectLabel(select) {
 
 function initCustomSelects() {
   $$("select").forEach((select) => {
-    if (select.closest(".maitian-select") || select.classList.contains("lead-status-select") || select.classList.contains("seg-select")) return;
+    if (select.closest(".maitian-select") || select.classList.contains("lead-status-select") || select.classList.contains("seg-select") || select.classList.contains("card-select")) return;
 
     const searchable = select.dataset.msSearch === "1";
     const grouped = select.dataset.msGroup === "1";
@@ -3039,6 +3244,10 @@ function bindEvents() {
   if (topbarXhs) {
     topbarXhs.addEventListener("click", () => openSettingsPanel("platform"));
   }
+  const aiPillBtn = $("#aiPill");
+  if (aiPillBtn) {
+    aiPillBtn.addEventListener("click", () => openSettingsPanel("ai"));
+  }
   [["#progressToggle", "#progressCard"], ["#commentProgressToggle", "#commentProgressCard"], ["#quickProgressToggle", "#quickProgressCard"]].forEach(([toggleSel, cardSel]) => {
     const toggle = $(toggleSel);
     const card = $(cardSel);
@@ -3143,10 +3352,8 @@ function bindEvents() {
   $("#workSyncFilters").addEventListener("click", (event) => {
     const chip = event.target.closest(".chip");
     if (!chip) return;
-    $$("#workSyncFilters .chip").forEach((c) => c.classList.toggle("active", c === chip));
-    moveThumb(event.currentTarget, ".thumb", ".active", prefersReducedMotion());
     state.workSyncedFilter = chip.dataset.synced || "";
-    loadWorks();
+    switchChip(event.currentTarget, chip, () => loadWorks(), $("#worksTbody"));
   });
 
   let workSearchTimer = null;
@@ -3189,10 +3396,8 @@ function bindEvents() {
   $("#commentStatusFilters").addEventListener("click", (event) => {
     const chip = event.target.closest(".chip");
     if (!chip) return;
-    $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", c === chip));
-    moveThumb(event.currentTarget, ".thumb", ".active", prefersReducedMotion());
     state.commentAiStatus = chip.dataset.aiStatus || "";
-    loadComments();
+    switchChip(event.currentTarget, chip, () => loadComments(), $("#commentsTbody") || $("#commentTbody"));
   });
 
   $("#commentLocFilter").addEventListener("change", (event) => {
@@ -3379,10 +3584,8 @@ function bindEvents() {
   $("#leadFilters").addEventListener("click", (event) => {
     const chip = event.target.closest(".chip");
     if (!chip) return;
-    $$("#leadFilters .chip").forEach((item) => item.classList.toggle("active", item === chip));
-    moveThumb(event.currentTarget, ".thumb", ".active", prefersReducedMotion());
     state.leadStatus = chip.dataset.status || "";
-    loadLeads();
+    switchChip(event.currentTarget, chip, () => loadLeads(), $("#leadList"));
   });
 
   let searchTimer = null;
@@ -3510,6 +3713,8 @@ function bindEvents() {
   $("#scriptGenBtn").addEventListener("click", generateScript);
   if ($("#magpieProbeBtn")) $("#magpieProbeBtn").addEventListener("click", () => probeMagpie({ manual: true }));
   if ($("#magpieApplyBtn")) $("#magpieApplyBtn").addEventListener("click", applyMagpie);
+  if ($("#readModelsBtn")) $("#readModelsBtn").addEventListener("click", readApiModels);
+  initCardSelect($("#setAiMode"));
   $("#homeQuick").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-home-go]");
     if (btn) switchTab(btn.dataset.homeGo);
@@ -3636,8 +3841,7 @@ async function runAiActions(actions) {
         }
         switchTab("works");
         $("#keywordInput").value = keyword;
-        $("#workSearchAdapter").value = preferredSearchAdapter();
-        syncSelectLabel($("#workSearchAdapter"));
+        setPanelSources(defaultSources());
         $("#commentLimit").value = String(action.commentLimit || 30);
         syncSelectLabel($("#commentLimit"));
         await applyAiFilters(action);

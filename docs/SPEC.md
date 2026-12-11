@@ -276,6 +276,8 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 ### 5.0a 数据源通道（`src/adapters/channel.mjs`）
 
 - 搜索面板、首页快捷开始、设置「默认搜索来源」只露出两个通道：`tikhub`（TikHub：`tikhub-douyin` + `tikhub-xhs`）、`local`（本地浏览器插件：`douyin-dy` + `xhs-mcp`）。`defaultSearchAdapter` 取值 `auto` / `tikhub` / `local`；老值 `tikhub-douyin` 视为 `tikhub`，`douyin-dy` / `xhs-mcp` 视为 `local`。单平台 ID 仍可直接传给接口和 MCP。
+- 按平台组合通道（2026-12-12）：抖音、小红书可各选 `tikhub` / `local` / `off`。两边相同时仍传 `tikhub` 或 `local`；不同时传 `mix:douyin=<通道>,xhs=<通道>`（如 `mix:douyin=tikhub,xhs=local`、`mix:douyin=off,xhs=local`），由 `getAdapter` 临时组成 `ChannelAdapter`；两边都是 `off` 视为无效。组合通道里有平台走本地时，采评论按单路串行。
+- 设置新增 `searchSources: { douyin, xhs }`（取值 `tikhub` / `local` / `off`，至少一个不是 `off`），作为搜作品、采评论的默认通道；为 `null` 时按旧逻辑：填了 TikHub Key 两边都走 TikHub，没填都走本地。`defaultSearchAdapter` 保留兼容，前端不再写入。
 - `searchWorks`：每个成员平台各取 `limit` 篇，合并返回；某个平台失败只写日志，全部失败才报错。可选参数 `log(message)` 写任务日志。
 - `memberFor(platform)` 返回通道里对应平台的适配器。`POST /api/comments/collect` 的 `adapterId` 传通道时按作品 `platform` 分派；前端采评论带上当前数据源通道。走 `local`（及 `douyin-dy` / `xhs-mcp`）单路串行，走 TikHub 按 `tikhubConcurrency` 并发。
 - `tikhub-xhs` 搜索：`GET /api/v1/xiaohongshu/app_v2/search_notes`。`sort_type` 用 general / popularity_descending / time_descending，`note_type` 用 不限 / 视频笔记 / 普通笔记，`time_filter` 用 不限 / 一天内 / 一周内 / 半年内；翻页带 `search_id`、`search_session_id`。上游返回 HTTP 400（不扣费）时自动重试，共 3 次。
@@ -364,6 +366,12 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - `POST /api/monitors` 新增 `channel`；作品监控以链接里的平台为准。
 
 ---
+
+### 5.4 读取模型列表（`POST /api/ai/models`）
+
+- 请求体 `{ base, key }`：`base` 为 OpenAI 兼容接口地址（必须 http/https），`key` 可空，空时用设置里已存的 `apiKey`。Key 只走请求体，不进网址、不写日志。
+- 服务端请求 `GET {base}/models`（8 秒超时），返回 `{ ok: true, models: [...] }` 或 `{ ok: false, error }`；401/403 提示 Key 不对。
+- 设置页「AI 与模型」点「读取模型」调用它，读到后模型框换成可搜索下拉。
 
 ## 六、AI 分片并发筛选流水线规范
 

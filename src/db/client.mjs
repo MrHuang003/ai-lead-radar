@@ -35,6 +35,7 @@ export const DEFAULT_SETTINGS = {
   tikhubApiBase: "https://api.tikhub.io",
   tikhubConcurrency: 5,
   defaultSearchAdapter: "auto",
+  searchSources: null, // { douyin, xhs }：tikhub / local / off；null = 填了 TikHub Key 走 TikHub，没填走本地
   // 发信账号：每个平台准备登记几个号（1-10），格子顺序就是轮换顺序
   accountSlots: { douyin: 1, xhs: 1 },
   // 每个平台当前在用的号（send_accounts.id），发满自动换下一个

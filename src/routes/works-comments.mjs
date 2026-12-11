@@ -79,7 +79,9 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       try {
         const desc = describeWorkFilters(filters);
         logJob(job, `通过 ${adapter.name} 搜索「${keyword}」，最多取 ${limit} 篇作品${desc ? `（筛选：${desc}）` : ""}`, 10);
-        const isTikHub = ["tikhub", "tikhub-douyin", "tikhub-xhs"].includes(adapter.id);
+        const memberIds = adapter.members ? adapter.members.map((m) => m.adapterId) : [adapter.id];
+        const isTikHub = memberIds.every((x) => ["tikhub", "tikhub-douyin", "tikhub-xhs"].includes(x));
+        const allLocal = memberIds.every((x) => ["douyin-dy", "xhs-mcp", "local"].includes(x));
         if (!isTikHub && (filters.sortType !== "0" || filters.contentType !== "0")) {
           logJob(job, "提示：排序和内容类型只有 TikHub 通道支持，这条通道按平台默认结果返回");
         }
@@ -97,8 +99,10 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
               ? `TikHub 没搜到符合条件（${desc}）的作品。放宽发布时间、最少评论数，或换个关键词再试。`
               : isTikHub
               ? "TikHub 返回 0 条。请检查 TikHub Key 余额是否充足，或换个关键词再试。"
-              : adapter.id === "local"
+              : adapter.id === "local" || (allLocal && memberIds.length > 1)
                 ? "未搜到作品。可能是抖音或小红书没登录、触发了验证码，或关键词太窄。"
+                : !allLocal && memberIds.length > 1
+                ? "未搜到作品。TikHub 那边请检查 Key 余额；本地浏览器那边可能没登录或触发了验证码。"
                 : adapter.id === "xhs-mcp"
                 ? "未搜到作品。可能是小红书没登录、触发了验证码，或关键词太窄。"
                 : "未搜到作品。可能是抖音没登录、触发了验证码，或关键词太窄。";
@@ -133,7 +137,9 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const hasTikHub = Boolean(String(settings.tikhubApiKey || process.env.TIKHUB_API_KEY || "").trim());
     // 走本地浏览器（dy / xiaohongshu-mcp）只能单路串行；走 TikHub 才并发
     const localIds = ["local", "douyin-dy", "xhs-mcp"];
-    const concurrency = hasTikHub && !localIds.includes(overrideAdapterId)
+    // 组合通道里只要有一个平台走本地，就按单路串行（本地浏览器不能并发）
+    const mixUsesLocal = /^mix:/.test(overrideAdapterId) && /=local\b/.test(overrideAdapterId);
+    const concurrency = hasTikHub && !localIds.includes(overrideAdapterId) && !mixUsesLocal
       ? Math.max(1, Math.min(10, Number(settings.tikhubConcurrency) || 5))
       : 1;
 

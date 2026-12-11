@@ -688,6 +688,32 @@ app.get("/api/magpie/probe", async (_req, res) => {
   res.json(await probeMagpie());
 });
 
+// 读某个 OpenAI 兼容接口有哪些模型（GET {base}/models）。Key 走请求体，不进网址、不写日志。
+// Key 留空时用设置里已存的 Key。
+app.post("/api/ai/models", async (req, res) => {
+  const base = String(req.body?.base || "").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/[^\s]+$/i.test(base)) return res.status(400).json({ error: "API 地址要以 http:// 或 https:// 开头。" });
+  const key = String(req.body?.key || "").trim() || String(getSettings().apiKey || "").trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(`${base}/models`, {
+      headers: key ? { Authorization: `Bearer ${key}` } : {},
+      signal: controller.signal,
+    });
+    if (response.status === 401 || response.status === 403) return res.json({ ok: false, error: "Key 不对或没有权限（接口返回 " + response.status + "）" });
+    if (!response.ok) return res.json({ ok: false, error: `接口返回 ${response.status}` });
+    const json = await response.json().catch(() => null);
+    const list = Array.isArray(json?.data) ? json.data : Array.isArray(json?.models) ? json.models : [];
+    const models = [...new Set(list.map((m) => (typeof m === "string" ? m : m?.id || m?.name)).filter(Boolean).map(String))].sort();
+    res.json({ ok: true, models });
+  } catch (error) {
+    res.json({ ok: false, error: error.name === "AbortError" ? "8 秒没响应，检查地址对不对" : `连不上：${error.message}` });
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
 // 按本机真实路径生成 MCP 接入配置，设置页一键复制用
 // MCP 接入配置：按「当前这份代码在哪」自动生成，别人从 GitHub 克隆后生成的就是他们自己的路径。
 // 默认用 node 命令（大多数客户端能找到）；同时给一份 node 完整路径版本兜底。
@@ -780,6 +806,15 @@ app.post("/api/settings", (req, res) => {
       return res.status(400).json({ error: "默认搜索来源不对。" });
     }
     patch.defaultSearchAdapter = body.defaultSearchAdapter;
+  }
+  if (body.searchSources !== undefined) {
+    const src = body.searchSources;
+    const okVal = (v) => ["tikhub", "local", "off"].includes(v);
+    if (!src || typeof src !== "object" || !okVal(src.douyin) || !okVal(src.xhs)) {
+      return res.status(400).json({ error: "数据源设置不对。" });
+    }
+    if (src.douyin === "off" && src.xhs === "off") return res.status(400).json({ error: "抖音和小红书至少要搜一个。" });
+    patch.searchSources = { douyin: src.douyin, xhs: src.xhs };
   }
   if (body.collectFilters && typeof body.collectFilters === "object") {
     patch.collectFilters = {

@@ -167,7 +167,7 @@
   tip.setAttribute("role", "tooltip");
   document.body.appendChild(tip);
   let tipEl = null, tipT;
-  const TIP_SEL = ".icon-btn[title], .topbar [title], .brand-toggle, .app.side-mini .nav-item[title], .ai-send";
+  const TIP_SEL = ".icon-btn[title], .topbar [title], .side-collapse, .st-group button, .lead-score[title], .app.side-mini .nav-item[title], .ai-send";
   const hideTip = () => {
     clearTimeout(tipT);
     tip.classList.remove("show");
@@ -187,7 +187,7 @@
       if (tipEl !== t) return;
       tip.textContent = text;
       const r = t.getBoundingClientRect();
-      const side = t.closest(".app.side-mini .nav") || (t.matches(".brand-toggle") && app.classList.contains("side-mini"));
+      const side = t.closest(".app.side-mini .nav") || (t.matches(".side-collapse") && app.classList.contains("side-mini"));
       const left = side ? r.right + 10 : r.left + r.width / 2 - tip.offsetWidth / 2;
       const top = side ? r.top + r.height / 2 - tip.offsetHeight / 2 : r.bottom + 8;
       tip.style.left = `${Math.max(8, Math.min(window.innerWidth - tip.offsetWidth - 8, left))}px`;

@@ -15,11 +15,11 @@
     <div class="app">
       <aside class="sidebar">
         <div class="brand">
-          <button class="brand-toggle" id="sideCollapseBtn" type="button" title="收起侧栏" aria-label="收起侧栏">
-            <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
-            <svg class="brand-toggle-ico" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
-          </button>
+          <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
           <div class="brand-name">AI 获客雷达</div>
+          <button class="icon-btn side-collapse" id="sideCollapseBtn" type="button" title="收起侧栏" aria-label="收起侧栏">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+          </button>
         </div>
 
         <nav class="nav" id="nav">
@@ -45,12 +45,11 @@
           </button>
           <div class="topbar-title" id="pageTitle">首页</div>
           <div class="topbar-right">
-            <button class="topbar-dy" id="topbarDy" title="查看抖音登录状态">
-              <i></i><span>检查登录中</span>
-            </button>
-            <button class="topbar-xhs" id="topbarXhs" title="查看小红书连接状态">
-              <i></i><span>小红书检查中</span>
-            </button>
+            <div class="st-group" role="group" aria-label="连接状态">
+              <button class="topbar-dy" id="topbarDy" type="button" title="查看抖音登录状态"><i></i><span>抖音</span></button>
+              <button class="topbar-xhs" id="topbarXhs" type="button" title="查看小红书连接状态"><i></i><span>小红书</span></button>
+              <button class="topbar-ai" id="aiPill" type="button" title="AI 设置"><i></i><span>AI</span><em></em></button>
+            </div>
             <button class="icon-btn" id="spotlightBtn" type="button" title="搜索（Ctrl+K）" aria-label="搜索">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
             </button>
@@ -58,7 +57,6 @@
               <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
               <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4"/></svg>
             </button>
-            <span class="pill" id="aiPill">AI 检测中</span>
             <button class="icon-btn" id="refreshBtn" title="刷新">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7">
                 <path d="M20 11a8 8 0 1 0-2.3 5.7" /><path d="M20 4v7h-7" />
@@ -78,15 +76,23 @@
               <button class="ghost-btn" type="button" id="quickCollectBtn" title="搜 3 条视频并立刻采评论加挑客">一步快扫</button>
             </form>
             <details class="filter-panel" id="collectFilters">
-              <summary><span class="filter-head"><svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>筛选条件</span><span class="filter-summary" id="filterSummary"></span><span class="filter-hint">点开修改</span><svg class="filter-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+              <summary tabindex="-1"><span class="filter-head"><svg class="filter-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>筛选条件</span><span class="filter-summary" id="filterSummary"></span><button class="filter-edit" id="filterEditBtn" type="button" aria-expanded="false" aria-controls="collectFilters"><span>修改</span><svg class="filter-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.4 4.2L6 7.8L9.6 4.2"/></svg></button></summary>
               <div class="filter-body">
               <div class="filter-group">
                 <div class="filter-title">采集范围</div>
                 <div class="filter-row">
-                  <label>数据源
-                    <select id="workSearchAdapter" class="seg-select">
-                      <option value="local" selected data-short="本地浏览器插件">本地浏览器插件（抖音+小红书）</option>
-                      <option value="tikhub" data-short="TikHub">TikHub（抖音+小红书）</option>
+                  <label>抖音走哪条
+                    <select id="srcDouyin" class="seg-select">
+                      <option value="tikhub" selected>TikHub</option>
+                      <option value="local">本地浏览器</option>
+                      <option value="off">不搜</option>
+                    </select>
+                  </label>
+                  <label>小红书走哪条
+                    <select id="srcXhs" class="seg-select">
+                      <option value="tikhub" selected>TikHub</option>
+                      <option value="local">本地浏览器</option>
+                      <option value="off">不搜</option>
                     </select>
                   </label>
                   <label>搜作品数
@@ -162,8 +168,8 @@
                   </label>
                 </div>
               </div>
-              <details class="filter-note"><summary>各通道支持哪些条件？</summary><p>抖音评论接口没有排序选项，抓的是平台默认顺序（一般热门在前）；小红书评论按最新在前抓。开了评论筛选后，TikHub 会多翻几页补够条数，每篇最多扫约 500 条，费用会比不筛高。排序和类型只有 TikHub 通道支持；本地浏览器插件通道拿不到发布时间、评论数和归属地，这几项不生效。数据源选一个通道就同时搜抖音和小红书，每个平台各取「搜作品数」篇，TikHub 费用约是单平台的两倍。条件自动保存，「一步快扫」、首页快捷开始、AI 助手、MCP 工具和评论监控都按这里的条件抓。</p></details>
-              <div class="filter-foot"><span>搜作品时、采评论时两组条件改了自动保存</span><button class="primary-btn small" type="button" id="collectFiltersClose">收起</button></div>
+              <details class="filter-note"><summary>各通道支持哪些条件？</summary><p>抖音评论接口没有排序选项，抓的是平台默认顺序（一般热门在前）；小红书评论按最新在前抓。开了评论筛选后，TikHub 会多翻几页补够条数，每篇最多扫约 500 条，费用会比不筛高。排序和类型只有 TikHub 通道支持；本地浏览器插件通道拿不到发布时间、评论数和归属地，这几项不生效。抖音、小红书可以各选一条通道，也可以只搜一个；每个平台各取「搜作品数」篇，走 TikHub 的平台按次扣费。条件自动保存，「一步快扫」、首页快捷开始、AI 助手、MCP 工具和评论监控都按这里的条件抓。</p></details>
+              <div class="filter-foot"><span>搜作品时、采评论时两组条件改了自动保存；平台和通道的默认值在「账号与设置 → 平台接入」里改</span></div>
               </div>
             </details>
             <div class="hero-foot">
@@ -524,41 +530,43 @@
                 <section class="settings-panel" data-panel="ai">
                   <section class="panel">
                     <h2>AI 对话模型</h2>
-                    <p class="panel-note">右侧 AI 助手用哪个模型说话，在这里统一设。Magpie 本机网关免填 Key，走订阅额度。</p>
-                    <div class="works-actions" style="margin-bottom:10px">
-                      <button class="ghost-btn small" id="magpieProbeBtn" type="button">探测本机 Magpie</button>
-                      <span class="section-note" id="magpieStatus">未探测</span>
-                    </div>
-                    <div class="field-row">
-                      <label class="field">
-                        <span>用哪个</span>
-                        <select id="setAiMode">
-                          <option value="auto">自动选</option>
-                          <option value="claude">只用 claude 命令</option>
-                          <option value="codex">只用 codex 命令</option>
-                          <option value="api">只用 API</option>
-                          <option value="rules">只用关键词规则</option>
-                        </select>
-                      </label>
-                      <label class="field">
-                        <span>API 地址</span>
-                        <input id="setApiBase" type="text" placeholder="http://127.0.0.1:3425/v1" />
-                      </label>
-                    </div>
-                    <div class="field-row">
-                      <!-- 模型：Magpie 探测成功且地址是 Magpie 网关时显示下拉，否则显示手动输入框 -->
-                      <div class="field" id="modelField">
-                        <span>模型</span>
-                        <input id="setApiModel" type="text" placeholder="trae-cn/glm-5.3-max" />
-                        <select id="apiModelSelect" aria-label="模型" data-ms-search="1" data-ms-group="1" data-ms-empty="没有匹配的模型"></select>
+                    <p class="panel-note">AI 挑客户、写私信草稿、右侧 AI 助手说话，都按这里的设置走。</p>
+                    <div class="ai-gw">
+                      <span class="ai-gw-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2"/></svg></span>
+                      <div class="ai-gw-txt">
+                        <b>Magpie 本机 AI 网关</b>
+                        <p>把你已订阅的 Claude、Codex 等账号变成本机接口（127.0.0.1:3425），工作台走你的订阅额度，不用另外买 Key。</p>
                       </div>
-                      <label class="field">
-                        <span>API Key（Magpie 留空）</span>
-                        <input id="setApiKey" type="password" placeholder="sk-..." />
-                      </label>
+                      <div class="ai-gw-st">
+                        <span class="ai-conn" id="magpieStatus"><i></i>未检测</span>
+                        <div class="ai-gw-acts">
+                          <button class="ghost-btn small" id="magpieProbeBtn" type="button">检测</button>
+                          <button class="primary-btn small" id="magpieApplyBtn" type="button">接入 Magpie</button>
+                        </div>
+                      </div>
                     </div>
-                    <div class="panel-actions">
-                      <button class="primary-btn small" id="magpieApplyBtn" type="button">接入 Magpie</button>
+                    <div class="set-cap">AI 挑客户、写草稿时先用谁</div>
+                    <select id="setAiMode" class="card-select" aria-label="先用哪个 AI">
+                      <option value="auto" data-desc="依次试本机 codex、claude 命令，再走下面的接口，都不行用关键词规则">自动</option>
+                      <option value="api" data-desc="只走下面填的接口，Magpie 或别家都行">只用接口</option>
+                      <option value="codex" data-desc="只用本机 codex 命令">只用 codex</option>
+                      <option value="claude" data-desc="只用本机 claude 命令">只用 claude</option>
+                      <option value="rules" data-desc="不调 AI，按关键词判断">只用规则</option>
+                    </select>
+                    <div class="set-cap">接口和模型</div>
+                    <label class="field">
+                      <span>API 地址<small>用 Magpie 不用改</small></span>
+                      <input id="setApiBase" type="text" placeholder="http://127.0.0.1:3425/v1" />
+                    </label>
+                    <label class="field">
+                      <span>API Key<small>Magpie 留空</small></span>
+                      <input id="setApiKey" type="password" placeholder="sk-..." />
+                    </label>
+                    <div class="field" id="modelField">
+                      <span>模型<small id="modelFieldNote">点「读取模型」列出能用的</small></span>
+                      <input id="setApiModel" type="text" placeholder="trae-cn/glm-5.3-max" />
+                      <select id="apiModelSelect" aria-label="模型" data-ms-search="1" data-ms-group="1" data-ms-empty="没有匹配的模型"></select>
+                      <button class="ghost-btn small" id="readModelsBtn" type="button">读取模型</button>
                     </div>
                   </section>
                   <section class="panel">
@@ -621,15 +629,23 @@
                 <section class="settings-panel" data-panel="platform">
                   <section class="panel">
                     <h2>数据从哪来（搜作品、采评论）</h2>
-                    <p class="panel-note">点「仅搜作品」、一步快扫或让 AI 助手搜作品时，默认走这里选的通道。TikHub 免登录、按次扣费；本地浏览器免费，要先登录。</p>
-                    <label class="field">
-                      <span>默认通道</span>
-                      <select id="setDefaultSearchAdapter">
-                        <option value="auto">自动（填了 TikHub Key 走 TikHub，没填走本地浏览器）</option>
-                        <option value="tikhub">TikHub（抖音+小红书一起搜，按次扣费）</option>
-                        <option value="local">本地浏览器（抖音+小红书一起搜，要先登录）</option>
+                    <p class="panel-note">搜作品、采评论默认走这里选的通道，作品采集页的筛选里可以临时改。没填 TikHub Key 时，选了 TikHub 的平台会搜不到。</p>
+                    <div class="field src-field">
+                      <span><b class="pl-ico dy" aria-hidden="true">抖</b>抖音<small>TikHub 免登录；本地要先扫码</small></span>
+                      <select id="setSrcDouyin" class="seg-select">
+                      <option value="tikhub" selected>TikHub</option>
+                      <option value="local">本地浏览器</option>
+                      <option value="off">不搜</option>
                       </select>
-                    </label>
+                    </div>
+                    <div class="field src-field">
+                      <span><b class="pl-ico xhs" aria-hidden="true">红</b>小红书<small>本地要先装工具并扫码</small></span>
+                      <select id="setSrcXhs" class="seg-select">
+                      <option value="tikhub" selected>TikHub</option>
+                      <option value="local">本地浏览器</option>
+                      <option value="off">不搜</option>
+                      </select>
+                    </div>
                     <label class="field">
                       <span>TikHub API Key</span>
                       <input id="setTikhubApiKey" type="password" placeholder="留空就走免费的本地浏览器" />
