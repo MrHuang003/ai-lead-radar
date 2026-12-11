@@ -1099,7 +1099,6 @@ async function collectSelectedComments(overrideWorkIds = null) {
       syncSelectLabel(daysSel);
     }
     $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", !c.dataset.aiStatus));
-    if ($("#commentSearchInput")) $("#commentSearchInput").value = "";
     state.liveCollect = { running: true, jobId: job.id, since: job.createdAt, lastDone: -1, lastFetchAt: 0 };
     state.liveNewIds = new Set();
     renderLiveCollect(job);
@@ -2918,14 +2917,6 @@ function bindEvents() {
     loadComments();
   });
 
-  let commentSearchTimer = null;
-  $("#commentSearchInput").addEventListener("input", (event) => {
-    clearTimeout(commentSearchTimer);
-    commentSearchTimer = setTimeout(() => {
-      state.commentQuery = event.target.value.trim();
-      loadComments();
-    }, 250);
-  });
 
   $("#openCsvModalBtn").addEventListener("click", openCsvModal);
   $("#csvModal").addEventListener("click", (event) => {
