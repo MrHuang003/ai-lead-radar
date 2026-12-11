@@ -3322,6 +3322,7 @@ function bindEvents() {
     if (btn.classList.contains("spinning")) return;
     btn.classList.add("spinning");
     btn.setAttribute("aria-busy", "true");
+    const spinStart = performance.now();
     try {
       await loadState();
       const tab = state.activeTab;
@@ -3338,12 +3339,19 @@ function bindEvents() {
         tab === "works" ? null : loadWorks(),
         tab === "comments" ? null : loadComments(),
         current ? current() : null,
-        refreshLoginStatus({ force: true }),
       ]);
-      toast("已刷新");
+      toast("已刷新，登录状态在后台检查");
+      // 查登录要拉起浏览器，实测 6–12 秒；不让刷新键陪着一起转，
+      // 改成顶栏抖音、小红书两段色点呼吸，查完自己停
+      const pills = ["#topbarDy", "#topbarXhs"].map((id) => $(id)).filter(Boolean);
+      pills.forEach((p) => p.classList.add("checking"));
+      refreshLoginStatus({ force: true }).finally(() => pills.forEach((p) => p.classList.remove("checking")));
     } catch (error) {
       toast(`刷新失败：${error.message}`, "error");
     } finally {
+      // 数据回来得太快时至少转满一圈（0.6 秒），不然看着像没点上
+      const left = 600 - (performance.now() - spinStart);
+      if (left > 0) await new Promise((r) => setTimeout(r, left));
       btn.classList.remove("spinning");
       btn.removeAttribute("aria-busy");
     }

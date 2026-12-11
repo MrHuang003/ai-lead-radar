@@ -3776,3 +3776,23 @@ html.theme-dark .pl-ico.dy { background: #3a3a3c; }
   .mode-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ai-gw-st { align-items: flex-start; margin-left: 48px; }
 }
+
+/* ============================================================
+   第六轮：AI 栏收起键挪到左边（和左侧栏对称），名字居中；登录检查中
+   ============================================================ */
+.ai-head { padding: 6px 12px; gap: 0; justify-content: flex-start; }
+.ai-panel.collapsed .ai-head { padding: 6px; gap: 0; justify-content: flex-start; }
+#aiCollapseBtn, .ai-panel.collapsed #aiCollapseBtn { order: 0; margin: 0; }
+#aiCollapseBtn svg, .ai-panel.collapsed #aiCollapseBtn svg { transform: none; }
+.ai-head-title { order: 1; flex: 1 1 auto; justify-content: center; }
+/* 右边占一个和按钮一样宽的位，名字才是真正居中 */
+.ai-head-spacer { order: 2; flex: none; width: 34px; }
+.ai-panel.collapsed .ai-head-spacer { display: none; }
+
+/* 顶栏登录状态后台检查中：色点呼吸 */
+.st-group > button.checking i { animation: dotWave 1.2s ease-in-out infinite; }
+/* 上下也对齐左侧栏收起键（侧栏外边距 10 + 内边距 14 + 1 = 距顶 25px） */
+.ai-head { padding-top: 15px; padding-bottom: 10px; }
+@media (min-width: 1281px) {
+  .ai-panel.collapsed .ai-head { padding-top: 15px; }
+}
