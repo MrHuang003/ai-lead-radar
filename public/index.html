@@ -426,13 +426,14 @@
           <div id="quickResult"></div>
         </section>
 
-        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与每个号的今日额度。默认演练，确认后才会真发；一个号发满自动换下一个。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><div id="dmAccountBoard" class="acct-board"></div><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><p class="panel-note" id="dmDryRunNote"></p><div id="dmQueueList"></div></section>
+        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与每个号的今日额度。默认演练，确认后才会真发；一个号发满自动换下一个。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><p class="dm-note" id="dmDryRunNote"></p><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><div class="section-head"><h2>发信账号</h2><span class="section-note">今天每个号还剩多少额度</span></div><div id="dmAccountBoard" class="acct-board"></div><div class="section-head"><h2>发送队列</h2><span class="section-note">按 30–90 秒随机间隔一条条发</span></div><div id="dmQueueList" class="dm-queue"></div></section>
         <section class="view hidden" id="view-script"><div class="page-head"><div><h1>评论话术</h1><p>只生成话术，你手动去发（不做无人值守自动发评论）。</p></div></div><div class="panel quick-bar"><input id="scriptTopic" placeholder="比如：合肥驾校招学员" /><button class="primary-btn" id="scriptGenBtn">生成话术</button></div><div id="scriptList"></div></section>
-        <section class="view hidden" id="view-monitor">          <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
-            <div class="toolbar" style="margin-bottom:12px">
+        <section class="view hidden" id="view-monitor">
+          <div class="page-head"><div><h1>评论监控</h1><p>盯住关键词或作品，定时把新评论采进评论池并自动挑客。默认走本地通道，不花钱。</p></div></div>
+          <section class="panel mon-panel">
+            <div class="mon-intro">
               <div>
-                <h2 style="margin:0">定时雷达与评论增量监控</h2>
-                <p class="panel-note" style="margin:4px 0 0">按周期只抓增量新评论并自动挑客，重复运行不重复入库、不重复提醒。每个任务自己选走本地浏览器还是 TikHub；关键词雷达每次要搜 5 篇作品，走 TikHub 花得多，建议用本地。</p>
+                <p class="panel-note" style="margin:0">按周期只抓增量新评论并自动挑客，重复运行不重复入库、不重复提醒。每个任务自己选走本地浏览器还是 TikHub；关键词雷达每次要搜 5 篇作品，走 TikHub 花得多，建议用本地。</p>
               </div>
             </div>
             <div class="works-actions" style="margin-bottom:14px">

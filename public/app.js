@@ -446,8 +446,11 @@ function renderHome() {
 
 function acctUseRow(label, used, limit) {
   const cls = used >= limit ? "full" : limit - used <= 3 ? "warn" : "";
-  return `<div class="acct-use"><span>${label}</span><b>${used}<small> / ${limit}</small></b>
-    <div class="acct-bar ${cls}"><i style="width:${Math.min(100, (used / Math.max(1, limit)) * 100)}%"></i></div></div>`;
+  const ratio = Math.min(1, used / Math.max(1, limit));
+  return `<div class="acct-use ${cls}">
+    <svg class="quota-ring" viewBox="0 0 46 46" aria-hidden="true"><circle class="bg" cx="23" cy="23" r="20"/><circle class="fg" cx="23" cy="23" r="20" style="--q:${ratio}"/></svg>
+    <div class="acct-use-num"><b>${used}</b><small>/ ${limit}</small></div>
+    <span>${label}</span></div>`;
 }
 
 function renderAccountBoard() {
@@ -465,11 +468,11 @@ function renderAccountBoard() {
         .map((a) => {
           const full = info.actions.every((act) => a.used[act] >= limit);
           let tag;
-          if (a.loginStatus !== "ok") tag = '<span class="acct-tag warn">登录过期</span>';
-          else if (a.limitedToday) tag = '<span class="acct-tag bad">今天被限流</span>';
-          else if (full) tag = '<span class="acct-tag bad">今日已满</span>';
-          else if (a.current) tag = '<span class="acct-tag ok">正在用</span>';
-          else tag = '<span class="acct-tag next">排队轮换</span>';
+          if (a.loginStatus !== "ok") tag = '<span class="badge warn dot">登录过期</span>';
+          else if (a.limitedToday) tag = '<span class="badge crit dot">今天被限流</span>';
+          else if (full) tag = '<span class="badge mute">今日已满</span>';
+          else if (a.current) tag = '<span class="badge good dot">正在用</span>';
+          else tag = '<span class="badge mute">排队轮换</span>';
           const foot =
             a.loginStatus !== "ok"
               ? '<span>不参与轮换</span><button class="ghost-btn small" data-open-platform="1">去重扫</button>'
@@ -480,7 +483,7 @@ function renderAccountBoard() {
                   : `<span>第 ${a.slot} 个</span>`;
           return `<div class="acct-card ${a.current && a.loginStatus === "ok" && !a.limitedToday && !full ? "live" : ""}">
             <div class="acct-slot-top"><div class="acct-card-name"><div class="acct-name">${escapeHtml(acctName(a))}</div></div>${tag}</div>
-            ${info.actions.map((act) => acctUseRow(ACTION_LABEL[act], a.used[act], limit)).join("")}
+            <div class="acct-rings">${info.actions.map((act) => acctUseRow(ACTION_LABEL[act], a.used[act], limit)).join("")}</div>
             <div class="acct-card-foot">${foot}</div>
           </div>`;
         })
@@ -520,9 +523,9 @@ async function loadDm() {
       .map(
         (item) => `
         <div class="queue-item waiting">
-          <span class="tag">${escapeHtml(item.nickname)}</span>
-          <span>${ACTION_LABEL[item.action] || "私信"} · 等额度</span>
-          <span class="status-note">${escapeHtml(item.phase || "")}</span>
+          <span class="q-avatar">${escapeHtml((item.nickname || "?").slice(0, 1))}</span>
+          <div class="q-txt"><div><b>${escapeHtml(item.nickname)}</b> · ${ACTION_LABEL[item.action] || "私信"}</div><small>${escapeHtml(item.phase || "等额度")}</small></div>
+          <span class="badge mute">等额度</span>
         </div>`,
       )
       .join("");
@@ -544,9 +547,11 @@ async function loadDm() {
       .map(
         (item) => `
         <div class="queue-item">
-          <span class="tag">${escapeHtml(item.nickname)}</span>
-          <span>${ACTION_LABEL[item.action] || "私信"} · ${item.dryRun ? "演练" : "真发"}${item.accountName ? ` · 用「${escapeHtml(item.accountName)}」` : ""} · ${escapeHtml(item.phase || item.status || "排队")}</span>
-          ${item.error ? `<span class="status-note">${escapeHtml(item.error)}</span>` : ""}
+          <span class="q-avatar">${escapeHtml((item.nickname || "?").slice(0, 1))}</span>
+          <div class="q-txt"><div><b>${escapeHtml(item.nickname)}</b> · ${ACTION_LABEL[item.action] || "私信"}${item.accountName ? ` · 用「${escapeHtml(item.accountName)}」` : ""}</div>
+            <small>${escapeHtml(item.phase || item.status || "排队")}</small>
+            ${item.error ? `<div class="status-note">${escapeHtml(item.error)}</div>` : ""}</div>
+          ${item.dryRun ? '<span class="badge mute">演练</span>' : '<span class="badge warn dot">真发</span>'}
         </div>`,
       )
       .join("") + waitHtml;
@@ -2422,23 +2427,25 @@ async function loadMonitors() {
     const data = await api("/api/monitors");
     const list = data.monitors || [];
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--ink-3)">还没有监控任务。上面添加一个关键词雷达或作品链接即可定时自动跑。</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5"><div class="empty"><div class="empty-mark">03</div><h3>还没有监控任务</h3><p>在上面填一个关键词或作品链接，就会按周期自动跑。</p></div></td></tr>`;
       return;
     }
     tbody.innerHTML = list
       .map(
         (m) => `
         <tr>
-          <td><span class="plat-tag ${m.type === "keyword_radar" ? "" : "csv"}">${m.type === "keyword_radar" ? "关键词雷达" : "评论监控"}</span>
-            <div class="work-kw-sub">${m.platform === "xhs" ? "小红书" : "抖音"} · ${m.channel === "tikhub" ? "TikHub" : "本地"}</div></td>
-          <td class="comment-content-cell">${escapeHtml(m.target)}</td>
-          <td>${escapeHtml(m.cron_expr)}</td>
-          <td>${escapeHtml(m.last_status || "未运行")}${m.last_run_at ? `<div class="work-kw-sub">${fmtDate(m.last_run_at)}</div>` : ""}</td>
+          <td><span class="badge mute">${m.type === "keyword_radar" ? "关键词雷达" : "评论监控"}</span></td>
+          <td class="comment-content-cell"><div class="mon-target">${escapeHtml(m.target)}</div>
+            <div class="work-kw-sub">${m.platform === "xhs" ? "小红书" : "抖音"} · ${m.channel === "tikhub" ? "TikHub" : "本地通道"}</div></td>
+          <td class="mon-cron">${escapeHtml(monCronLabel(m.cron_expr))}</td>
+          <td>${monStatusBadge(m.last_status)}${m.last_run_at ? `<div class="work-kw-sub">${fmtDate(m.last_run_at)}</div>` : ""}</td>
           <td>
-            <div class="works-actions" style="gap:6px">
+            <div class="mon-actions">
               <button class="mini-btn" data-mon-action="run" data-id="${escapeHtml(m.id)}">试跑</button>
-              <button class="mini-btn" data-mon-action="toggle" data-id="${escapeHtml(m.id)}" data-enabled="${m.enabled ? "1" : "0"}">${m.enabled ? "暂停" : "启用"}</button>
-              <button class="mini-btn" data-mon-action="delete" data-id="${escapeHtml(m.id)}">删</button>
+              <button class="icon-btn mon-del" data-mon-action="delete" data-id="${escapeHtml(m.id)}" title="删除监控" aria-label="删除监控">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>
+              </button>
+              <input type="checkbox" class="ios-switch" data-mon-toggle="${escapeHtml(m.id)}" data-enabled="${m.enabled ? "1" : "0"}" ${m.enabled ? "checked" : ""} title="${m.enabled ? "开着，点一下暂停" : "暂停中，点一下开启"}" aria-label="开启监控" />
             </div>
           </td>
         </tr>`,
@@ -2447,6 +2454,22 @@ async function loadMonitors() {
   } catch (error) {
     toast(error.message, "error");
   }
+}
+
+/** 监控周期显示成大白话 */
+function monCronLabel(expr) {
+  const map = { "every:60m": "每 1 小时", "every:30m": "每 30 分钟", "0 9,20 * * *": "每天 9 点、20 点" };
+  return map[expr] || expr || "";
+}
+
+/** 监控结果徽章：有新增走绿、要处理走黄、失败走红，其余常态退中性灰 */
+function monStatusBadge(text) {
+  const t = String(text || "未运行");
+  let cls = "mute";
+  if (/失败|错误|error|出错/i.test(t)) cls = "crit dot";
+  else if (/验证|过期|登录|限流|暂停/.test(t)) cls = "warn dot";
+  else if (/新增\s*[1-9]|新客户\s*[1-9]|找到\s*[1-9]/.test(t)) cls = "good dot";
+  return `<span class="badge ${cls}" title="${escapeHtml(t)}">${escapeHtml(t.length > 18 ? `${t.slice(0, 18)}…` : t)}</span>`;
 }
 
 async function addMonitor() {
@@ -3412,6 +3435,12 @@ function bindEvents() {
     const btn = event.target.closest("button[data-mon-action]");
     if (!btn) return;
     onMonitorAction(btn.dataset.monAction, btn.dataset.id, btn.dataset.enabled);
+  });
+  // 开关：先让拨钮弹过去，再调接口；接口失败时 loadMonitors 会把开关还原
+  $("#monitorsTbody").addEventListener("change", (event) => {
+    const sw = event.target.closest("input[data-mon-toggle]");
+    if (!sw) return;
+    onMonitorAction("toggle", sw.dataset.monToggle, sw.dataset.enabled);
   });
 
   document.addEventListener("keydown", (event) => {
