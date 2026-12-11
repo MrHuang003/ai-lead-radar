@@ -710,17 +710,17 @@
                       <option value="off">不搜</option>
                       </select>
                     </div>
-                    <label class="field">
-                      <span>TikHub API Key</span>
-                      <input id="setTikhubApiKey" type="password" placeholder="留空就走免费的本地浏览器" />
-                    </label>
+                    <div class="field field-with-btn">
+                      <label for="setTikhubApiKey">TikHub API Key</label>
+                      <div class="field-ctl">
+                        <input id="setTikhubApiKey" type="password" placeholder="留空就走免费的本地浏览器" />
+                        <button class="ghost-btn small" id="checkTikhubBtn" type="button">测连通</button>
+                      </div>
+                    </div>
                     <label class="field">
                       <span>评论采集并发（1–10 路）</span>
                       <input id="setTikhubConcurrency" type="number" min="1" max="10" value="5" />
                     </label>
-                    <div class="panel-actions">
-                      <button class="ghost-btn small" id="checkTikhubBtn" type="button">测 TikHub 连通</button>
-                    </div>
                     <details class="qr-advanced">
                       <summary>高级设置</summary>
                       <label class="field" style="margin-top:10px">

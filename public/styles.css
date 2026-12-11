@@ -4301,3 +4301,11 @@ td > .row-lock:first-child { margin-left: 0; }
 html.theme-dark .undo-toast button { color: var(--accent); }
 @keyframes undoIn { from { opacity: 0; transform: translate3d(-50%, 10px, 0); } }
 @media (prefers-reduced-motion: reduce) { .sel-bar, .undo-toast, .data-table tbody tr.row-gone { animation: none; } }
+
+/* 设置 → 平台接入：「测连通」收进 API Key 那一行，跟输入框右边对齐，不再单独挂在卡片外 */
+.modal-settings .field-with-btn > label:first-child { flex: 0 0 32%; min-width: 0; font-size: 13px; color: var(--ink); line-height: 1.4; }
+.modal-settings .field-with-btn .field-ctl { flex: 1 1 200px; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.modal-settings .field-with-btn .field-ctl input { flex: 1 1 auto; min-width: 0; width: auto; }
+.modal-settings .field-with-btn .field-ctl input:not(:focus) { background: color-mix(in srgb, var(--t1) 4%, transparent); box-shadow: none; }
+.modal-settings .field-with-btn .field-ctl .ghost-btn { flex: none; white-space: nowrap; }
+@media (max-width: 720px) { .modal-settings .field-with-btn > label:first-child { flex: none; } .modal-settings .field-with-btn .field-ctl { flex: none; width: 100%; } }
