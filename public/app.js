@@ -125,6 +125,8 @@ function moveThumb(box, thSel = ".thumb", actSel = ".active", prev = false) {
 function refreshAllThumbs() {
   const reduce = prefersReducedMotion();
   $$(".chips").forEach((box) => moveThumb(box, ".thumb", ".active", reduce));
+  moveThumb($("#nav"), ".thumb", ".nav-item.active", true);
+  $$(".seg[data-for]").forEach((seg) => seg.offsetWidth && moveThumb(seg, ".thumb", ".on", true));
 }
 
 function syncBodyModalLock() {
@@ -214,8 +216,9 @@ function filterSummaryParts() {
 function renderFilterSummary() {
   const el = $("#filterSummary");
   if (!el) return;
+  // 前三项是采集范围（数据源 / 搜作品数 / 每篇评论），走淡雾主色；其余条件走中性灰
   el.innerHTML = filterSummaryParts()
-    .map((p) => `<span class="filter-token">${escapeHtml(p)}</span>`)
+    .map((p, i) => `<span class="filter-token${i < 3 ? " biz" : ""}">${escapeHtml(p)}</span>`)
     .join("");
 }
 
@@ -287,6 +290,11 @@ function initCollectFilters() {
   $("#collectFiltersClose")?.addEventListener("click", () => {
     $("#collectFilters").open = false;
   });
+  // 面板收着时按钮量不到宽度，展开后再把滑块对上
+  $("#collectFilters")?.addEventListener("toggle", (event) => {
+    if (!event.currentTarget.open) return;
+    requestAnimationFrame(() => $$("#collectFilters .seg[data-for]").forEach((seg) => moveThumb(seg, ".thumb", ".on", true)));
+  });
   renderFilterSummary();
 }
 
@@ -340,6 +348,7 @@ function switchTab(tab) {
   state.activeTab = normalized;
   if (location.hash !== `#${normalized}`) history.replaceState(null, "", `#${normalized}`);
   $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
+  moveThumb($("#nav"), ".thumb", ".nav-item.active", prefersReducedMotion());
   $$(".mobile-tab").forEach((item) => item.classList.toggle("active", item.dataset.tab === normalized));
   $$(".view").forEach((view) => view.classList.add("hidden"));
   const nextView = $(`#view-${normalized}`);
@@ -402,9 +411,9 @@ function renderHome() {
   if (homeQuick) {
     homeQuick.innerHTML = `
       <button class="mini-btn solid" data-home-go="works">搜同行作品</button>
-      <button class="mini-btn solid" data-home-go="comments">采评论挑客户</button>
-      <button class="mini-btn solid" data-home-go="leads">看客户库</button>
-      <button class="mini-btn solid" data-home-go="viral">爆款仿写</button>`;
+      <button class="mini-btn" data-home-go="comments">采评论挑客户</button>
+      <button class="mini-btn" data-home-go="leads">看客户库</button>
+      <button class="mini-btn" data-home-go="viral">爆款仿写</button>`;
   }
   const homeBatches = $("#homeBatches");
   if (homeBatches) {
@@ -2522,6 +2531,7 @@ function syncSegSelect(select) {
   if (!seg || !seg.classList.contains("seg")) {
     seg = document.createElement("div");
     seg.className = "seg";
+    seg.dataset.for = select.id;
     seg.setAttribute("role", "radiogroup");
     select.after(seg);
     seg.addEventListener("click", (event) => {
@@ -2533,12 +2543,25 @@ function syncSegSelect(select) {
       syncSegSelect(select);
     });
   }
-  seg.innerHTML = [...select.options]
-    .map((opt) => {
-      const on = opt.value === select.value;
-      return `<button type="button" role="radio" aria-checked="${on}" class="${on ? "on" : ""}" data-value="${escapeHtml(opt.value)}">${escapeHtml(opt.dataset.short || opt.textContent)}</button>`;
-    })
-    .join("");
+  // 选项没变就原地切 .on，滑块才能从旧位置滑过去；选项变了（比如 AI 设了 14 天）才重建按钮
+  const opts = [...select.options];
+  const btns = [...seg.querySelectorAll("button[data-value]")];
+  const same = btns.length === opts.length && btns.every((b, i) => b.dataset.value === opts[i].value);
+  if (!same) {
+    btns.forEach((b) => b.remove());
+    seg.insertAdjacentHTML(
+      "beforeend",
+      opts
+        .map((opt) => `<button type="button" role="radio" data-value="${escapeHtml(opt.value)}">${escapeHtml(opt.dataset.short || opt.textContent)}</button>`)
+        .join(""),
+    );
+  }
+  seg.querySelectorAll("button[data-value]").forEach((b) => {
+    const on = b.dataset.value === select.value;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  if (seg.offsetWidth) moveThumb(seg, ".thumb", ".on", !same || prefersReducedMotion());
 }
 
 function initSegSelects() {
@@ -3429,13 +3452,17 @@ async function sendAiMessage() {
   if (!message) return;
   input.value = "";
   appendAiMessage("user", message);
-  const thinking = appendAiMessage("ai", "正在想…");
+  const thinking = appendAiMessage("ai", "");
+  thinking.classList.add("ai-thinking");
+  thinking.querySelector("p").innerHTML = '<i></i><i></i><i></i><span class="sr-only">正在想</span>';
   button.disabled = true;
   try {
     const res = await api("/api/chat", { method: "POST", body: { message } });
+    thinking.classList.remove("ai-thinking");
     thinking.querySelector("p").textContent = res.reply || "（AI 没返回内容）";
     if (res.actions && res.actions.length) await runAiActions(res.actions);
   } catch (error) {
+    thinking.classList.remove("ai-thinking");
     thinking.querySelector("p").textContent = "";
     thinking.classList.add("error");
     thinking.querySelector("p").textContent = error.message;
