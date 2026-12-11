@@ -147,11 +147,15 @@ function openSettingsModal(panel = "basic") {
   modal.classList.remove("hidden");
   syncBodyModalLock();
   const targetBtn = document.querySelector(`#settingsNav [data-panel="${panel}"]`);
+  // 打开弹窗时直接落到目标页签：不滑块、不横推，只有用户手动切页签才有动效
+  $("#settingsNav").dataset.instant = "1";
   if (targetBtn) targetBtn.click();
   else {
     const active = document.querySelector("#settingsNav .settings-nav-item.active");
     if (active) active.click();
   }
+  delete $("#settingsNav").dataset.instant;
+  moveThumb($("#settingsNav"), ".thumb", ".active", true);
   if (!magpieAutoProbed && $("#magpieProbeBtn")) {
     magpieAutoProbed = true;
     probeMagpie();
@@ -1789,7 +1793,7 @@ function renderViral(data, provider) {
       <h3>能照着写的 3 条</h3>
       ${(data.templates || [])
         .map(
-          (item) => `<div class="template-card"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.structure)}</p><pre>${escapeHtml(item.example)}</pre><div class="works-actions" style="margin-top:8px"><button class="mini-btn solid" data-rewrite-name="${escapeHtml(item.name)}" data-rewrite-structure="${escapeHtml(item.structure)}">按此模板原创仿写</button></div></div>`,
+          (item) => `<div class="template-card"><h4>${escapeHtml(item.name)}</h4><p>${escapeHtml(item.structure)}</p><pre>${escapeHtml(item.example)}</pre><div class="works-actions" style="margin-top:8px"><button class="mini-btn" data-rewrite-name="${escapeHtml(item.name)}" data-rewrite-structure="${escapeHtml(item.structure)}">按此模板原创仿写</button></div></div>`,
         )
         .join("") || `<div class="viral-item">这次没拆出来。</div>`}
     </div>
@@ -2962,11 +2966,26 @@ function bindEvents() {
       const panel = item.dataset.panel;
       if (!panel) return;
       closeAllSelects();
-      $$("#settingsNav .settings-nav-item").forEach((navItem) => {
+      const navItems = $$("#settingsNav .settings-nav-item");
+      const from = navItems.findIndex((navItem) => navItem.classList.contains("active"));
+      const to = navItems.indexOf(item);
+      navItems.forEach((navItem) => {
         navItem.classList.toggle("active", navItem === item);
       });
+      // 顶部分段页签：主色实心滑块滑过去；只换下方内容区，按方向横向滑入
+      const instant = settingsNav.dataset.instant === "1";
+      moveThumb(settingsNav, ".thumb", ".active", instant || prefersReducedMotion() || from === to);
+      // 窄屏页签横向滚动时，把选中项滚进可见区
+      const navBox = settingsNav.getBoundingClientRect();
+      const itemBox = item.getBoundingClientRect();
+      if (itemBox.right > navBox.right || itemBox.left < navBox.left) {
+        settingsNav.scrollTo({ left: item.offsetLeft - (settingsNav.clientWidth - item.offsetWidth) / 2, behavior: instant ? "auto" : "smooth" });
+      }
       $$(".settings-panel").forEach((panelItem) => {
-        panelItem.classList.toggle("active", panelItem.dataset.panel === panel);
+        const on = panelItem.dataset.panel === panel;
+        panelItem.classList.toggle("active", on);
+        panelItem.classList.remove("slide-r", "slide-l");
+        if (on && !instant && from !== to && from >= 0) panelItem.classList.add(to > from ? "slide-r" : "slide-l");
       });
       if (panel === "platform") showQrIdle();
       else stopAllQr();

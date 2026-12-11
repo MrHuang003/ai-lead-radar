@@ -235,6 +235,15 @@
     }
   }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["disabled"] });
 
+  /* ---------- 作品页同屏只留一个实心主按钮：没选作品时「采集已选」退成淡雾主色 ---------- */
+  const selCount = q("#selectedWorkCount");
+  const collectBtn = q("#collectSelectedBtn");
+  if (selCount && collectBtn) {
+    const syncCollect = () => collectBtn.classList.toggle("is-idle", (Number(selCount.textContent) || 0) === 0);
+    new MutationObserver(syncCollect).observe(selCount, { childList: true, characterData: true, subtree: true });
+    syncCollect();
+  }
+
   /* ---------- 宽度变化后滑块重新对位 ---------- */
   new ResizeObserver(() => syncNavThumb()).observe(q(".main"));
 })();

@@ -2926,3 +2926,288 @@ html.theme-dark .modal-backdrop { background: rgba(0, 0, 0, .45); }
 @media (prefers-reduced-motion: reduce) {
   .primary-btn.busy, .ghost-btn.busy, .mini-btn.busy, .ai-thinking p i { animation: none; }
 }
+
+/* ============================================================
+   整站重设计层 · 第二轮（对照预览补齐页面内部）
+   ============================================================ */
+
+/* ---------- 按钮层级：实心蓝只给主动作；次级走 11% 淡雾主色 ---------- */
+.ghost-btn {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+  font-weight: 500;
+}
+.ghost-btn:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.primary-btn.is-idle {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+}
+.primary-btn.is-idle:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.primary-btn.is-done:disabled { background: color-mix(in srgb, var(--t1) 6%, transparent); color: var(--t2); }
+
+/* 顶栏登录状态：C2 无边框柔底 + 6px 纯平色点（上一轮被中性灰盖掉了，这里还原） */
+.topbar-dy.ok, .topbar-xhs.ok { background: color-mix(in srgb, var(--good) 12%, transparent); color: var(--good); }
+.topbar-dy.warn, .topbar-xhs.warn { background: color-mix(in srgb, var(--warn) 11%, transparent); color: var(--warn); }
+.topbar-dy.bad, .topbar-xhs.bad { background: color-mix(in srgb, var(--crit) 12%, transparent); color: var(--crit); }
+
+/* 自定义下拉：去硬边框 */
+.maitian-select .ms-btn {
+  border: 0;
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--t1) 16%, transparent);
+  transition: box-shadow .16s ease, background-color .16s ease;
+}
+.maitian-select.open .ms-btn, .maitian-select .ms-btn:focus-visible { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-tint); }
+
+/* ---------- 统计数字：页头小统计 + 首页统计卡 ---------- */
+.lead-stats { gap: 10px; flex-wrap: wrap; }
+.lead-stats div {
+  min-width: 92px;
+  padding: 10px 14px;
+  text-align: left;
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.lead-stats strong { font-size: 22px; letter-spacing: -.02em; }
+.lead-stats span { font-size: 11.5px; color: var(--t2); }
+.home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.home-stat strong { font-size: 28px; font-weight: 650; }
+.home-stat span { font-size: 12px; color: var(--t2); opacity: 1; }
+.home-quick {
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.dm-stats { gap: 10px; }
+.dm-stats > div { padding: 12px 16px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); min-width: 120px; }
+.dm-stats strong { font-size: 24px; }
+.dm-stats span { font-size: 12px; color: var(--t2); }
+@media (max-width: 960px) { .home-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---------- 客户库：卡片网格（头像式意向分 + 原话 + 草稿 + 操作） ---------- */
+.lead-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.lead-card {
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 10px 12px;
+  padding: 14px 16px;
+  align-content: start;
+}
+.lead-card .score { width: 44px; height: 44px; font-size: 15px; }
+.lead-card .score::before { inset: 4px; }
+.lead-top { gap: 6px; }
+.lead-name { font-size: 14.5px; }
+.lead-video { margin-left: 0; flex-basis: 100%; max-width: 100%; font-size: 11.5px; color: var(--t2); }
+.lead-quote { margin: 8px 0 6px; padding: 8px 12px; font-size: 13px; line-height: 1.6; }
+.lead-reason { font-size: 11.5px; color: var(--t2); }
+.lead-draft { grid-column: 1 / -1; }
+.lead-draft textarea { min-height: 76px; font-size: 12.5px; color: var(--t2); }
+.lead-draft textarea:focus { color: var(--ink); }
+.lead-actions { gap: 6px; align-items: center; }
+.lead-status-select {
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 26px 6px 10px;
+  font-size: 12px;
+  background-color: color-mix(in srgb, var(--t1) 6%, transparent);
+  box-shadow: none;
+}
+.tag { font-size: 11px; padding: 2px 9px; }
+@media (max-width: 960px) { .lead-card { grid-template-columns: 46px minmax(0, 1fr); } }
+@media (max-width: 430px) { .lead-list { grid-template-columns: 1fr; } }
+
+/* ---------- 爆款：模板卡改成中性柔底 ---------- */
+.viral-block { padding: 18px; }
+.template-card { background: color-mix(in srgb, var(--t1) 5%, transparent); }
+
+/* ---------- 发信账号卡：去硬边框 ---------- */
+.acct-plat { border: 0; box-shadow: inset 0 0 0 .5px var(--m-line); background: color-mix(in srgb, var(--card) 70%, transparent); }
+
+/* ============================================================
+   设置弹窗：顶部主色实心分段页签 + iOS 设置行
+   ============================================================ */
+.modal-settings .settings-modal-card { width: min(760px, 100%); height: min(620px, 86dvh); }
+.settings-modal-head { display: flex; align-items: center; gap: 12px; padding: 14px 14px 12px 22px; }
+.settings-modal-head h3 { font-size: 16px; font-weight: 600; margin: 0; }
+.modal-settings .settings-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+.modal-settings .settings-nav {
+  position: relative;
+  top: 0;
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 2px;
+  justify-self: start;
+  max-width: calc(100% - 40px);
+  margin: 14px 20px 2px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--t1) 7%, transparent);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.modal-settings .settings-nav::-webkit-scrollbar { display: none; }
+.modal-settings .settings-nav-item {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: auto;
+  padding: 5px 14px;
+  border-radius: var(--r-pill);
+  background: transparent !important;
+  color: var(--t2);
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: color .16s ease, transform .28s var(--ease-spring);
+}
+.modal-settings .settings-nav-item:hover { color: var(--ink); }
+.modal-settings .settings-nav-item.active { color: #fff; font-weight: 500; }
+.modal-settings .settings-nav .thumb {
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  box-shadow: 0 4px 10px -4px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.modal-settings .settings-panels { padding: 4px 20px 22px; scrollbar-gutter: stable; overflow-x: hidden; }
+.modal-settings .settings-panel.active { animation: none; }
+.modal-settings .settings-panel.slide-r { animation: setPushR .26s var(--ease-out); }
+.modal-settings .settings-panel.slide-l { animation: setPushL .26s var(--ease-out); }
+@keyframes setPushR { from { opacity: .86; transform: translate3d(42px, 0, 0); } to { opacity: 1; transform: none; } }
+@keyframes setPushL { from { opacity: .86; transform: translate3d(-42px, 0, 0); } to { opacity: 1; transform: none; } }
+
+/* 每块 panel 不再是一张卡，改成「小标题 + 一组设置行」 */
+.modal-settings .panel {
+  margin-top: 18px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+.modal-settings .panel h2 { margin: 0 4px 4px; font-size: 12.5px; font-weight: 600; color: var(--t2); letter-spacing: 0; }
+.modal-settings .panel > .panel-note { margin: 0 4px 8px; font-size: 11.5px; line-height: 1.6; color: var(--t2); }
+
+/* 设置行：左标签、右控件；连续几行合成一组，圆角只在首尾 */
+.modal-settings .field-row,
+.modal-settings .field-row.three { display: flex; flex-direction: column; gap: 0; margin-bottom: 10px; }
+.modal-settings .field {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 50px;
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--m-line);
+}
+.modal-settings .field + .field { margin-top: -.5px; }
+.modal-settings .field:not(.field + .field) { border-top-left-radius: 14px; border-top-right-radius: 14px; }
+.modal-settings .field:not(:has(+ .field)) { border-bottom-left-radius: 14px; border-bottom-right-radius: 14px; margin-bottom: 10px; }
+.modal-settings .field-row .field:not(:has(+ .field)) { margin-bottom: 0; }
+.modal-settings .field > span:first-child { flex: 0 0 32%; min-width: 0; font-size: 13px; color: var(--ink); line-height: 1.4; }
+.modal-settings .field > input,
+.modal-settings .field > select,
+.modal-settings .field > .maitian-select { flex: 1 1 200px; width: auto; min-width: 0; }
+.modal-settings .field > input:not(:focus),
+.modal-settings .field .ms-btn:not(:focus-visible) { background: color-mix(in srgb, var(--t1) 4%, transparent); box-shadow: none; }
+.modal-settings .field:has(textarea) { flex-direction: column; align-items: stretch; }
+.modal-settings .field:has(textarea) > span:first-child { flex: none; }
+.modal-settings .field textarea { width: 100%; background: color-mix(in srgb, var(--t1) 4%, transparent); box-shadow: none; }
+.modal-settings .field textarea:focus { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-tint); }
+.modal-settings .field-hint { flex-basis: 100%; padding-left: calc(32% + 12px); font-size: 11.5px; color: var(--t2); line-height: 1.5; }
+.modal-settings .panel-note.field-help { margin: 0 4px 10px; }
+
+/* 功能开关行：文字在左，拨动开关在最右 */
+.modal-settings .switch {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  margin: 0 0 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--m-line);
+}
+.modal-settings .switch-text { font-size: 13px; color: var(--ink); }
+.modal-settings .panel-actions { margin-top: 2px; }
+.send-rule-now { margin: 0 4px 10px; font-size: 12px; color: var(--t2); }
+
+/* 今日运行状态 */
+.modal-settings .run-status-row {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card) 72%, transparent);
+  box-shadow: inset 0 0 0 .5px var(--m-line);
+}
+.quota-number { font-size: 26px; letter-spacing: -.02em; }
+
+/* 高级设置折叠：SVG 尖角 + 手风琴 */
+.qr-advanced summary { list-style: none; display: inline-flex; align-items: center; gap: 5px; margin: 6px 4px; font-size: 12.5px; color: var(--accent); }
+.qr-advanced summary::-webkit-details-marker { display: none; }
+.qr-advanced summary::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: no-repeat center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.2 2.4L7.8 6L4.2 9.6' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask: no-repeat center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.2 2.4L7.8 6L4.2 9.6' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  transition: transform .3s var(--ease-out);
+}
+.qr-advanced[open] summary::before { transform: rotate(90deg); }
+
+/* 底栏 */
+.settings-modal-foot { border-top: .5px solid var(--m-line); }
+
+@media (max-width: 720px) {
+  .modal-settings .settings-layout { grid-template-rows: auto minmax(0, 1fr); }
+  .modal-settings .settings-nav { margin: 12px 14px 2px; max-width: calc(100% - 28px); border-bottom: 0; }
+  .modal-settings .settings-panels { padding: 4px 14px 18px; }
+  .modal-settings .field { flex-direction: column; align-items: stretch; }
+  .modal-settings .field > span:first-child { flex: none; }
+  .modal-settings .field > input, .modal-settings .field > select, .modal-settings .field > .maitian-select { flex: none; width: 100%; }
+  .modal-settings .field-hint { padding-left: 0; }
+}
+
+/* 禁用但不在跑任务的按钮（如「都登好了」「已接入」）：退成中性灰，不占主色 */
+.primary-btn:disabled:not(.busy):not(.flash-done),
+.mini-btn:disabled:not(.busy):not(.flash-done),
+.ghost-btn:disabled:not(.busy):not(.flash-done) {
+  opacity: 1;
+  cursor: default;
+  background: color-mix(in srgb, var(--t1) 6%, transparent);
+  color: var(--t2);
+}
+.primary-btn:disabled:not(.busy):active { transform: none; }
+
+/* 所有折叠标题统一：去掉浏览器默认三角，换圆头 SVG 尖角（展开转 90°） */
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+.modal-settings details:not(.qr-advanced) > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 4px;
+  font-size: 12.5px;
+  color: var(--accent);
+}
+.modal-settings details:not(.qr-advanced) > summary h2 { margin: 0; font-size: inherit; color: inherit; font-weight: 500; }
+.modal-settings details:not(.qr-advanced) > summary::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  -webkit-mask: no-repeat center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.2 2.4L7.8 6L4.2 9.6' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  mask: no-repeat center / 10px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4.2 2.4L7.8 6L4.2 9.6' fill='none' stroke='black' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  transition: transform .3s var(--ease-out);
+}
+.modal-settings details[open]:not(.qr-advanced) > summary::before { transform: rotate(90deg); }
+.settings-modal-head h3 { white-space: nowrap; }
+.settings-modal-head .works-actions { margin-left: auto; flex-wrap: nowrap; }
+@media (max-width: 430px) { .settings-save-pill { display: none; } }
