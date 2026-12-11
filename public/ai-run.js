@@ -437,7 +437,7 @@ async function flowScore({ workIds = [], slot = "works" } = {}) {
   await loadState();
   loadComments();
   RunPanel.finish({
-    line: `判了 ${r.scoredComments || 0} 条，过滤噪音 ${r.filteredNoise || 0} 条，挑出 ${r.addedLeads || 0} 位客户，已放进客户库「待联系」。`,
+    line: `判了 ${r.scoredComments || 0} 条，过滤噪音 ${r.filteredNoise || 0} 条，${r.addedLeads ? `挑出 ${r.addedLeads} 位客户，已放进客户库「待联系」。` : "这批评论里没有意向客户。"}`,
     mini: `挑出 ${r.addedLeads || 0} 位客户`,
     next: { label: "去客户库看", run: goLeads },
   });
@@ -475,7 +475,7 @@ async function flowPipeline({ keyword, adapterId = searchAdapterId(), limit = 10
   sum.leads = sc.result?.addedLeads || 0;
   await loadState();
   loadComments();
-  return end(true, `入库 ${sum.works} 篇作品，新增 ${sum.comments} 条评论，挑出 ${sum.leads} 位客户，已放进客户库「待联系」。`);
+  return end(true, `入库 ${sum.works} 篇作品，新增 ${sum.comments} 条评论，${sum.leads ? `挑出 ${sum.leads} 位客户，已放进客户库「待联系」。` : "这批评论里没有意向客户，可以换个关键词或放宽筛选再试。"}`);
 }
 
 /* ---------------- 界面动作：让人看得见 AI 在动哪里 ---------------- */

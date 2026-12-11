@@ -45,7 +45,6 @@ export function createPipelineRouter({ newJob, logJob, finishJob, failJob, rootD
               job.provider = chunkDone.provider;
               bump(job, "judged", chunkDone.size);
               bump(job, "hits", chunkDone.hits.length);
-              bump(job, "noise", chunkDone.size - chunkDone.hits.length);
               for (const o of chunkDone.others) pushFeed(job, "judge", { who: clip(o.nickname, 14), loc: clip(o.loc, 8), text: clip(o.comment, 70), hit: false });
               for (const h of chunkDone.hits) pushFeed(job, "judge", { who: clip(h.nickname, 14), loc: clip(h.loc, 8), text: clip(h.comment, 70), hit: true, score: h.score, intent: clip(h.intent, 8) });
             }
