@@ -20,7 +20,7 @@
 
 ## 2. 最近改动与提交号
 
-- （待填）作品采集页筛选整合 + 最近批次改下拉（`public/index.html`、`public/app.js`、`public/styles.css`）。
+- `60a5aa2` 作品采集页筛选整合 + 最近批次改下拉（`public/index.html`、`public/app.js`、`public/styles.css`）。
 - `b70d285` 换机部署：启动脚本自动找 node 并装依赖；小红书工具路径可在设置填（`xhsMcpExe`）；README 一键部署改成装工作台，MCP 降为高级，设置页 MCP 折叠。
 - `f5d94ff` README 顶部加「复制给 AI 一键部署」（中英文）。
 - `a690e70` 评论池加平台、来源关键词筛选；客户加待你确认 / 已回复 / 已成交状态；同一客户同一动作防重复发（409）；MCP 新增 `radar_prepare_outreach`。
