@@ -68,8 +68,11 @@
         <section class="view" id="view-home"><div class="page-head"><div><h1>首页</h1><p>工作台总览，看一眼今天干了多少。</p></div></div><div class="home-stats" id="homeStats">加载中…</div><div class="section-head"><h2>快捷开始</h2></div><div class="home-quick" id="homeQuick"></div><div class="section-head"><h2>最近的采集批次</h2></div><div id="homeBatches"></div></section>
         <section class="view hidden" id="view-works">
           <div class="hero compact">
-            <h1>先挑同行作品，再批量采评论</h1>
-            <p class="hero-sub">搜索同行作品入库，Shift 连选后批量采评论、自动去重</p>
+            <div class="hero-line">
+              <h1>先挑同行作品，再批量采评论</h1>
+              <p class="hero-sub">搜索同行作品入库，Shift 连选后批量采评论、自动去重</p>
+              <span class="hero-tip" tabindex="0" title="点第一行再按 Shift 点末行可连选&#10;遇到验证码会停下来提醒&#10;用小号，不用主号">使用提示</span>
+            </div>
             <form class="search-bar" id="worksSearchForm">
               <input id="keywordInput" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
               <button class="primary-btn" type="submit" id="searchWorksBtn">仅搜作品</button>
@@ -172,11 +175,6 @@
               <div class="filter-foot"><span>搜作品时、采评论时两组条件改了自动保存；平台和通道的默认值在「账号与设置 → 平台接入」里改</span></div>
               </div>
             </details>
-            <div class="hero-foot">
-              <span>点第一行再按 Shift 点末行可连选</span>
-              <span>遇到验证码会停下来提醒</span>
-              <span>用小号，不用主号</span>
-            </div>
           </div>
 
           <!-- 过程面板：搜作品 → 采评论 → AI 挑客户，作品采集页、评论池页、AI 助手发起的任务共用这一个，按页面挪位置 -->
@@ -184,13 +182,13 @@
             <section class="run hidden" id="runPanel" aria-live="polite">
               <div class="run-head">
                 <div class="run-title"><span class="live" id="runLive"></span><span id="runTitle">准备开始</span></div>
+                <div class="run-stats" id="runStats"></div>
                 <div class="steps" id="runSteps">
                   <span class="step" data-st="0"><svg class="ring" viewBox="0 0 14 14" aria-hidden="true"><circle class="bg" cx="7" cy="7" r="5"/><circle class="fg" cx="7" cy="7" r="5"/></svg>搜作品</span><span class="arrow" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4.2 2.4L7.8 6L4.2 9.6"/></svg></span>
                   <span class="step" data-st="1"><svg class="ring" viewBox="0 0 14 14" aria-hidden="true"><circle class="bg" cx="7" cy="7" r="5"/><circle class="fg" cx="7" cy="7" r="5"/></svg>采评论</span><span class="arrow" aria-hidden="true"><svg viewBox="0 0 12 12"><path d="M4.2 2.4L7.8 6L4.2 9.6"/></svg></span>
                   <span class="step" data-st="2"><svg class="ring" viewBox="0 0 14 14" aria-hidden="true"><circle class="bg" cx="7" cy="7" r="5"/><circle class="fg" cx="7" cy="7" r="5"/></svg>AI 挑客户</span>
                 </div>
               </div>
-              <div class="run-stats" id="runStats"></div>
               <div class="run-body">
                 <div class="run-lanes" id="runLanes"></div>
                 <div class="run-feed"><div class="feed-h"><span id="runFeedTitle">过程</span><span id="runFeedNote"></span></div><div class="feed-list" id="runFeed"></div></div>

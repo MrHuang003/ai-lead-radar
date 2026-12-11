@@ -15,6 +15,11 @@ function fmtNum(n) {
   return String(v);
 }
 
+function clipText(t, n) {
+  const v = String(t || "");
+  return v.length > n ? `${v.slice(0, n)}…` : v;
+}
+
 /** 往上贴：新的一条从底部冒出来，贴到上一条下面，上面的整列平滑上移，最上面的淡出 */
 function stackPush(list, node, max = FEED_VISIBLE) {
   const reduce = prefersReducedMotion();
@@ -127,6 +132,7 @@ const RunPanel = (() => {
     $("#runFoldBtn").classList.add("hidden");
     setFoot("准备开始…");
     renderSteps();
+    fit();
     if (!prefersReducedMotion()) panel.animate([{ opacity: 0, transform: "translate3d(0,8px,0)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.22,1,.36,1)" });
     emit();
   }
@@ -154,56 +160,62 @@ const RunPanel = (() => {
       .join("");
   }
 
+  /** 面板标题下面那一条横条：每个平台 / 每篇作品 / 每个分片一格，右边写正在干什么 */
   function laneHtml(job, step) {
-    const logs = (job.logs || []).slice(-4).map((l) => `<div>${escapeHtml(l.message)}</div>`).join("");
-    const logBox = `<div class="log-mini">${logs}</div>`;
     if (step === 0) {
       const lanes = Object.entries(job.lanes || {});
-      return (
-        lanes
-          .map(([p, l]) => {
-            const badge =
-              l.status === "error"
-                ? `<span class="badge crit">没搜到</span>`
-                : l.status === "done"
-                  ? `<span class="badge good">完成</span>`
-                  : l.paged
-                    ? `<span class="badge biz dot">翻页中</span>`
-                    : `<span class="badge mute dot">等结果…</span>`;
-            const pages = Array.from({ length: 10 }, (_, i) => `<i class="${i < (l.page || 0) ? "on" : ""}"></i>`).join("");
-            return `<div class="lane"><div class="lane-h"><span class="pl-thumb sm ${p === "xhs" ? "xhs" : "dy"}">${p === "xhs" ? "红" : "抖"}</span>${escapeHtml(PLATFORM_LABEL[p] || p)}${badge}</div>
-              <div class="lane-nums"><span><b>${l.paged ? l.page || 0 : "—"}</b>页</span><span><b>${l.hits || 0}</b>篇命中</span></div>
-              ${l.paged ? `<div class="pages">${pages}</div>` : ""}
-              ${l.error ? `<div class="now-line">${escapeHtml(l.error)}</div>` : ""}</div>`;
-          })
-          .join("") + logBox
-      );
+      if (!lanes.length) return `<div class="ln"><span class="ln-k">搜作品</span><span class="ln-now">等结果…</span></div>`;
+      return lanes
+        .map(([p, l]) => {
+          const badge =
+            l.status === "error"
+              ? `<span class="badge crit">没搜到</span>`
+              : l.status === "done"
+                ? `<span class="badge good">完成</span>`
+                : l.paged
+                  ? `<span class="badge biz dot">翻页中</span>`
+                  : `<span class="badge mute dot">等结果…</span>`;
+          const pages = l.paged ? `<span class="pages">${Array.from({ length: 10 }, (_, i) => `<i class="${i < (l.page || 0) ? "on" : ""}"></i>`).join("")}</span>` : "";
+          const nums = `<span class="ln-now"><b>${l.paged ? l.page || 0 : "—"}</b>页 · <b>${l.hits || 0}</b>篇命中</span>`;
+          return `<div class="ln"><span class="pl-thumb sm ${p === "xhs" ? "xhs" : "dy"}">${p === "xhs" ? "红" : "抖"}</span><span class="ln-k">${escapeHtml(PLATFORM_LABEL[p] || p)}</span>${badge}${nums}${pages}${l.error ? `<span class="ln-now ln-err">${escapeHtml(l.error)}</span>` : ""}</div>`;
+        })
+        .join("");
     }
     if (step === 1) {
       const works = Array.isArray(job.works) ? job.works : [];
-      const order = { running: 0, pending: 1, done: 2, failed: 3 };
-      const rows = works
-        .slice()
-        .sort((a, b) => order[a.status] - order[b.status])
-        .slice(0, 7)
-        .map((w) => {
-          const tail =
-            w.status === "done" ? `+${w.inserted}` : w.status === "running" ? (w.page ? `第 ${w.page} 页` : "读取中") : w.status === "failed" ? "失败" : "待采";
-          return `<div class="lw lw-${escapeHtml(w.status)}"><i></i><em>${escapeHtml(w.title)}</em><b>${escapeHtml(tail)}</b></div>`;
-        })
-        .join("");
-      const more = works.length > 7 ? `<div class="now-line">还有 ${works.length - 7} 篇</div>` : "";
-      return `<div class="lane"><div class="lane-h">逐篇进度<span class="badge biz dot">${job.logs?.[0]?.message?.includes("并发") ? "并发" : "单路"}</span></div><div class="lw-list">${rows}</div>${more}</div>${logBox}`;
+      const cls = { done: "ok", running: "is-run", failed: "bad" };
+      const cells = works.slice(0, 40).map((w) => `<i class="${cls[w.status] || ""}" title="${escapeHtml(w.title || "")}"></i>`).join("");
+      const running = works.filter((w) => w.status === "running");
+      const now = running.length
+        ? `在采：${running.map((w) => `${clipText(w.title, 14)}${w.page ? ` 第 ${w.page} 页` : ""}`).join("、")}`
+        : works.length && works.every((w) => w.status === "done" || w.status === "failed")
+          ? "这批作品都采完了"
+          : "等下一篇…";
+      const mode = job.logs?.[0]?.message?.includes("并发") ? "并发" : "单路";
+      return `<div class="ln"><span class="ln-k">逐篇</span><span class="badge biz dot">${mode}</span><span class="chunk">${cells}</span><span class="ln-now">${escapeHtml(now)}</span></div>`;
     }
     const ch = job.chunks || { total: 0, done: 0, failed: 0, running: [] };
     const total = Math.min(ch.total || 0, 40);
     const cells = Array.from({ length: total }, (_, i) => {
-      const cls = i < ch.done + ch.failed ? "ok" : i < ch.done + ch.failed + ch.running.length ? "is-run" : "";
-      return `<i class="${cls}"></i>`;
+      const c = i < ch.done + ch.failed ? "ok" : i < ch.done + ch.failed + ch.running.length ? "is-run" : "";
+      return `<i class="${c}"></i>`;
     }).join("");
-    const now = ch.running.length ? `正在判第 ${ch.running.map((i) => i + 1).join("、")} 片` : ch.total ? "等下一片…" : "先过滤同行和广告…";
-    return `<div class="lane"><div class="lane-h">分片进度<span class="badge biz dot">每片 60 条</span></div><div class="chunk">${cells}</div><div class="now-line">${escapeHtml(now)}</div></div>${logBox}`;
+    const now = ch.running.length ? `正在判第 ${ch.running.map((i) => i + 1).join("、")} 片` : ch.total ? (ch.done + ch.failed >= ch.total ? "分片都判完了" : "等下一片…") : "先过滤同行和广告…";
+    return `<div class="ln"><span class="ln-k">分片</span><span class="badge biz dot">每片 60 条</span><span class="chunk">${cells}</span><span class="ln-now">${escapeHtml(now)}</span></div>`;
   }
+
+  /** 面板整块放进一屏：评论列表的高度 = 屏幕高度 − 面板上边的位置 − 面板其余部分 */
+  function fit() {
+    const panel = el();
+    if (!panel || panel.classList.contains("hidden") || panel.classList.contains("is-mini")) return;
+    const feed = panel.querySelector(".run-feed");
+    if (!feed) return;
+    const top = panel.getBoundingClientRect().top + window.scrollY;
+    const rest = panel.offsetHeight - feed.offsetHeight;
+    const h = Math.round(window.innerHeight - top - rest - 16);
+    panel.style.setProperty("--run-feed-h", `${Math.max(220, Math.min(560, h))}px`);
+  }
+  window.addEventListener("resize", () => cur && fit());
 
   function render(job, step) {
     const c = job.counters || {};
@@ -235,6 +247,7 @@ const RunPanel = (() => {
       cur.progress[2] = ch.total ? (ch.done + ch.failed) / ch.total : (job.percent || 0) / 100;
     }
     $("#runLanes").innerHTML = laneHtml(job, step);
+    fit();
     const last = job.logs?.[job.logs.length - 1]?.message;
     if (job.status === "running" && last) setFoot(last);
     renderSteps();
@@ -330,6 +343,7 @@ const RunPanel = (() => {
 
   function fold(mini) {
     el().classList.toggle("is-mini", mini);
+    if (!mini) fit();
   }
 
   function bind() {

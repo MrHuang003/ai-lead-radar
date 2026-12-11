@@ -393,7 +393,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 动作 `type`：`collect`（keyword、workLimit、commentLimit + 筛选键）、`search_works`、`collect_comments`、`score`、`set_filters`、`set_sources`（douyin、xhs）、`nav`（tab）、`export_leads`、`theme`（mode）、`prepare_send`、`import_csv`（file 附件名、score 是否接着挑客户；前端用本地留着的整份表格调 `/api/import/csv`）。私信、关注、评论只能用 `prepare_send`，只带用户去客户库。
 - 降级顺序：`aiMode` 为 `api` 或（`auto` 且填了 `apiBase`）时先走流式接口；接口不通且还没吐字时退回 `codex` → `claude` 命令（一次回完）；都不行用关键词规则（`ruleIntent`）。`lib/ai.mjs` 的 `runChat` 新增内部模式 `auto-cli`，只试两个命令行。
 - 旧接口 `POST /api/chat` 保留，前端不再调用。
-- 前端 `public/ai-run.js`：过程面板 `RunPanel`（三步共用，作品页、评论池页各有一个挂载位 `.run-slot`），AI 助手 `AiChat`（2026-12-12 改版：去掉权限三档，说了就干；输入框上面打字、下面左边「+」加附件（也能粘贴截图、拖进面板），右边发送；回复或干活时出现「打断」键（Esc 同效），打断后已说出的话保留并标「已打断」；回复中直接发新的一句 = 打断并发送，合并原话重答；`/` 弹出常用指令只填进输入框；AI 回复下有「复制」「重新回答」；标题旁显示当前模型）。
+- 前端 `public/ai-run.js`：过程面板 `RunPanel`（三步共用，作品页、评论池页各有一个挂载位 `.run-slot`），AI 助手 `AiChat`（2026-12-12 改版：去掉权限三档，说了就干；输入框上面打字、下面左边「+」加附件（也能粘贴截图、拖进面板），右边发送；回复或干活时出现「打断」键（Esc 同效），打断后已说出的话保留并标「已打断」；回复中直接发新的一句 = 打断并发送，合并原话重答；`/` 弹出常用指令只填进输入框；AI 回复下有「复制」「重新回答」；标题旁显示当前模型）。过程面板 2026-12-12 布局：四个统计数字并进标题行，原来的左栏改成标题下面一条横条（搜作品按平台、采评论按作品、挑客户按分片各一格，右边写正在干什么）；中间列表高度按屏幕剩余高度自动算（`--run-feed-h`，220–560 像素），整块面板放进一屏。作品采集页标题区压成一张卡片：标题一行、搜索框变矮、筛选只占一行，三句使用提示收进「使用提示」悬停显示。
 - 历史会话（`src/routes/conversations.mjs`）：`GET /api/conversations` 列表（按更新时间倒序）、`GET /api/conversations/:id`、`PUT /api/conversations/:id`（body `{ messages: [{ role, text, files, note, at }] }`，标题取第一句用户的话）、`DELETE /api/conversations/:id`。id 形如 `c_<字母数字>`，存 `data/conversations/<id>.json`（data/ 不进仓库），只存文字和附件名，不存附件内容，最多留 100 段。前端当前会话 id 存 `localStorage.aiChatConvId`，老的 `localStorage.aiChatHistory` 第一次打开时搬成一段会话。
 
 ## 六、AI 分片并发筛选流水线规范
