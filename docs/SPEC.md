@@ -397,6 +397,8 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 ## 六、AI 分片并发筛选流水线规范
 
+- AI 链路顺序（2026-12-12）：`runAi`（挑客户、旧批次分析）在 `aiMode=auto` 且填了 `apiBase` 时按 api → codex → claude → rules 走，api 用设置里的 `apiModel`；没填 `apiBase` 仍按 codex → claude → api → rules。拆爆款仿写（`src/engine/viral.mjs`）顺序未改。
+
 解决原型版“单次塞入截断 + 最多 20 人”的瓶颈，按以下四步流转：
 
 1. **前置规则过滤（零 Token 成本）**：
