@@ -21,7 +21,7 @@
 
 ## 2. 最近改动与提交号
 
-- （待填）整站界面重设计（`public/index.html`、`public/styles.css`、`public/app.js`、新增 `public/ui-shell.js`）。
+- `b766786` 整站界面重设计（`public/index.html`、`public/styles.css`、`public/app.js`、新增 `public/ui-shell.js`）。
 - `60a5aa2` 作品采集页筛选整合 + 最近批次改下拉（`public/index.html`、`public/app.js`、`public/styles.css`）。
 - `b70d285` 换机部署：启动脚本自动找 node 并装依赖；小红书工具路径可在设置填（`xhsMcpExe`）；README 一键部署改成装工作台，MCP 降为高级，设置页 MCP 折叠。
 - `f5d94ff` README 顶部加「复制给 AI 一键部署」（中英文）。
