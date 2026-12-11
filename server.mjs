@@ -37,6 +37,8 @@ import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
 import { createPipelineRouter } from "./src/routes/pipeline.mjs";
+import { jobView } from "./src/engine/job-feed.mjs";
+import { runChatTurn, ACTION_MARK } from "./src/engine/chat-stream.mjs";
 import { createMonitorsRouter } from "./src/routes/monitors.mjs";
 import { createNotifyRouter } from "./src/routes/notify.mjs";
 import { createViralRouter } from "./src/routes/viral.mjs";
@@ -433,7 +435,19 @@ app.post("/api/collect", (req, res) => {
 app.get("/api/jobs/:id", (req, res) => {
   const job = jobs.get(req.params.id);
   if (!job) return res.status(404).json({ error: "任务不存在或已过期" });
-  res.json({ job });
+  // since：前端已经放过的过程条目序号，只回新的
+  res.json({ job: jobView(job, req.query.since) });
+});
+
+// 停止任务：打上标记，采集和打分在下一步之前检查，已拿到的数据照常保存
+app.post("/api/jobs/:id/cancel", (req, res) => {
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: "任务不存在或已过期" });
+  if (job.status === "running") {
+    job.cancelRequested = true;
+    log(job, "收到停止：当前这一小步跑完就停");
+  }
+  res.json({ job: jobView(job, Number.MAX_SAFE_INTEGER) });
 });
 
 app.post("/api/analyze", (req, res) => {
@@ -889,6 +903,111 @@ app.post("/api/chat", async (req, res) => {
     res.json({ ok: true, provider: result.provider, reply: parsed.reply, actions: parsed.actions, snapshot });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+const CHAT_STREAM_SYSTEM = `你是「AI 获客雷达」工作台里的操作助手。用户用大白话指挥你，你听懂意图后：
+1. 先用中文大白话回一到三句话，告诉用户你要做什么或直接回答问题。不要用 Markdown 标题，可以用短列表。
+2. 如果要操作工作台，在回复最后单独起一行写 ${ACTION_MARK}，后面紧跟一个 JSON 数组，列出要执行的动作；不操作就不写这一行。
+
+可用动作（type 和参数）：
+- collect：一步到底，搜作品 → 采评论 → AI 挑客户。参数 keyword（必填）、workLimit（搜几篇，默认 10，最多 50）、commentLimit（每篇采几条，默认 30）。
+- search_works：只搜作品入库。参数 keyword（必填）、workLimit。
+- collect_comments：给作品库里还没采过评论的作品采评论。参数 commentLimit。
+- score：让 AI 把评论池里还没判过的评论挑一遍客户。无参数。
+- 上面 collect / search_works 可带筛选（用户提到才带）：publishDays（近 N 天发布，0 不限）、sortType（"0" 综合 / "1" 最多点赞 / "2" 最新）、contentType（"0" 不限 / "1" 视频 / "2" 图文）、minComments（作品至少多少评论）、sinceDays（近 N 天的评论）、locations（评论归属地，如 "安徽"）、includeWords、excludeWords（逗号分隔）。
+- set_filters：只改筛选不开跑，参数同上。
+- set_sources：改数据源。参数 douyin、xhs，取值 "tikhub" / "local" / "off"。
+- nav：切页面。参数 tab：home / works / comments / leads / dm / monitor / viral / settings。
+- export_leads：导出客户表格。
+- theme：切换明暗。参数 mode："dark" / "light"。
+- prepare_send：用户要发私信、关注、回复评论时用。只带用户去客户库，绝不自动发送。
+
+硬规则：
+- 发私信、关注、评论一律用 prepare_send，绝不自动对外发送。
+- 用户只是问问题、看数据时不要写动作行，答案直接写在回复里（可以用下面的工作台状态回答）。
+- 用户话里没有明确关键词却要搜，先用 nav 带去作品采集页，并在回复里请他说关键词。
+- 动作行示例：
+${ACTION_MARK}
+[{"type":"collect","keyword":"合肥驾校","publishDays":7,"locations":"安徽"}]`;
+
+function chatSnapshot() {
+  const settings = getSettings();
+  const leads = listLeads();
+  const stats = getDbStats();
+  return {
+    settings: { industry: settings.industry, business: settings.business, aiMode: settings.aiMode, collectFilters: settings.collectFilters, searchSources: settings.searchSources },
+    counts: {
+      works: stats.works || 0,
+      comments: stats.comments || 0,
+      leads: leads.length,
+      new: leads.filter((l) => l.status === "new").length,
+      review: leads.filter((l) => l.status === "review").length,
+      contacted: leads.filter((l) => l.status === "contacted").length,
+      replied: leads.filter((l) => l.status === "replied").length,
+      won: leads.filter((l) => l.status === "won").length,
+      sentToday: sendsToday(),
+    },
+    queue: sendEngine.getState().queue.length,
+    queuePaused: sendEngine.getState().paused,
+  };
+}
+
+// 流式对话（SSE）：event 依次是 provider / delta（多次）/ done，出错发 error
+app.post("/api/chat/stream", async (req, res) => {
+  const message = String(req.body?.message || "").trim().slice(0, 4000);
+  if (!message) return res.status(400).json({ error: "消息不能为空。" });
+  const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
+  const chatOnly = req.body?.mode === "chat";
+  res.writeHead(200, {
+    "content-type": "text/event-stream; charset=utf-8",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+    "x-accel-buffering": "no",
+  });
+  const send = (event, data) => {
+    if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
+  // 用户点「停止」或关页面：连接一断就中止上游请求
+  const ctrl = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) ctrl.abort();
+  });
+  try {
+    const settings = getSettings();
+    const overrideModel = String(req.body?.model || "").trim();
+    if (overrideModel) Object.assign(settings, { apiBase: "http://127.0.0.1:3425/v1", apiModel: overrideModel, aiMode: "api" });
+    const past = history
+      .map((h) => `${h?.role === "user" ? "用户" : "助手"}：${String(h?.text || "").slice(0, 500)}`)
+      .join("\n");
+    const prompt = [
+      `【当前工作台状态】\n${JSON.stringify(chatSnapshot())}`,
+      past ? `【之前的对话】\n${past}` : "",
+      chatOnly ? "【本轮只聊天】用户选了只聊天档位，不要写动作行。" : "",
+      `【用户说的话】\n${message}`,
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    const result = await runChatTurn({
+      settings,
+      system: CHAT_STREAM_SYSTEM,
+      prompt,
+      cwd: root,
+      signal: ctrl.signal,
+      onProvider: (p) => send("provider", { provider: p }),
+      onText: (t) => send("delta", { text: t }),
+    });
+    send("done", {
+      provider: result.provider,
+      reply: result.reply,
+      actions: chatOnly ? [] : result.actions,
+      stopped: Boolean(result.stopped),
+      note: result.error || result.note || "",
+    });
+  } catch (error) {
+    send("error", { message: error.message });
+  } finally {
+    res.end();
   }
 });
 

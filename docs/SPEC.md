@@ -266,8 +266,8 @@ CREATE TABLE IF NOT EXISTS content_drafts (
  * @property {{ searchWorks: boolean, fetchComments: boolean, sendDm: boolean, importFile: boolean }} capabilities
  *
  * @property {() => Promise<{ ok: boolean, authenticated: boolean, message?: string }>} healthCheck
- * @property {(params: { keyword: string, limit: number, filters?: WorkFilters, accept?: (w: WorkItem) => boolean }) => Promise<WorkItem[]>} [searchWorks]
- * @property {(params: { platformWorkId: string, limit: number, accept?: (c: CommentItem) => boolean }) => Promise<CommentItem[]>} [fetchComments]
+ * @property {(params: { keyword: string, limit: number, filters?: WorkFilters, accept?: (w: WorkItem) => boolean, onPage?: (p: PageReport) => void }) => Promise<WorkItem[]>} [searchWorks]
+ * @property {(params: { platformWorkId: string, limit: number, accept?: (c: CommentItem) => boolean, onPage?: (p: PageReport) => void }) => Promise<CommentItem[]>} [fetchComments]
  * @property {(params: { filePath: string, columnMap?: Object }) => Promise<{ works: WorkItem[], comments: CommentItem[] }>} [importFile]
  * @property {(params: { authorUid: string, authorName: string, text: string, requestId: string }) => Promise<{ ok: boolean, code?: string, message?: string }>} [sendDm]
  */
@@ -372,6 +372,28 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 请求体 `{ base, key }`：`base` 为 OpenAI 兼容接口地址（必须 http/https），`key` 可空，空时用设置里已存的 `apiKey`。Key 只走请求体，不进网址、不写日志。
 - 服务端请求 `GET {base}/models`（8 秒超时），返回 `{ ok: true, models: [...] }` 或 `{ ok: false, error }`；401/403 提示 Key 不对。
 - 设置页「AI 与模型」点「读取模型」调用它，读到后模型框换成可搜索下拉。
+
+### 5.5 任务过程流（`src/engine/job-feed.mjs`，2026-12-12）
+
+- 搜作品（`search_works`）、采评论（`collect_comments`）、AI 挑客户（`score_pipeline`）三种任务多带四个字段：`feed`（过程条目）、`feedSeq`（最新序号）、`counters`（计数）、`lanes`（平台跑道）。挑客户另带 `chunks: { total, done, failed, running[] }` 和 `provider`。
+- `feed` 条目：`{ seq, kind, ... }`。`kind` 取 `work`（platform、title、author、likes、comments）、`comment`（platform、who、loc、text、work）、`judge`（who、loc、text、hit、score、intent）。只放展示用的截短字段，最多留最近 240 条。
+- `counters` 键：搜作品 `pages` / `seen` / `kept` / `dropped` / `saved`；采评论 `pages` / `seen` / `kept` / `dropped`；挑客户 `judged` / `noise` / `hits`。
+- `lanes[platform]`：`{ page, hits, status: running|done|error, paged, error }`。`paged=false` 表示这条通道一次返回全部（本地浏览器），前端显示「等结果…」。
+- `GET /api/jobs/:id?since=<seq>` 只回 `seq > since` 的条目；不带 `since` 时回全部。
+- `POST /api/jobs/:id/cancel`：给任务打停止标记，返回任务。搜作品在下一页之前停；采评论不再领新作品；挑客户不再领新分片。已拿到的数据照常保存，采评论结果带 `stopped: true`。任务不存在返回 404。
+- 适配器约定：`searchWorks` / `fetchComments` 可选参数 `onPage({ platform?, page, got, kept[], dropped })`，每翻完一页调一次；回调抛错就中止翻页。`ChannelAdapter.searchWorks` 把 `onPage` 传给成员，另有可选 `onMemberDone({ platform, works, error? })`。本地适配器不调 `onPage`，路由在结果回来后补推条目。
+- `runChunkedScoringPipeline` 新增可选参数 `shouldStop()`；`onProgress` 额外可能带 `prefilter`、`chunksPlanned`、`chunkStart`、`chunkDone`（含 `hits[]`、`others[]` 样本、`provider`）、`chunkFail`。
+
+### 5.6 AI 助手流式对话（`POST /api/chat/stream`，2026-12-12）
+
+- 路线 B：工作台后台直接调 OpenAI 兼容 `/chat/completions`（`stream: true`，默认本机 Magpie `127.0.0.1:3425/v1`），不经过 Codex。实现在 `src/engine/chat-stream.mjs`。
+- 请求体 `{ message, history?: [{ role: user|ai, text }], mode?: "chat", model? }`。`history` 只取最后 8 条；`mode: "chat"` 时不返回动作。
+- 返回 SSE：`event: provider`（`{ provider }`）→ 多个 `event: delta`（`{ text }`）→ `event: done`（`{ provider, reply, actions[], stopped, note }`）；出错发 `event: error`（`{ message }`）。前端断开连接即中止上游请求。
+- 模型回复格式：先写给用户看的话，需要操作时最后单独一行 `<<<ACTIONS>>>` 后跟 JSON 数组。标记后的内容不发给前端。兼容旧的 `{"reply","actions"}` 整段 JSON。
+- 动作 `type`：`collect`（keyword、workLimit、commentLimit + 筛选键）、`search_works`、`collect_comments`、`score`、`set_filters`、`set_sources`（douyin、xhs）、`nav`（tab）、`export_leads`、`theme`（mode）、`prepare_send`。私信、关注、评论只能用 `prepare_send`，只带用户去客户库。
+- 降级顺序：`aiMode` 为 `api` 或（`auto` 且填了 `apiBase`）时先走流式接口；接口不通且还没吐字时退回 `codex` → `claude` 命令（一次回完）；都不行用关键词规则（`ruleIntent`）。`lib/ai.mjs` 的 `runChat` 新增内部模式 `auto-cli`，只试两个命令行。
+- 旧接口 `POST /api/chat` 保留，前端不再调用。
+- 前端 `public/ai-run.js`：过程面板 `RunPanel`（三步共用，作品页、评论池页各有一个挂载位 `.run-slot`），AI 助手 `AiChat`（权限三档 直接干 / 先确认 / 只聊天，快捷指令只填输入框，回复中可「插一句」= 停下当前这轮并合并重发，对话记录存 `localStorage.aiChatHistory`）。
 
 ## 六、AI 分片并发筛选流水线规范
 

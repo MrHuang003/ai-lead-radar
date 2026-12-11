@@ -139,6 +139,7 @@ export async function runChunkedScoringPipeline({
   aiModeOverride = "",
   cwd = process.cwd(),
   onProgress = () => {},
+  shouldStop = () => false,
 } = {}) {
   const db = getDb();
   const settings = { ...getSettings() };
@@ -153,6 +154,7 @@ export async function runChunkedScoringPipeline({
     phase: "黑名单预过滤完成",
     message: `扫描 ${pre.scanned} 条待筛评论，预过滤同行/无效噪音 ${pre.filteredNoise} 条，剩余 ${pre.remaining} 条进入 AI 分片`,
     percent: 10,
+    prefilter: pre,
   });
 
   const where = ["ai_status = 'pending'"];
@@ -195,6 +197,8 @@ export async function runChunkedScoringPipeline({
     for (const w of wRows) worksById.set(w.id, w);
   }
 
+  onProgress({ chunksPlanned: targetChunks.length, pendingCount: pendingRows.length });
+
   const effectiveConcurrency =
     concurrency ||
     (settings.aiMode === "rules" ? 4 : settings.aiMode === "api" ? 3 : 1);
@@ -221,6 +225,7 @@ export async function runChunkedScoringPipeline({
       if (!byCommentText.has(row.content)) byCommentText.set(row.content, row);
     }
 
+    onProgress({ chunkStart: { index: chunkIndex, total: targetChunks.length, size: chunk.length } });
     try {
       const { provider, data } = await runAi({
         settings,
@@ -281,6 +286,18 @@ export async function runChunkedScoringPipeline({
         phase: `AI 分片筛选中（${processedChunks + failedChunks}/${targetChunks.length}）`,
         message: `第 ${chunkIndex + 1}/${targetChunks.length} 片完成（${chunk.length} 条，${provider}），新增意向客户 ${inserted.length} 位`,
         percent: pct,
+        // 给前端过程流：这片挑出的客户 + 几条没挑中的样本
+        chunkDone: {
+          index: chunkIndex,
+          total: targetChunks.length,
+          size: chunk.length,
+          provider,
+          hits: toInsert.map((x) => ({ nickname: x.nickname, comment: x.comment, score: x.score, loc: x.ipLocation, intent: x.intent })),
+          others: chunk
+            .filter((row) => !toInsert.some((x) => x.commentId === row.id))
+            .slice(0, 6)
+            .map((row) => ({ nickname: row.author_name || "匿名", comment: row.content, loc: row.ip_location || "" })),
+        },
       });
     } catch (error) {
       failedChunks += 1;
@@ -288,12 +305,13 @@ export async function runChunkedScoringPipeline({
       onProgress({
         phase: `AI 分片筛选中（${processedChunks + failedChunks}/${targetChunks.length}）`,
         message: `第 ${chunkIndex + 1} 片失败（保留 pending 可断点续跑）：${error.message}`,
+        chunkFail: { index: chunkIndex, total: targetChunks.length },
       });
     }
   }
 
   async function worker() {
-    while (nextIdx < targetChunks.length) {
+    while (nextIdx < targetChunks.length && !shouldStop()) {
       const idx = nextIdx++;
       await processOneChunk(idx);
     }

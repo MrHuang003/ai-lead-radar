@@ -102,7 +102,7 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     }
   }
 
-  async searchWorks({ keyword, limit = 20, filters = null, accept = null }) {
+  async searchWorks({ keyword, limit = 20, filters = null, accept = null, onPage = null }) {
     const f = filters || {};
     const target = Math.max(1, Math.min(150, Number(limit) || 20));
     const works = [];
@@ -139,6 +139,8 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
               : [];
 
       if (!list.length) break;
+      const pageKept = [];
+      let pageDropped = 0;
 
       for (const item of list) {
         const aweme = item?.data?.aweme_info || item?.aweme_info || item || {};
@@ -162,10 +164,12 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
           commentCount: Number(stats.comment_count ?? aweme.comment_count) || 0,
           publishedAt: aweme.create_time ? new Date(Number(aweme.create_time) * 1000).toISOString() : "",
         };
-        if (accept && !accept(work)) continue;
+        if (accept && !accept(work)) { pageDropped += 1; continue; }
         works.push(work);
+        pageKept.push(work);
         if (works.length >= target) break;
       }
+      onPage?.({ platform: "douyin", page: page + 1, got: list.length, kept: pageKept, dropped: pageDropped });
 
       const config = data?.business_config || {};
       const nextPage = config.next_page || {};
@@ -181,7 +185,7 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     return works;
   }
 
-  async fetchComments({ platformWorkId, limit = 100, accept = null }) {
+  async fetchComments({ platformWorkId, limit = 100, accept = null, onPage = null }) {
     const awemeId = String(platformWorkId || "").trim();
     const target = Math.max(5, Math.min(500, Number(limit) || 100));
     const comments = [];
@@ -199,6 +203,8 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
       const data = await this.request(`/api/v1/douyin/app/v3/fetch_video_comments?${qs.toString()}`);
       const list = Array.isArray(data?.comments) ? data.comments : Array.isArray(data?.items) ? data.items : [];
       if (!list.length) break;
+      const pageKept = [];
+      let pageDropped = 0;
 
       for (const c of list) {
         const text = String(c.text || c.content || "").trim();
@@ -221,10 +227,12 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
           likeCount: Number(c.digg_count ?? c.likes) || 0,
           commentedAt: c.create_time ? new Date(Number(c.create_time) * 1000).toISOString() : "",
         };
-        if (accept && !accept(item)) continue;
+        if (accept && !accept(item)) { pageDropped += 1; continue; }
         comments.push(item);
+        pageKept.push(item);
         if (comments.length >= target) break;
       }
+      onPage?.({ page: page + 1, got: list.length, kept: pageKept, dropped: pageDropped });
 
       const hasMore = data?.has_more === 1 || data?.has_more === true;
       const nextCursor = Number(data?.cursor ?? cursor + list.length);

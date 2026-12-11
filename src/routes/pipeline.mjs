@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { runChunkedScoringPipeline } from "../engine/ai-pipeline.mjs";
 import { listLeads } from "../db/index.mjs";
+import { initFeed, pushFeed, bump, clip } from "../engine/job-feed.mjs";
 
 function csvCell(value) {
   const text = String(value ?? "").replace(/\r?\n/g, " ");
@@ -18,7 +19,8 @@ export function createPipelineRouter({ newJob, logJob, finishJob, failJob, rootD
     const maxChunks = Math.max(0, Number(req.body?.maxChunks) || 0);
     const aiModeOverride = typeof req.body?.aiMode === "string" ? req.body.aiMode.trim() : "";
 
-    const job = newJob("score_pipeline");
+    const job = initFeed(newJob("score_pipeline"));
+    job.chunks = { total: 0, done: 0, failed: 0, running: [] };
     (async () => {
       try {
         const result = await runChunkedScoringPipeline({
@@ -27,9 +29,26 @@ export function createPipelineRouter({ newJob, logJob, finishJob, failJob, rootD
           maxChunks,
           aiModeOverride,
           cwd: rootDir,
-          onProgress: ({ phase, message, percent }) => {
+          shouldStop: () => Boolean(job.cancelRequested),
+          onProgress: ({ phase, message, percent, prefilter, chunksPlanned, chunkStart, chunkDone, chunkFail }) => {
             if (phase) job.phase = phase;
             if (message) logJob(job, message, percent);
+            if (prefilter) bump(job, "noise", prefilter.filteredNoise || 0);
+            if (chunksPlanned !== undefined) job.chunks.total = chunksPlanned;
+            if (chunkStart) job.chunks.running = [...new Set([...job.chunks.running, chunkStart.index])];
+            const end = chunkDone || chunkFail;
+            if (end) {
+              job.chunks.running = job.chunks.running.filter((i) => i !== end.index);
+              job.chunks[chunkDone ? "done" : "failed"] += 1;
+            }
+            if (chunkDone) {
+              job.provider = chunkDone.provider;
+              bump(job, "judged", chunkDone.size);
+              bump(job, "hits", chunkDone.hits.length);
+              bump(job, "noise", chunkDone.size - chunkDone.hits.length);
+              for (const o of chunkDone.others) pushFeed(job, "judge", { who: clip(o.nickname, 14), loc: clip(o.loc, 8), text: clip(o.comment, 70), hit: false });
+              for (const h of chunkDone.hits) pushFeed(job, "judge", { who: clip(h.nickname, 14), loc: clip(h.loc, 8), text: clip(h.comment, 70), hit: true, score: h.score, intent: clip(h.intent, 8) });
+            }
           },
         });
         finishJob(job, result);

@@ -1129,33 +1129,13 @@ async function startCollect(event) {
   }
   const button = $("#quickCollectBtn");
   button.disabled = true;
-  button.textContent = "快扫中…";
-  $("#progressCard").classList.remove("hidden");
   try {
-    const { job } = await api("/api/collect", {
-      method: "POST",
-      body: {
-        keyword,
-        videoCount: 3,
-        commentLimit: Number($("#commentLimit").value) || 30,
-        filters: readCollectFilters(),
-      },
-    });
-    const done = await pollJob(job.id);
-    if (done.status === "error") {
-      toast(done.error || "采集失败", "error");
-      return;
-    }
-    await loadState();
-    await loadWorks();
-    const batchId = done.result.batchId;
-    toast(`采到 ${done.result.commentCount} 条评论，接着让 AI 挑客户`);
-    await runAnalyze(batchId);
+    // 搜 3 篇 → 采评论 → AI 挑客户，过程在搜索框下面的过程面板里一条条看
+    await flowPipeline({ keyword, limit: 3, limitPerWork: Number($("#commentLimit").value) || 30 });
   } catch (error) {
     toast(error.message, "error");
   } finally {
     button.disabled = false;
-    button.textContent = "一步快扫";
   }
 }
 
@@ -1300,30 +1280,18 @@ async function startWorksSearch(event) {
   }
   const btn = $("#searchWorksBtn");
   btn.disabled = true;
-  btn.textContent = "搜索中…";
-  $("#progressCard").classList.remove("hidden");
   try {
-    const { job } = await api("/api/works/search", {
-      method: "POST",
-      body: {
-        keyword,
-        adapterId: searchAdapterId(),
-        limit: Number($("#workSearchLimit").value) || 20,
-        filters: readWorkFilters(),
-      },
+    const done = await flowSearch({
+      keyword,
+      adapterId: searchAdapterId(),
+      limit: Number($("#workSearchLimit").value) || 20,
+      filters: readWorkFilters(),
     });
-    const done = await pollJob(job.id);
-    if (done.status === "error") {
-      toast(done.error || "搜作品失败", "error");
-      return;
-    }
-    toast(`已入库 ${done.result.count} 篇作品，勾选后可批量采评论`);
-    await loadWorks();
+    if (done?.status === "error") toast(done.error || "搜作品失败", "error");
   } catch (error) {
     toast(error.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "仅搜作品";
   }
 }
 
@@ -1333,58 +1301,18 @@ async function collectSelectedComments(overrideWorkIds = null) {
     toast("请先勾选至少 1 篇作品（支持 Shift 连选）", "error");
     return;
   }
-  if (state.liveCollect?.running) {
-    toast("上一轮评论采集还没结束，等它跑完再开下一轮", "error");
+  if (RunPanel.running) {
+    toast("上一轮还没结束，等它跑完或先点「停止」", "error");
     return;
   }
   const btn = $("#collectSelectedBtn");
   btn.disabled = true;
-  $("#progressCard").classList.remove("hidden");
   try {
-    const { job } = await api("/api/comments/collect", {
-      method: "POST",
-      body: {
-        workIds,
-        // 评论和搜作品走同一套通道选择，后端按作品所属平台分给对应的采集器
-        adapterId: searchAdapterId(),
-        limitPerWork: Number($("#commentLimit").value) || 30,
-        filters: readCommentFilters(),
-      },
-    });
-    // 跳到评论池并清空筛选，边采边把新评论插进表格
-    state.commentAiStatus = "";
-    state.commentLoc = "";
-    state.commentQuery = "";
-    state.commentDays = "";
-    state.commentPlatform = "";
-    state.commentSource = "";
-    for (const id of ["#commentDaysFilter", "#commentPlatformFilter", "#commentSourceFilter"]) {
-      const sel = $(id);
-      if (sel) {
-        sel.value = "";
-        syncSelectLabel(sel);
-      }
-    }
-    $$("#commentStatusFilters .chip").forEach((c) => c.classList.toggle("active", !c.dataset.aiStatus));
-    state.liveCollect = { running: true, jobId: job.id, since: job.createdAt, lastDone: -1, lastFetchAt: 0 };
-    state.liveNewIds = new Set();
-    renderLiveCollect(job);
-    switchTab("comments");
-    const done = await pollJob(job.id, (j) => onLiveCollectTick(j));
-    state.liveCollect.running = false;
-    await fetchLiveComments();
-    renderLiveCollect(done);
-    if (done.status === "error") {
-      toast(done.error || "批量采评论失败", "error");
-      return;
-    }
-    const r = done.result || {};
-    state.failedWorkIds = (r.failed || []).map((f) => f.workId);
-    $("#retryFailedWorksBtn").classList.toggle("hidden", !state.failedWorkIds.length);
-    toast(`采完 ${r.succeededCount || 0}/${r.totalWorks || workIds.length} 篇，新增 ${r.totalInserted || 0} 条评论`);
-    loadWorks();
+    // 过程在作品页的过程面板里看；新评论同时悄悄进评论池表格
+    switchTab("works");
+    const done = await flowComments({ workIds });
+    if (done?.status === "error") toast(done.error || "批量采评论失败", "error");
   } catch (error) {
-    if (state.liveCollect) state.liveCollect.running = false;
     toast(error.message, "error");
   } finally {
     btn.disabled = false;
@@ -1617,28 +1545,13 @@ function showCommentProgress(job) {
 async function runChunkScore() {
   const btn = $("#runChunkScoreBtn");
   btn.disabled = true;
-  btn.textContent = "分片筛选中…";
-  $("#commentProgressCard").classList.remove("hidden");
   try {
-    const { job } = await api("/api/pipeline/score", {
-      method: "POST",
-      body: { chunkSize: 60 },
-    });
-    const done = await pollJob(job.id, showCommentProgress);
-    if (done.status === "error") {
-      toast(done.error || "分片筛选失败", "error");
-      return;
-    }
-    const r = done.result || {};
-    toast(`筛选完成：过滤噪音 ${r.filteredNoise || 0} 条，新增 ${r.addedLeads || 0} 位意向客户`);
-    await loadState();
-    await loadComments();
-    if (r.addedLeads > 0) switchTab("leads");
+    const done = await flowScore({ slot: "comments" });
+    if (done?.status === "error") toast(done.error || "分片筛选失败", "error");
   } catch (error) {
     toast(error.message, "error");
   } finally {
     btn.disabled = false;
-    btn.textContent = "AI 分片挑客户";
   }
 }
 
@@ -3807,78 +3720,6 @@ function appendAiMessage(role, text, tone = "") {
   return node;
 }
 
-async function sendAiMessage() {
-  const input = $("#aiInput");
-  const button = $("#aiSendBtn");
-  const message = input.value.trim();
-  if (!message) return;
-  input.value = "";
-  appendAiMessage("user", message);
-  const thinking = appendAiMessage("ai", "");
-  thinking.classList.add("ai-thinking");
-  thinking.querySelector("p").innerHTML = '<i></i><i></i><i></i><span class="sr-only">正在想</span>';
-  button.disabled = true;
-  try {
-    const res = await api("/api/chat", { method: "POST", body: { message } });
-    thinking.classList.remove("ai-thinking");
-    thinking.querySelector("p").textContent = res.reply || "（AI 没返回内容）";
-    if (res.actions && res.actions.length) await runAiActions(res.actions);
-  } catch (error) {
-    thinking.classList.remove("ai-thinking");
-    thinking.querySelector("p").textContent = "";
-    thinking.classList.add("error");
-    thinking.querySelector("p").textContent = error.message;
-  } finally {
-    button.disabled = false;
-    input.focus();
-    const body = $("#aiBody");
-    if (body) body.scrollTop = body.scrollHeight;
-  }
-}
-
-async function runAiActions(actions) {
-  for (const action of actions) {
-    const type = action.type;
-    try {
-      if (type === "collect" || type === "search_works") {
-        const keyword = String(action.keyword || "").trim();
-        if (!keyword) {
-          appendAiMessage("ai", "你要扫哪个关键词？先在作品采集页填一下关键词。", "warn");
-          switchTab("works");
-          return;
-        }
-        switchTab("works");
-        $("#keywordInput").value = keyword;
-        setPanelSources(defaultSources());
-        $("#commentLimit").value = String(action.commentLimit || 30);
-        syncSelectLabel($("#commentLimit"));
-        await applyAiFilters(action);
-        if (type === "search_works") {
-          await startWorksSearch({ preventDefault() {} });
-        } else {
-          await startCollect({ preventDefault() {} });
-        }
-      } else if (type === "analyze_latest") {
-        const batch = state.batches && state.batches[0];
-        if (!batch) {
-          appendAiMessage("ai", "还没有可分析的数据，先扫一批再让我挑客户。", "warn");
-          switchTab("works");
-          return;
-        }
-        await runAnalyze(batch.id);
-      } else if (type === "nav") {
-        const tab = ["home", "works", "comments", "dm", "leads", "quick", "settings"].includes(action.tab) ? action.tab : "works";
-        switchTab(tab);
-      } else if (type === "prepare_send") {
-        appendAiMessage("ai", "私信和关注我不会自动发。已带你到客户库，你勾选后点「确认发送」，走人工确认。", "warn");
-        switchTab("leads");
-      }
-    } catch (error) {
-      appendAiMessage("ai", `这步没执行成：${error.message}`, "error");
-    }
-  }
-}
-
 function bindAiPanel() {
   const panel = $("#aiPanel");
   const collapseBtn = $("#aiCollapseBtn");
@@ -3922,13 +3763,7 @@ function bindAiPanel() {
     if (document.querySelector(".modal:not(.hidden)")) return;
     applyCollapsed(true);
   });
-  $("#aiSendBtn").addEventListener("click", sendAiMessage);
-  $("#aiInput").addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      sendAiMessage();
-    }
-  });
+  // 发送、停止、插一句、权限档位在 ai-run.js 里绑定
 }
 
 bindAiPanel();

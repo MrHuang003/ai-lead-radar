@@ -67,7 +67,7 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
     throw new Error(`${lastError.message.slice(0, 40)}…（TikHub 小红书搜索上游暂时不可用，已重试 ${tries} 次，未扣费，稍后再试）`);
   }
 
-  async searchWorks({ keyword, limit = 20, filters = null, accept = null }) {
+  async searchWorks({ keyword, limit = 20, filters = null, accept = null, onPage = null }) {
     const f = filters || {};
     const target = Math.max(1, Math.min(150, Number(limit) || 20));
     const works = [];
@@ -94,6 +94,8 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
       }
       const list = Array.isArray(data?.items) ? data.items : Array.isArray(data?.notes) ? data.notes : Array.isArray(data) ? data : [];
       if (!list.length) break;
+      const pageKept = [];
+      let pageDropped = 0;
 
       for (const item of list) {
         const note = item?.note || item?.note_card || item?.noteCard || item;
@@ -117,10 +119,12 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
           commentCount: toNum(note.comments_count ?? note.comment_count ?? note.interact_info?.comment_count),
           publishedAt: toIso(note.timestamp ?? note.time ?? note.publish_time ?? note.create_time),
         };
-        if (accept && !accept(work)) continue;
+        if (accept && !accept(work)) { pageDropped += 1; continue; }
         works.push(work);
+        pageKept.push(work);
         if (works.length >= target) break;
       }
+      onPage?.({ platform: "xhs", page, got: list.length, kept: pageKept, dropped: pageDropped });
 
       searchId = String(data?.search_id || searchId || "");
       sessionId = String(data?.search_session_id || data?.session_id || sessionId || "");
@@ -129,7 +133,7 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
     return works;
   }
 
-  async fetchComments({ platformWorkId, limit = 100, accept = null }) {
+  async fetchComments({ platformWorkId, limit = 100, accept = null, onPage = null }) {
     const noteId = String(platformWorkId || "").trim();
     const target = Math.max(5, Math.min(500, Number(limit) || 100));
     const comments = [];
@@ -145,6 +149,8 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
       const data = await this.call(`/api/v1/xiaohongshu/app_v2/get_note_comments?${qs.toString()}`);
       const list = Array.isArray(data?.comments) ? data.comments : [];
       if (!list.length) break;
+      const pageKept = [];
+      let pageDropped = 0;
 
       for (const c of list) {
         const text = String(c.content || "").trim();
@@ -165,10 +171,12 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
           likeCount: toNum(c.like_count),
           commentedAt: toIso(c.time ?? c.create_time),
         };
-        if (accept && !accept(item)) continue;
+        if (accept && !accept(item)) { pageDropped += 1; continue; }
         comments.push(item);
+        pageKept.push(item);
         if (comments.length >= target) break;
       }
+      onPage?.({ page: page + 1, got: list.length, kept: pageKept, dropped: pageDropped });
 
       const hasMore = data?.has_more === true || String(data?.has_more) === "true";
       const nextCursor = String(data?.cursor || "");

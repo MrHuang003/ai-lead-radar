@@ -11,6 +11,30 @@ import {
   describeWorkFilters,
   describeCommentFilters,
 } from "../engine/collect-filters.mjs";
+import { initFeed, pushFeed, bump, setLane, clip } from "../engine/job-feed.mjs";
+
+/** 过程流里一篇作品的精简卡片 */
+function workCard(w) {
+  return {
+    id: w.id,
+    platform: w.platform || "douyin",
+    title: clip(w.title || w.platformWorkId, 60),
+    author: clip(w.authorName, 16),
+    likes: Number(w.likeCount) || 0,
+    comments: Number(w.commentCount) || 0,
+  };
+}
+
+/** 过程流里一条评论的精简卡片 */
+function commentCard(c, work) {
+  return {
+    platform: c.platform || work?.platform || "douyin",
+    who: clip(c.authorName || "匿名", 14),
+    loc: clip(c.ipLocation, 8),
+    text: clip(c.content, 70),
+    work: clip(work?.title || "", 14),
+  };
+}
 
 /**
  * T1.4 作品采集与评论采集两步解耦路由。
@@ -74,7 +98,26 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       return res.status(400).json({ error: `适配器 ${adapterId} 不支持作品搜索。` });
     }
 
-    const job = newJob("search_works");
+    const job = initFeed(newJob("search_works"));
+    // 跑道：组合通道按成员平台分道，单个适配器就一条道
+    const lanePlatforms = adapter.members ? adapter.members.map((m) => m.platform) : [adapter.platform === "multi" ? "douyin" : adapter.platform];
+    lanePlatforms.forEach((p) => setLane(job, p, { page: 0, hits: 0, status: "running", paged: false }));
+    const pushedIds = new Set();
+    const onPage = ({ platform, page, got, kept, dropped }) => {
+      if (job.cancelRequested) throw new Error("已停止");
+      const p = platform || lanePlatforms[0];
+      setLane(job, p, { page, hits: (job.lanes[p]?.hits || 0) + kept.length, paged: true });
+      bump(job, "pages");
+      bump(job, "seen", got);
+      bump(job, "kept", kept.length);
+      bump(job, "dropped", dropped);
+      for (const w of kept) {
+        pushedIds.add(w.id);
+        pushFeed(job, "work", workCard(w));
+      }
+    };
+    const onMemberDone = ({ platform, works, error }) =>
+      setLane(job, platform, { status: error ? "error" : "done", error: error ? clip(error, 60) : "", hits: works.length });
     (async () => {
       try {
         const desc = describeWorkFilters(filters);
@@ -85,7 +128,18 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         if (!isTikHub && (filters.sortType !== "0" || filters.contentType !== "0")) {
           logJob(job, "提示：排序和内容类型只有 TikHub 通道支持，这条通道按平台默认结果返回");
         }
-        const raw = await adapter.searchWorks({ keyword, limit, filters, accept, log: (m) => logJob(job, m) });
+        const raw = await adapter.searchWorks({ keyword, limit, filters, accept, onPage, onMemberDone, log: (m) => logJob(job, m) });
+        // 本地浏览器通道一次返回全部，没有分页回报：结果回来后依次放进过程流
+        for (const w of raw) {
+          if (pushedIds.has(w.id)) continue;
+          const p = w.platform || lanePlatforms[0];
+          const ok = accept(w);
+          bump(job, "seen");
+          bump(job, ok ? "kept" : "dropped");
+          if (ok) pushFeed(job, "work", workCard(w));
+          if (!job.lanes[p]?.paged) setLane(job, p, { hits: (job.lanes[p]?.hits || 0) + (ok ? 1 : 0) });
+        }
+        for (const p of lanePlatforms) if (job.lanes[p]?.status === "running") setLane(job, p, { status: "done" });
         const works = raw.filter(accept);
         if (hasWorkLocalFilter(filters) && raw.length && !raw.some((w) => w.publishedAt) && filters.publishDays) {
           logJob(job, "提示：这条通道拿不到发布时间，「发布时间」筛选没生效");
@@ -109,6 +163,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
           throw new Error(hint);
         }
         const ids = upsertWorks(works);
+        job.counters.saved = ids.length;
         logJob(job, `作品已入库：共 ${ids.length} 篇（可勾选后进入评论采集）`, 95);
         finishJob(job, { keyword, adapterId, count: ids.length, workIds: ids });
       } catch (error) {
@@ -143,7 +198,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       ? Math.max(1, Math.min(10, Number(settings.tikhubConcurrency) || 5))
       : 1;
 
-    const job = newJob("collect_comments");
+    const job = initFeed(newJob("collect_comments"));
     // 逐篇进度：前端用来实时划掉已采作品、显示每篇新增条数
     const titleStmt = db.prepare("SELECT title, platform_work_id FROM works WHERE id = ?");
     job.works = workIds.map((id) => {
@@ -210,12 +265,31 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
             logJob(job, "提示：TikHub 小红书评论不带归属地，小红书这部分不按归属地筛");
           }
           try {
+            let paged = false;
             const rawItems = await adapter.fetchComments({
               platformWorkId: work.platform_work_id,
+              platform: work.platform,
               limit: limitPerWork,
               accept,
+              onPage: ({ page, got, kept, dropped }) => {
+                paged = true;
+                bump(job, "pages");
+                bump(job, "seen", got);
+                bump(job, "kept", kept.length);
+                bump(job, "dropped", dropped);
+                const w = workState(workId);
+                if (w) Object.assign(w, { page, got: (w.got || 0) + kept.length });
+                for (const c of kept.slice(-12)) pushFeed(job, "comment", commentCard(c, work));
+              },
             });
             const items = accept ? rawItems.filter(accept) : rawItems;
+            if (!paged) {
+              // 本地浏览器一次返回整篇：按条放进过程流
+              bump(job, "seen", rawItems.length);
+              bump(job, "kept", items.length);
+              bump(job, "dropped", rawItems.length - items.length);
+              for (const c of items.slice(-20)) pushFeed(job, "comment", commentCard(c, work));
+            }
             const stat = upsertComments(items);
             totalFetched += stat.total;
             totalInserted += stat.inserted;
@@ -243,7 +317,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         };
 
         const workers = Array.from({ length: Math.min(concurrency, workIds.length) }, async () => {
-          while (cursorIdx < workIds.length) {
+          while (cursorIdx < workIds.length && !job.cancelRequested) {
             const wid = workIds[cursorIdx++];
             await processOne(wid);
           }
@@ -251,6 +325,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         await Promise.all(workers);
 
         finishJob(job, {
+          stopped: Boolean(job.cancelRequested),
           totalWorks: workIds.length,
           concurrency,
           succeededCount: succeeded.length,
