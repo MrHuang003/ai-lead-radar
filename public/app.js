@@ -2522,6 +2522,7 @@ function fillSettings() {
   if ($("#setTikhubApiKey")) $("#setTikhubApiKey").value = s.tikhubApiKey || "";
   if ($("#setTikhubApiBase")) $("#setTikhubApiBase").value = s.tikhubApiBase || "https://api.tikhub.io";
   if ($("#setTikhubConcurrency")) $("#setTikhubConcurrency").value = s.tikhubConcurrency ?? 5;
+  window.syncNumSteppers?.();
   const defSrc = defaultSources();
   for (const [id, v] of [["#setSrcDouyin", defSrc.douyin], ["#setSrcXhs", defSrc.xhs]]) {
     if (!$(id)) continue;
@@ -4087,6 +4088,29 @@ function bindEvents() {
     settingsModal.addEventListener("click", (event) => {
       if (event.target.closest("[data-close-settings]")) closeSettingsModal();
     });
+    // 数字步进器：− / + 改的是旁边那个输入框，改完发 change，自动保存照旧
+    const syncNumStepper = (input) => {
+      const box = input?.closest(".num-stepper");
+      if (!box) return;
+      const v = Number(input.value);
+      box.querySelector('[data-num-step="-1"]').disabled = v <= Number(input.min);
+      box.querySelector('[data-num-step="1"]').disabled = v >= Number(input.max);
+    };
+    settingsModal.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-num-step]");
+      if (!btn) return;
+      const input = btn.closest(".num-stepper").querySelector("input");
+      const lo = Number(input.min) || 0;
+      const hi = Number(input.max) || 999;
+      const next = Math.max(lo, Math.min(hi, (Number(input.value) || lo) + Number(btn.dataset.numStep)));
+      if (String(next) === input.value) return;
+      input.value = String(next);
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      syncNumStepper(input);
+    });
+    settingsModal.addEventListener("input", (event) => syncNumStepper(event.target));
+    $$(".num-stepper input").forEach(syncNumStepper);
+    window.syncNumSteppers = () => $$(".num-stepper input").forEach(syncNumStepper);
     let settingsDebounce = null;
     const scheduleAutoSave = (immediate = false) => {
       clearTimeout(settingsDebounce);

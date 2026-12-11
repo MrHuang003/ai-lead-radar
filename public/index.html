@@ -717,10 +717,15 @@
                         <button class="ghost-btn small" id="checkTikhubBtn" type="button">测连通</button>
                       </div>
                     </div>
-                    <label class="field">
-                      <span>评论采集并发（1–10 路）</span>
-                      <input id="setTikhubConcurrency" type="number" min="1" max="10" value="5" />
-                    </label>
+                    <div class="field field-step">
+                      <label for="setTikhubConcurrency">评论采集并发<small>同时采几篇作品的评论，1–10 路，越多越快</small></label>
+                      <div class="stepper num-stepper" role="group" aria-label="评论采集并发">
+                        <button type="button" data-num-step="-1" aria-label="少一路">−</button>
+                        <input id="setTikhubConcurrency" type="number" min="1" max="10" value="5" inputmode="numeric" />
+                        <span class="num-unit">路</span>
+                        <button type="button" data-num-step="1" aria-label="多一路">+</button>
+                      </div>
+                    </div>
                     <details class="qr-advanced">
                       <summary>高级设置</summary>
                       <label class="field" style="margin-top:10px">
