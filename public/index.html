@@ -549,10 +549,17 @@
                       <span>行业关键词</span>
                       <input id="setIndustry" type="text" placeholder="合肥驾校, 学车, 考驾照" />
                     </label>
-                    <label class="field">
-                      <span>你的业务情况</span>
-                      <textarea id="setBusiness" rows="4" placeholder="合肥本地驾校，C1/C2 都能报，支持分期，主推周末班"></textarea>
-                    </label>
+                    <!-- 业务情况：分栏填（方案 C），拼成一段存进 setBusiness 给 AI 看 -->
+                    <div class="bz-wrap" id="bizBlock">
+                      <div class="field-head"><span>你的业务情况</span><small>前 3 栏必填；已经有一段介绍的，贴进来让 AI 帮你拆</small></div>
+                      <div class="bz-paste">
+                        <textarea id="bizPaste" rows="2" placeholder="比如把朋友圈、公司简介里的业务介绍整段贴进来"></textarea>
+                        <div class="bz-paste-row"><button class="ghost-btn small" type="button" id="bizSplitBtn">帮我拆成几栏</button><small>走你在「AI 与模型」里选的模型；拆完你再改</small></div>
+                      </div>
+                      <div class="bz-fields" id="bizFields"></div>
+                      <div class="bz-out" id="bizOut" aria-live="polite"></div>
+                      <textarea id="setBusiness" class="hidden" rows="2" aria-hidden="true" tabindex="-1"></textarea>
+                    </div>
                   </section>
                 </section>
                 <section class="settings-panel" data-panel="ai">

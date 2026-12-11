@@ -32,13 +32,33 @@ export function shortModel(model) {
   return String(model || "").split("/").pop();
 }
 
+/** 评论新鲜系数：7 天内 1，30 天内 0.9，更早 0.75；不知道时间的不扣 */
+export function freshFactor(commentedAt, now = Date.now()) {
+  const t = Date.parse(commentedAt || "");
+  if (!Number.isFinite(t)) return 1;
+  const days = (now - t) / 86_400_000;
+  if (days <= 7) return 1;
+  if (days <= 30) return 0.9;
+  return 0.75;
+}
+
+/** 一致系数：判成的模型全说是 1，过半数 0.85，只有一个说是 0.6，没有 0 */
+export function agreeFactor(yesCount, judgedCount) {
+  if (!yesCount || !judgedCount) return 0;
+  if (yesCount >= judgedCount) return 1;
+  if (yesCount >= Math.floor(judgedCount / 2) + 1) return 0.85;
+  return 0.6;
+}
+
+export const COMPOSITE_MIN = 50;
+
 /**
- * 合并多个模型的判断。ok：[{ model, leads }]（只含判成了的模型），models：选中的全部模型。
- * 过半数（判成的模型里）给到 55 分以上才算客户；分数取这些模型给的分的平均；
- * 理由和私信稿用给分最高的那个模型的。_votes 记每个模型给的分，写进 aiProvider 给客户卡显示。
+ * 合并多个模型的判断（方案乙：一个综合分）。ok：[{ model, leads }]（只含判成了的模型），models：选中的全部模型。
+ * 综合分 = 说是客户（≥55 分）的模型平均分 × 一致系数 × 新鲜系数，≥ 50 才进客户库。
+ * 理由和私信稿用给分最高的那个模型的。_votes 写进 aiProvider，客户卡上显示怎么算出来的。
+ * freshOf(raw) 返回这条评论的新鲜系数。
  */
-export function mergeVotes(ok, models, keyOf) {
-  const need = Math.floor(ok.length / 2) + 1;
+export function mergeVotes(ok, models, keyOf, freshOf = () => 1) {
   const byKey = new Map();
   for (const { model, leads } of ok) {
     for (const raw of leads) {
@@ -53,14 +73,19 @@ export function mergeVotes(ok, models, keyOf) {
   const merged = [];
   for (const votes of byKey.values()) {
     const yes = [...votes.values()].filter((v) => v.score >= 55);
-    if (yes.length < need) continue;
+    if (!yes.length) continue;
     const best = yes.reduce((a, b) => (b.score > a.score ? b : a));
-    const avg = Math.round(yes.reduce((s, v) => s + v.score, 0) / yes.length);
+    const avg = yes.reduce((s, v) => s + v.score, 0) / yes.length;
+    const k = agreeFactor(yes.length, ok.length);
+    const f = freshOf(best.raw);
+    const total = Math.round(avg * k * f);
+    if (total < COMPOSITE_MIN) continue;
     const okSet = new Set(ok.map((o) => o.model));
-    const detail = models
+    const each = models
       .map((m) => `${shortModel(m)} ${votes.has(m) ? votes.get(m).score : okSet.has(m) ? "没选" : "没判成"}`)
       .join(" · ");
-    merged.push({ ...best.raw, score: avg, _votes: detail });
+    const detail = `综合 ${total} = 平均 ${Math.round(avg)} × 一致 ${k} × 新鲜 ${f} · ${each}`;
+    merged.push({ ...best.raw, score: total, _votes: detail });
   }
   return merged.sort((a, b) => b.score - a.score);
 }
@@ -278,6 +303,7 @@ export async function runChunkedScoringPipeline({
     try {
       let provider = "";
       let rawLeads = [];
+      let multiUsed = false;
       const models = scoreModels.length >= 2 ? scoreModels : [];
       if (models.length) {
         // 多模型一起打分：同一片评论同时发给每个模型，过半数说是客户才算，分数取这些模型的平均
@@ -291,7 +317,13 @@ export async function runChunkedScoringPipeline({
         });
         if (ok.length) {
           provider = ok.length === models.length ? `${ok.length} 个模型` : `${ok.length}/${models.length} 个模型`;
-          rawLeads = mergeVotes(ok, models, (raw) => matchRow(raw)?.id || `${raw.nickname}|${raw.comment}`);
+          rawLeads = mergeVotes(
+            ok,
+            models,
+            (raw) => matchRow(raw)?.id || `${raw.nickname}|${raw.comment}`,
+            (raw) => freshFactor(matchRow(raw)?.commented_at),
+          );
+          multiUsed = true;
         }
       }
       if (!provider) {
@@ -309,7 +341,8 @@ export async function runChunkedScoringPipeline({
         const matchedRow = matchRow(raw);
         const work = matchedRow ? worksById.get(matchedRow.work_id) : null;
         const score = Math.max(0, Math.min(100, Number(raw.score) || 0));
-        if (score < 55) continue;
+        // 多模型：分数已是综合分，门槛 50；单模型：原始分门槛 55
+        if (score < (multiUsed ? COMPOSITE_MIN : 55)) continue;
         toInsert.push({
           platform: matchedRow?.platform || work?.platform || "douyin",
           batchId: batchRunId,

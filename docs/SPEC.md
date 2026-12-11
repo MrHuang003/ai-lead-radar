@@ -399,6 +399,9 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 - AI 链路顺序（2026-12-12）：`aiMode=auto` 且填了 `apiBase` 时，挑客户（`runAi`）、拆爆款仿写（`src/engine/viral.mjs`）、对话（`runChat`）都先走接口（默认本机 Magpie，用 `apiModel`），不通再按 codex → claude（→ rules）退；没填 `apiBase` 仍先试命令行。
 - 多模型打分（2026-12-12）：设置 `scoreModels`（字符串数组，最多 3 个，保存时校验）。走接口（`aiMode=api` 或 auto 且有 `apiBase`）且选了 2–3 个时，每片评论同时发给这几个模型（`aiMode: "api"`、`apiModel` 换成各自模型）。合并规则 `mergeVotes`：在判成了的模型里过半数给到 55 分以上才算客户；分数取这些模型给分的平均；理由和私信稿用给分最高的那个；每个模型的分写进 `leads.ai_provider`（如 `DeepSeek-V4-Pro-max 没选 · kimi-k3-max 62 · Doubao-Seed-2.1-Pro 62`）。全部模型都失败时退回单模型链路。选了多个模型时分片并发降为 2。 设置页「AI 与模型」有「挑客户打分」块：开关「只用上面一个 / 几个一起打分」，按厂商分组的勾选清单（最多 3 个），关掉时存空列表，上次勾选记在浏览器 localStorage.aiScoreModelsLast。
+- 综合分（2026-12-12，方案乙，替换上面的「过半数 + 平均」）：多模型时 `mergeVotes` 算 综合分 = 说是客户（≥ 55）的模型平均分 × 一致系数 × 新鲜系数，`≥ COMPOSITE_MIN`（50）才进客户库，`leads.score` 存综合分。一致系数 `agreeFactor`：判成的模型全说是 1，过半数 0.85，只有一个 0.6；新鲜系数 `freshFactor(commented_at)`：7 天内 1，30 天内 0.9，更早 0.75，没有时间不扣。`ai_provider` 写成 `综合 57 = 平均 68 × 一致 0.85 × 新鲜 1 · 模型A 71 · 模型B 64 · 模型C 没选`。单模型仍按原始分 ≥ 55。
+- 客户排序：`listLeads` 改为 `ORDER BY score DESC, created_at DESC`（分高的在前）。客户库前端按今天剩余额度（每个已登录、没被限流的号：抖音算私信、小红书算回复评论，`limit - used` 相加）给最前面的「待联系」客户标「今天先发」，只是标记，不自动发送。
+- 业务情况分栏（2026-12-12）：设置 `businessFields: { product, people, area, edge, deny, price }`（每栏 ≤ 300 字，可为 null）。前端把分栏拼成一段存进 `business`，AI 照旧只读 `business`。`POST /api/business/split` 请求体 `{ text, industry? }`（text ≤ 2000 字），走 `runChat` 让模型拆成上面 6 个字段，返回 `{ ok, fields, provider }`，不写设置。
 - 打分提示词（`buildPrompt` 的 leads 模式）每条评论带「属地」；同时写搜索关键词和设置里的行业（两者不同时都写）；新增规则：属地明显对不上降分，已经买过/在学、只分享经历的不算。
 
 解决原型版“单次塞入截断 + 最多 20 人”的瓶颈，按以下四步流转：

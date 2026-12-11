@@ -32,7 +32,7 @@ import {
   sendChat,
 } from "./lib/dy.mjs";
 import { ensureHiddenDyBrowser, showDyWindow, dyLoginByCookie } from "./lib/qr-login.mjs";
-import { runAi, runChat, detectProviders, buildPrompt } from "./lib/ai.mjs";
+import { runAi, runChat, detectProviders, buildPrompt, extractJson } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
 import { createWorksCommentsRouter } from "./src/routes/works-comments.mjs";
@@ -836,6 +836,17 @@ app.post("/api/settings", (req, res) => {
       comment: normalizeCommentFilters(body.collectFilters.comment || {}),
     };
   }
+  if (body.businessFields !== undefined) {
+    const src = body.businessFields;
+    if (src !== null && (typeof src !== "object" || Array.isArray(src))) return res.status(400).json({ error: "业务情况分栏格式不对。" });
+    const out = {};
+    for (const key of BUSINESS_FIELD_KEYS) {
+      const v = String(src?.[key] ?? "").trim();
+      if (v.length > 300) return res.status(400).json({ error: "业务情况每一栏最多 300 个字。" });
+      out[key] = v;
+    }
+    patch.businessFields = out;
+  }
   if (body.scoreModels !== undefined) {
     if (!Array.isArray(body.scoreModels)) return res.status(400).json({ error: "打分模型要传一个列表。" });
     const list = [...new Set(body.scoreModels.map((m) => String(m || "").trim()).filter(Boolean))];
@@ -908,6 +919,37 @@ app.post("/api/chat", async (req, res) => {
     const result = await runChat({ settings, prompt, cwd: root });
     const parsed = parseChatActions(result.text);
     res.json({ ok: true, provider: result.provider, reply: parsed.reply, actions: parsed.actions, snapshot });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+const BUSINESS_FIELD_KEYS = ["product", "people", "area", "edge", "deny", "price"];
+
+// 业务情况「帮我拆成几栏」：把一段现成的介绍拆进分栏，只读不存，用户在前端确认后才保存
+app.post("/api/business/split", async (req, res) => {
+  const text = String(req.body?.text || "").trim();
+  if (!text) return res.status(400).json({ error: "先贴一段业务介绍。" });
+  if (text.length > 2000) return res.status(400).json({ error: "介绍太长了，2000 字以内。" });
+  const industry = String(req.body?.industry || getSettings().industry || "").trim();
+  const prompt = `把下面这段业务介绍拆成 JSON，只输出 JSON，不要解释。字段：
+product：卖什么（产品或服务）
+people：卖给谁（目标人群）
+area：在哪做（服务地区）
+edge：优势卖点
+deny：不承诺、不能说的话（原文没提就留空，不要编）
+price：价格或门槛（原文没提就留空）
+每个字段一句短话，照原文意思写，原文没有的留空字符串，不要编造。
+行业：${industry || "未填写"}
+介绍：${text}`;
+  try {
+    const settings = getSettings();
+    const result = await runChat({ settings, prompt, cwd: root, systemText: "你只输出 JSON，不要输出解释或 Markdown 代码块。" });
+    const json = extractJson(result.text);
+    const fields = {};
+    for (const key of BUSINESS_FIELD_KEYS) fields[key] = String(json?.[key] ?? "").trim().slice(0, 300);
+    if (!BUSINESS_FIELD_KEYS.some((k) => fields[k])) throw new Error("AI 没拆出内容，换个说法再试，或直接在下面填。");
+    res.json({ ok: true, fields, provider: result.provider });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS = {
   apiKey: "",
   apiModel: "gpt-4o-mini",
   scoreModels: [], // 挑客户一起打分的模型（2–3 个，走接口）；空 = 只用 apiModel 一个
+  // 业务情况分栏：卖什么、卖给谁、在哪做、优势、不承诺、价格门槛；前端拼成一段存进 business 给 AI 看
+  businessFields: null,
   dailyLimit: 20,
   delayMin: 30,
   delayMax: 90,
@@ -555,7 +557,7 @@ export function listLeads({ status = "", intentLevel = "", platform = "", q = ""
     const like = `%${q}%`;
     params.push(like, like, like, like);
   }
-  const sql = `SELECT * FROM leads ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC, score DESC`;
+  const sql = `SELECT * FROM leads ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY score DESC, created_at DESC`;
   return db.prepare(sql).all(...params).map(rowToLead);
 }
 

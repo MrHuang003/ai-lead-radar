@@ -726,6 +726,131 @@ function renderModelField() {
   syncSelectLabel(select);
 }
 
+/* ---------------- 业务情况：分栏填 + AI 帮拆（拼成一段存进 business） ---------------- */
+
+const BIZ_FIELDS = [
+  { k: "product", label: "卖什么", need: true, hint: "产品或服务，越具体越好" },
+  { k: "people", label: "卖给谁", need: true, hint: "什么样的人最可能买" },
+  { k: "area", label: "在哪做", need: true, hint: "外地的评论 AI 会降分" },
+  { k: "edge", label: "优势卖点", need: false, hint: "私信草稿会用它开口" },
+  { k: "price", label: "价格或门槛", need: false, hint: "填了 AI 更会判断谁买得起" },
+  { k: "deny", label: "不承诺、不能说的", need: false, hint: "AI 写私信时会避开，防违规", wide: true },
+];
+// 提示语按行业关键词换例子，不写死某个行业
+const BIZ_EXAMPLES = {
+  loan: { product: "房屋抵押贷、车抵贷、个人信用贷", people: "本地有房或有车的个体户、小老板", area: "合肥及周边", edge: "最快 3 天放款，额度最高 300 万", price: "月息 0.5% 起，要有本地房产", deny: "不说包下款、无视征信、低息秒批" },
+  drive: { product: "C1 / C2 驾照培训", people: "想考驾照的学生、上班族", area: "合肥市区", edge: "周末班、随到随学", price: "学费 3800 起，可分期", deny: "不说包过、保过" },
+  generic: { product: "你卖的产品或服务", people: "最可能买的人", area: "你服务的城市或区域", edge: "比同行强在哪", price: "大概价格或购买门槛", deny: "不能承诺、平台不让说的话" },
+};
+function bizExamples() {
+  const ind = String($("#setIndustry")?.value || "");
+  if (/贷|借|融资|信用|抵押/.test(ind)) return BIZ_EXAMPLES.loan;
+  if (/驾校|学车|驾照|考驾/.test(ind)) return BIZ_EXAMPLES.drive;
+  return BIZ_EXAMPLES.generic;
+}
+const bizState = { v: {}, used: false }; // used：用过分栏（存过或这次填过），全清空时业务情况也跟着清空
+
+function composeBusiness(v) {
+  const parts = [];
+  if (v.product) parts.push(`我们做${v.product}`);
+  if (v.people) parts.push(`主要服务${v.people}`);
+  if (v.area) parts.push(`只做${v.area}`);
+  if (v.edge) parts.push(`优势是${v.edge}`);
+  if (v.price) parts.push(`价格和门槛：${v.price}`);
+  let t = parts.join("，");
+  if (t) t += "。";
+  if (v.deny) t += `${t ? "\n" : ""}不承诺、不能说：${v.deny}。`;
+  return t;
+}
+
+function renderBizFields() {
+  const box = $("#bizFields");
+  if (!box) return;
+  const ex = bizExamples();
+  box.innerHTML = BIZ_FIELDS.map(
+    (f) => `<label class="field${f.wide ? " wide" : ""}"><span>${escapeHtml(f.label)}${f.need ? '<em class="need">必填</em>' : ""}<small>${escapeHtml(f.hint)}</small></span><input type="text" data-biz="${f.k}" maxlength="300" placeholder="如：${escapeHtml(ex[f.k])}" value="${escapeHtml(bizState.v[f.k] || "")}" /></label>`,
+  ).join("");
+  renderBizOut();
+}
+
+function renderBizOut() {
+  const out = $("#bizOut");
+  if (!out) return;
+  const miss = BIZ_FIELDS.filter((f) => f.need && !String(bizState.v[f.k] || "").trim()).map((f) => f.label);
+  const t = composeBusiness(bizState.v);
+  out.innerHTML = `<div class="h"><span>AI 实际读到的</span><b class="${miss.length ? "miss" : ""}">${miss.length ? `还差 ${miss.length} 项必填` : "填好了"}</b></div><div class="t">${t ? escapeHtml(t) : '<span class="miss">还没填</span>'}</div>${miss.length ? `<div class="miss">没填：${escapeHtml(miss.join("、"))}。这几项不填，AI 只能按常识猜。</div>` : ""}`;
+}
+
+function fillBusiness(s) {
+  const fields = s.businessFields && typeof s.businessFields === "object" ? s.businessFields : null;
+  bizState.v = fields ? { ...fields } : {};
+  bizState.used = Boolean(fields);
+  // 以前只填过一大段、还没分栏的：放进上面的框，点「帮我拆」就能拆
+  const paste = $("#bizPaste");
+  if (paste) paste.value = !fields && s.business ? s.business : "";
+  $("#setBusiness").value = s.business || "";
+  renderBizFields();
+}
+
+/** 保存用：有分栏就拼成一段；一栏都没填时保留原来的一段话，不清空老数据 */
+function businessForSave() {
+  const any = BIZ_FIELDS.some((f) => String(bizState.v[f.k] || "").trim());
+  if (!any) return bizState.used ? { business: "", businessFields: null } : { business: $("#setBusiness").value, businessFields: null };
+  const text = composeBusiness(bizState.v);
+  $("#setBusiness").value = text;
+  const fields = {};
+  for (const f of BIZ_FIELDS) fields[f.k] = String(bizState.v[f.k] || "").trim();
+  return { business: text, businessFields: fields };
+}
+
+async function splitBusiness() {
+  const btn = $("#bizSplitBtn");
+  const text = $("#bizPaste").value.trim();
+  if (!text) {
+    toast("先在框里贴一段业务介绍", "error");
+    $("#bizPaste").focus();
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = "拆分中…";
+  try {
+    const res = await api("/api/business/split", { method: "POST", body: { text, industry: $("#setIndustry").value } });
+    // 只填 AI 拆出来的栏，没拆出来的保留你原来填的
+    for (const f of BIZ_FIELDS) if (res.fields[f.k]) bizState.v[f.k] = res.fields[f.k];
+    bizState.used = true;
+    renderBizFields();
+    $$("#bizFields input").forEach((i) => {
+      if (res.fields[i.dataset.biz]) i.classList.add("bz-flash");
+    });
+    await saveSettings({ silent: true });
+    toast("拆好了，检查一下各栏，不对直接改");
+  } catch (error) {
+    toast(error.message, "error");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "帮我拆成几栏";
+  }
+}
+
+function bindBusiness() {
+  const box = $("#bizFields");
+  if (!box) return;
+  let timer = null;
+  box.addEventListener("input", (event) => {
+    const k = event.target.dataset?.biz;
+    if (!k) return;
+    bizState.v[k] = event.target.value;
+    bizState.used = true;
+    renderBizOut();
+    setAutoSaveHint("输入中…", "saving");
+    clearTimeout(timer);
+    timer = setTimeout(() => saveSettings({ silent: false }), 450);
+  });
+  $("#bizSplitBtn")?.addEventListener("click", splitBusiness);
+  // 行业关键词改了，提示语跟着换例子
+  $("#setIndustry")?.addEventListener("input", debounce(renderBizFields, 300));
+}
+
 /* ---------------- 挑客户打分：勾 2–3 个模型一起打分 ---------------- */
 
 const scoreUi = { multi: false, picked: [], query: "", models: [] };
@@ -1734,8 +1859,13 @@ async function loadLeads() {
   if (state.leadStatus) params.set("status", state.leadStatus);
   if (state.leadPlatform) params.set("platform", state.leadPlatform);
   if (state.leadQuery) params.set("q", state.leadQuery);
-  const [data, qState] = await Promise.all([api(`/api/leads?${params.toString()}`), api("/api/queue")]);
+  const [data, qState, accts] = await Promise.all([
+    api(`/api/leads?${params.toString()}`),
+    api("/api/queue"),
+    api("/api/accounts").catch(() => null),
+  ]);
   state.leads = data.leads;
+  if (accts) state.accounts = accts;
   renderLeads();
   renderQueueBanner(qState);
   animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
@@ -1793,6 +1923,28 @@ function statusLabel(lead) {
   return null;
 }
 
+/** 今天还能联系几个人：每个能用的号，今天剩下的私信额度（小红书号算回复评论额度）相加 */
+function todayQuotaLeft() {
+  const a = state.accounts;
+  if (!a?.platforms) return Math.max(0, (Number(state.settings?.dailyLimit) || 20) - (Number(state.counts?.sentToday) || 0));
+  const limit = Number(a.limit) || 20;
+  let left = 0;
+  for (const [p, info] of Object.entries(a.platforms)) {
+    const act = p === "xhs" ? "reply" : "dm";
+    for (const acc of info.accounts || []) {
+      if (acc.loginStatus !== "ok" || acc.limitedToday) continue;
+      left += Math.max(0, limit - (Number(acc.used?.[act]) || 0));
+    }
+  }
+  return left;
+}
+
+/** 「今天先发」：待联系的客户已按分数从高到低排，取前 N 个（N = 今天剩下的额度） */
+function todayFirstIds() {
+  const n = todayQuotaLeft();
+  return new Set(state.leads.filter((l) => l.status === "new").slice(0, n).map((l) => l.id));
+}
+
 function renderLeads() {
   const list = $("#leadList");
   if (!state.leads.length) {
@@ -1804,9 +1956,14 @@ function renderLeads() {
       </div>`;
     return;
   }
+  const firstIds = todayFirstIds();
+  const lastFirst = [...firstIds].pop();
+  const moreNew = state.leads.some((l) => l.status === "new" && !firstIds.has(l.id));
   list.innerHTML = state.leads
     .map((lead) => {
       const note = statusLabel(lead);
+      const today = firstIds.has(lead.id);
+      const divider = lead.id === lastFirst && moreNew ? '<div class="lead-today-line">今天额度到这里，下面的明天接着联系</div>' : "";
       return `
       <article class="lead-card ${lead.status}" data-id="${lead.id}">
         <div class="lead-main">
@@ -1815,7 +1972,8 @@ function renderLeads() {
             <span class="lead-name">${escapeHtml(lead.nickname)}</span>
             <span class="tag intent">${escapeHtml(lead.intent)}</span>
             <span class="tag">${escapeHtml(lead.keyword)}</span>
-            <div class="lead-score${lead.score >= 80 ? " hi" : ""}" title="意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分。55 分以上才进客户库，80 分以上算高意向。${lead.aiProvider ? (String(lead.aiProvider).includes(" · ") ? `几个模型各给的分：${escapeHtml(lead.aiProvider)}，过半数说是客户才算，分数取平均。` : `这条由 ${escapeHtml(lead.aiProvider)} 打分。`) : ""}"><b>${lead.score}</b><small>意向分</small><i style="--s:${Math.max(0, Math.min(100, lead.score))}%"></i></div>
+            <div class="lead-score${lead.score >= 80 ? " hi" : ""}" title="意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分，客户库按它从高到低排。${lead.aiProvider ? (String(lead.aiProvider).startsWith("综合 ") ? `几个模型一起打的：${escapeHtml(lead.aiProvider)}。综合分 50 以上才进客户库。` : String(lead.aiProvider).includes(" · ") ? `几个模型各给的分：${escapeHtml(lead.aiProvider)}。` : `这条由 ${escapeHtml(lead.aiProvider)} 打分，55 分以上才进客户库。`) : ""}"><b>${lead.score}</b><small>意向分</small><i style="--s:${Math.max(0, Math.min(100, lead.score))}%"></i></div>
+            ${today ? '<span class="lead-today" title="按分数排在前面、今天额度够发，建议今天先联系；发之前仍要你确认">今天先发</span>' : ""}
             <span class="lead-video" title="${escapeHtml(lead.videoTitle)}">${escapeHtml(lead.videoTitle || "来源视频")}</span>
           </div>
           <div class="lead-quote">“${escapeHtml(lead.comment)}”</div>
@@ -1833,7 +1991,7 @@ function renderLeads() {
             <button class="mini-btn" data-lead-action="send" data-id="${lead.id}">确认发送</button>
           </div>
         </div>
-      </article>`;
+      </article>${divider}`;
     })
     .join("");
 }
@@ -2156,7 +2314,7 @@ function fillSettings() {
   const s = state.settings;
   if (!s) return;
   $("#setIndustry").value = s.industry || "";
-  $("#setBusiness").value = s.business || "";
+  fillBusiness(s);
   $("#setAiMode").value = s.aiMode || "auto";
   $("#setApiBase").value = s.apiBase || "";
   $("#setApiModel").value = s.apiModel || "";
@@ -2286,7 +2444,7 @@ async function saveSettings({ silent = false } = {}) {
       method: "POST",
       body: {
         industry: $("#setIndustry").value,
-        business: $("#setBusiness").value,
+        ...businessForSave(),
         aiMode: $("#setAiMode").value,
         apiBase: $("#setApiBase").value,
         apiModel: $("#setApiModel").value,
@@ -3787,6 +3945,7 @@ function bindEvents() {
   if ($("#magpieApplyBtn")) $("#magpieApplyBtn").addEventListener("click", applyMagpie);
   if ($("#readModelsBtn")) $("#readModelsBtn").addEventListener("click", readApiModels);
   bindScoreModels();
+  bindBusiness();
   initCardSelect($("#setAiMode"));
   $("#homeQuick").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-home-go]");
