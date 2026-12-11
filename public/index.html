@@ -596,6 +596,27 @@
                       <select id="apiModelSelect" aria-label="模型" data-ms-search="1" data-ms-group="1" data-ms-empty="没有匹配的模型"></select>
                       <button class="ghost-btn small" id="readModelsBtn" type="button">读取模型</button>
                     </div>
+                    <!-- 挑客户打分：只用上面一个，或勾 2–3 个模型一起打分（过半数说是客户才算） -->
+                    <div class="sm-block" id="scoreModelsBlock">
+                      <div class="sm-head">
+                        <b>挑客户打分</b>
+                        <span class="sp"></span>
+                        <div class="sm-seg" id="scoreModeSeg" role="radiogroup" aria-label="挑客户打分用几个模型">
+                          <span class="thumb" aria-hidden="true"></span>
+                          <button type="button" role="radio" data-multi="0">只用上面一个</button>
+                          <button type="button" role="radio" data-multi="1">几个一起打分</button>
+                        </div>
+                      </div>
+                      <div class="sm-collapse off" id="scoreModelsBody">
+                        <div>
+                          <div class="sb-chips" id="scoreModelChips"></div>
+                          <input class="sb-search" id="scoreModelSearch" type="text" placeholder="筛选模型，如 glm" autocomplete="off" spellcheck="false" />
+                          <div class="sb-list" id="scoreModelList"></div>
+                          <p class="sm-rule">每批评论同时发给勾选的模型，<em>过半数给到 55 分以上才算客户</em>，分数取它们的平均；理由和私信稿用给分最高那个的。最多勾 3 个，勾了几个就多用几倍订阅额度。</p>
+                        </div>
+                      </div>
+                      <p class="sm-rule" id="scoreModelNote"></p>
+                    </div>
                   </section>
                   <section class="panel">
                     <details class="mcp-advanced">
