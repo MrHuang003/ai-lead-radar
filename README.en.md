@@ -12,18 +12,19 @@ Search public works or import comment spreadsheets → qualify high-intent leads
 
 ## One-click setup: paste this to your AI
 
-Works with AI tools that can run commands on your computer (Claude Code, Codex, Cursor, WorkBuddy). Copy the block and paste it; the AI installs everything and checks the connection.
+Works with AI tools that can run commands on your computer (Claude Code, Codex, Cursor, WorkBuddy). Copy the block and paste it; the AI installs and opens the workbench.
 
 ```text
-Please set up "AI Lead Radar" on this computer and add it as your MCP tool:
-1. Make sure Node.js 22.19+ is installed; install it if not.
+Please install the "AI Lead Radar" workbench on this computer and open it:
+1. Make sure Node.js 22.19+ and Google Chrome are installed; install them if not.
 2. Clone https://github.com/MrHuang003/ai-lead-radar.git and run npm install in it.
-3. Add an MCP server named ai-lead-radar with command: node <clone dir>/src/mcp/server.mjs (local stdio, no key needed).
-4. Call radar_get_status and tell me how many works, comments and leads there are.
-5. Tell me how to open the web UI: run npm start in the clone dir, then open http://127.0.0.1:4173 .
+3. Run npm start in the clone dir (on Windows you can also double-click 启动获客雷达.bat).
+4. Open http://127.0.0.1:4173 in a browser and tell me whether it opened.
 ```
 
-> Everything runs and is stored on your own computer, with no cloud in between. MCP only lets your AI call the workbench; QR login and confirming outgoing messages still happen in the web UI.
+Then fill in your AI and TikHub keys under Settings, scan to log in to Douyin and Xiaohongshu, and talk to the built-in AI assistant on the right. Everything runs and is stored on your own computer.
+
+Advanced: to call the workbench from your own AI client, add it as an MCP server — see [docs/MCP接入指南.md](./docs/MCP接入指南.md). MCP can search, collect, score and queue drafts for review, but cannot send.
 
 ---
 

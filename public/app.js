@@ -1850,6 +1850,7 @@ function fillSettings() {
   if ($("#setFeishuAppToken")) $("#setFeishuAppToken").value = s.feishuBitableAppToken || "";
   if ($("#setFeishuTableId")) $("#setFeishuTableId").value = s.feishuBitableTableId || "";
   if ($("#setXhsMcpUrl")) $("#setXhsMcpUrl").value = s.xhsMcpUrl || "http://127.0.0.1:18060/mcp";
+  if ($("#setXhsMcpExe")) $("#setXhsMcpExe").value = s.xhsMcpExe || "";
   if ($("#setTikhubApiKey")) $("#setTikhubApiKey").value = s.tikhubApiKey || "";
   if ($("#setTikhubApiBase")) $("#setTikhubApiBase").value = s.tikhubApiBase || "https://api.tikhub.io";
   if ($("#setTikhubConcurrency")) $("#setTikhubConcurrency").value = s.tikhubConcurrency ?? 5;
@@ -1967,6 +1968,7 @@ async function saveSettings({ silent = false } = {}) {
         feishuBitableAppToken: $("#setFeishuAppToken")?.value || "",
         feishuBitableTableId: $("#setFeishuTableId")?.value || "",
         xhsMcpUrl: $("#setXhsMcpUrl")?.value || "",
+        xhsMcpExe: $("#setXhsMcpExe")?.value || "",
         tikhubApiKey: $("#setTikhubApiKey")?.value || "",
         tikhubApiBase: $("#setTikhubApiBase")?.value || "https://api.tikhub.io",
         tikhubConcurrency: Number($("#setTikhubConcurrency")?.value) || 5,

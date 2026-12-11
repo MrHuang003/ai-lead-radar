@@ -30,6 +30,7 @@ export const DEFAULT_SETTINGS = {
   feishuBitableTableId: "",
   autoNotifyOnMonitor: true,
   xhsMcpUrl: "http://127.0.0.1:18060/mcp",
+  xhsMcpExe: "", // 小红书工具 xiaohongshu-mcp 的位置；空 = 用默认位置
   tikhubApiKey: "",
   tikhubApiBase: "https://api.tikhub.io",
   tikhubConcurrency: 5,

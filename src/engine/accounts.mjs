@@ -93,7 +93,7 @@ export async function loginQr(platform, slot, { refresh = false } = {}) {
 }
 
 function xhsCookiesFile(slot) {
-  return slot === 1 ? xhsDefaultCookiesPath() : accountRuntime("xhs", slot).cookiesPath;
+  return slot === 1 ? xhsDefaultCookiesPath(getSettings()) : accountRuntime("xhs", slot).cookiesPath;
 }
 
 /** 工具启动时才读登录文件：换了文件要重启这个号的小红书服务 */

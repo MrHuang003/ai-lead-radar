@@ -12,18 +12,17 @@
 
 ## 一键部署：复制下面这段话，粘给你的 AI
 
-适用于 Claude Code、Codex、Cursor、WorkBuddy 这类能在你电脑上执行命令的 AI。点代码块右上角的复制按钮，粘过去就行，它会自己装好并确认接通。
+适用于 Claude Code、Codex、Cursor、WorkBuddy 这类能在你电脑上执行命令的 AI。点代码块右上角的复制按钮，粘过去就行，它会帮你装好并打开工作台。
 
 ```text
-请帮我在这台电脑上部署「AI 获客雷达」，并接成你的 MCP 工具：
-1. 确认已装 Node.js 22.19 以上，没有就先装。
+请帮我在这台电脑上装好「AI 获客雷达」工作台并打开：
+1. 确认已装 Node.js 22.19 以上和 Google Chrome，没有就先装。
 2. 克隆 https://github.com/MrHuang003/ai-lead-radar.git ，进目录运行 npm install。
-3. 加一个 MCP 服务：服务名 ai-lead-radar，启动命令 node <克隆目录>/src/mcp/server.mjs（本地 stdio，不要 Key）。
-4. 调用 radar_get_status，告诉我作品、评论、线索各有多少条，确认接通。
-5. 告诉我怎么打开网页界面：在克隆目录运行 npm start，浏览器打开 http://127.0.0.1:4173 。
+3. 在克隆目录运行 npm start（Windows 也可以双击「启动获客雷达.bat」）。
+4. 用浏览器打开 http://127.0.0.1:4173 ，告诉我打开了没有。
 ```
 
-> 程序和数据都在你自己电脑上运行和保存，不经过任何云端。MCP 只是让你的 AI 能调用这个工作台；扫码登录、确认发送私信，还是要在网页界面里操作。
+打开后在「账号与设置」里填 AI 和 TikHub Key、扫码登录抖音和小红书，就能用右边的「AI 助手」直接对话干活。程序和数据都在你自己电脑上，不经过任何云端。
 
 ---
 
@@ -55,16 +54,16 @@ npm start
 
 启动后在浏览器打开 `http://127.0.0.1:4173`。
 
-### 接成 AI 的 MCP 工具（可选）
+### 高级：接入你自己的 AI（MCP，可选）
 
-把 `<克隆目录>` 换成上面克隆到的位置，以 Claude Code 为例：
+普通用户用工作台自带的「AI 助手」就够了，不需要这一步。如果你平时整天开着 Claude Code、Codex、Cursor，想在那里顺手调用工作台，可以接 MCP。把 `<克隆目录>` 换成你克隆到的位置，以 Claude Code 为例：
 
 ```bash
 claude mcp add ai-lead-radar --scope user -- \
   node <克隆目录>/src/mcp/server.mjs
 ```
 
-Codex、Cursor、WorkBuddy 的写法见 [docs/MCP接入指南.md](./docs/MCP接入指南.md)。工作台设置页「外部 AI 接工具（MCP）」也能一键复制按本机路径填好的配置。
+MCP 能搜作品、采评论、挑客户、把稿子送进「待你确认」，但不能发送。扫码登录和确认发送都要回工作台网页做。其他客户端写法见 [docs/MCP接入指南.md](./docs/MCP接入指南.md)。
 
 ### 语法自检
 

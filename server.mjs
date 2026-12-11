@@ -747,6 +747,7 @@ app.post("/api/settings", (req, res) => {
     "feishuBitableAppToken",
     "feishuBitableTableId",
     "xhsMcpUrl",
+    "xhsMcpExe",
     "tikhubApiKey",
     "tikhubApiBase",
   ]) {
