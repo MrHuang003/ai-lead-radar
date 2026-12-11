@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- 和侧栏品牌图标同款：蓝底圆角方块 + 从左下角发出的三道雷达波 -->
+  <rect width="32" height="32" rx="8" fill="#0071e3"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-width="2.6">
+    <path d="M8 18.5A5.5 5.5 0 0 1 13.5 24"/>
+    <path d="M8 12.5A11.5 11.5 0 0 1 19.5 24" opacity=".75"/>
+    <path d="M8 6.5A17.5 17.5 0 0 1 25.5 24" opacity=".45"/>
+  </g>
+  <circle cx="8" cy="24" r="2.2" fill="#fff"/>
+</svg>
