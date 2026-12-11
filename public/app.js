@@ -722,7 +722,8 @@ function updateTopbarXhs(status) {
     : "小红书未接";
 }
 
-/* 顶栏登录状态实时刷新：每 30 秒问一次，切回这个页面时马上问一次 */
+/* 顶栏登录状态：只在打开页面（loadState）和点右上角刷新时查，不在后台定时查。
+   定时查会在后台浏览器没开时反复把它拉起来，抖音首页自动播视频就会出声。 */
 let loginStatusBusy = false;
 async function refreshLoginStatus({ force = false } = {}) {
   if (loginStatusBusy || document.hidden) return;
@@ -737,14 +738,6 @@ async function refreshLoginStatus({ force = false } = {}) {
   } finally {
     loginStatusBusy = false;
   }
-}
-
-function startLoginStatusPolling() {
-  setInterval(() => refreshLoginStatus(), 30_000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) refreshLoginStatus();
-  });
-  window.addEventListener("focus", () => refreshLoginStatus());
 }
 
 async function refreshXhsStatus() {
@@ -2814,7 +2807,7 @@ function bindEvents() {
       if (state.dy?.authenticated && state.dy?.verificationRequired) {
         try {
           await api("/api/dy/show-window", { method: "POST", body: { slot: 1 } });
-          toast("抖音窗口已打开：过完验证把窗口最小化就行，顶栏 30 秒内会变绿");
+          toast("抖音窗口已打开：过完验证把窗口最小化，再点右上角刷新，顶栏就会变绿");
         } catch (error) {
           toast(error.message, "error");
         }
@@ -2886,6 +2879,7 @@ function bindEvents() {
     await loadWorks();
     await loadComments();
     if (state.activeTab === "leads") await loadLeads();
+    await refreshLoginStatus({ force: true });
     toast("已刷新");
   });
 
@@ -3309,7 +3303,6 @@ async function boot() {
     await loadState();
     await Promise.all([loadWorks(), loadComments()]);
     refreshXhsStatus();
-    startLoginStatusPolling();
     const initial = location.hash.replace("#", "");
     const valid = ["home", "works", "comments", "dm", "script", "monitor", "leads", "quick", "viral", "settings", "help", "collect"];
     switchTab(valid.includes(initial) ? initial : "home");
