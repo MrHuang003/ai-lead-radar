@@ -65,7 +65,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
   router.post("/api/works/search", (req, res) => {
     const keyword = String(req.body?.keyword || "").trim();
     if (!keyword) return res.status(400).json({ error: "请填写搜索关键词。" });
-    const adapterId = String(req.body?.adapterId || "douyin-dy");
+    const adapterId = String(req.body?.adapterId || "local");
     const limit = Math.max(1, Math.min(150, Number(req.body?.limit) || 20));
     const filters = resolveWorkFilters(req.body?.filters, getSettings());
     const accept = makeWorkPredicate(filters);
@@ -79,10 +79,11 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       try {
         const desc = describeWorkFilters(filters);
         logJob(job, `通过 ${adapter.name} 搜索「${keyword}」，最多取 ${limit} 篇作品${desc ? `（筛选：${desc}）` : ""}`, 10);
-        if (adapter.id !== "tikhub-douyin" && (filters.sortType !== "0" || filters.contentType !== "0")) {
+        const isTikHub = ["tikhub", "tikhub-douyin", "tikhub-xhs"].includes(adapter.id);
+        if (!isTikHub && (filters.sortType !== "0" || filters.contentType !== "0")) {
           logJob(job, "提示：排序和内容类型只有 TikHub 通道支持，这条通道按平台默认结果返回");
         }
-        const raw = await adapter.searchWorks({ keyword, limit, filters, accept });
+        const raw = await adapter.searchWorks({ keyword, limit, filters, accept, log: (m) => logJob(job, m) });
         const works = raw.filter(accept);
         if (hasWorkLocalFilter(filters) && raw.length && !raw.some((w) => w.publishedAt) && filters.publishDays) {
           logJob(job, "提示：这条通道拿不到发布时间，「发布时间」筛选没生效");
@@ -92,11 +93,13 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         }
         if (!works.length) {
           const hint =
-            adapter.id === "tikhub-douyin" && desc
+            isTikHub && desc
               ? `TikHub 没搜到符合条件（${desc}）的作品。放宽发布时间、最少评论数，或换个关键词再试。`
-              : adapter.id === "tikhub-douyin"
+              : isTikHub
               ? "TikHub 返回 0 条。请检查 TikHub Key 余额是否充足，或换个关键词再试。"
-              : adapter.id === "xhs-mcp"
+              : adapter.id === "local"
+                ? "未搜到作品。可能是抖音或小红书没登录、触发了验证码，或关键词太窄。"
+                : adapter.id === "xhs-mcp"
                 ? "未搜到作品。可能是小红书没登录、触发了验证码，或关键词太窄。"
                 : "未搜到作品。可能是抖音没登录、触发了验证码，或关键词太窄。";
           throw new Error(hint);
@@ -121,11 +124,16 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const commentFilters = resolveCommentFilters(req.body?.filters, getSettings());
     const filterOn = hasCommentFilter(commentFilters);
     const acceptComment = filterOn ? makeCommentPredicate(commentFilters) : null;
+    // TikHub 小红书评论不返回归属地：这条通道跳过归属地筛选，否则会把评论全丢掉
+    const acceptNoLoc = filterOn ? makeCommentPredicate(commentFilters, Date.now(), { skipLocation: true }) : null;
+    let warnedNoLoc = false;
 
     const db = getDb();
     const settings = getSettings();
     const hasTikHub = Boolean(String(settings.tikhubApiKey || process.env.TIKHUB_API_KEY || "").trim());
-    const concurrency = hasTikHub && overrideAdapterId !== "douyin-dy"
+    // 走本地浏览器（dy / xiaohongshu-mcp）只能单路串行；走 TikHub 才并发
+    const localIds = ["local", "douyin-dy", "xhs-mcp"];
+    const concurrency = hasTikHub && !localIds.includes(overrideAdapterId)
       ? Math.max(1, Math.min(10, Number(settings.tikhubConcurrency) || 5))
       : 1;
 
@@ -173,9 +181,13 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
             logJob(job, `跳过不存在的作品：${workId}`);
             return;
           }
+          // 传的是通道（tikhub / local）时，按作品所属平台换成通道里对应的适配器
+          const picked = overrideAdapterId ? getAdapter(overrideAdapterId) : null;
+          const member = picked?.memberFor ? picked.memberFor(work.platform) : picked;
           const resolvedId =
+            member?.id ||
             overrideAdapterId ||
-            (work.platform === "xhs" ? "xhs-mcp" : hasTikHub ? "tikhub-douyin" : "douyin-dy");
+            (work.platform === "xhs" ? (hasTikHub ? "tikhub-xhs" : "xhs-mcp") : hasTikHub ? "tikhub-douyin" : "douyin-dy");
           const adapter = getAdapter(resolvedId);
           if (!adapter || !adapter.capabilities.fetchComments) {
             failed.push({ workId, error: `平台 ${work.platform} 暂无可用评论采集适配器` });
@@ -185,13 +197,19 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
             return;
           }
           markWork(workId, { status: "running" });
+          const noLoc = resolvedId === "tikhub-xhs";
+          const accept = noLoc ? acceptNoLoc : acceptComment;
+          if (noLoc && commentFilters.locations.length && !warnedNoLoc) {
+            warnedNoLoc = true;
+            logJob(job, "提示：TikHub 小红书评论不带归属地，小红书这部分不按归属地筛");
+          }
           try {
             const rawItems = await adapter.fetchComments({
               platformWorkId: work.platform_work_id,
               limit: limitPerWork,
-              accept: acceptComment,
+              accept,
             });
-            const items = acceptComment ? rawItems.filter(acceptComment) : rawItems;
+            const items = accept ? rawItems.filter(accept) : rawItems;
             const stat = upsertComments(items);
             totalFetched += stat.total;
             totalInserted += stat.inserted;

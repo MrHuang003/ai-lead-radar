@@ -68,11 +68,10 @@
             <form class="search-bar" id="worksSearchForm">
               <input id="keywordInput" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
               <div class="search-options">
-                <label>平台
+                <label>数据源
                   <select id="workSearchAdapter">
-                    <option value="tikhub-douyin">抖音（TikHub 高速）</option>
-                    <option value="douyin-dy" selected>抖音（本地浏览器）</option>
-                    <option value="xhs-mcp">小红书</option>
+                    <option value="tikhub">TikHub（抖音+小红书）</option>
+                    <option value="local" selected>本地浏览器插件（抖音+小红书）</option>
                   </select>
                 </label>
                 <label>搜作品数
@@ -103,11 +102,10 @@
                     <select id="fWorkDays">
                       <option value="0">不限</option>
                       <option value="1">近 1 天</option>
+                      <option value="3">近 3 天</option>
                       <option value="7">近 7 天</option>
                       <option value="30">近 30 天</option>
                       <option value="90" selected>近 90 天</option>
-                      <option value="180">近半年</option>
-                      <option value="365">近 1 年</option>
                     </select>
                   </label>
                   <label>排序
@@ -125,7 +123,7 @@
                     </select>
                   </label>
                   <label>评论至少
-                    <input class="mini-search filter-num" id="fWorkMinComments" type="number" min="0" step="10" value="10" />条
+                    <input class="mini-search filter-num" id="fWorkMinComments" type="number" min="0" step="10" value="20" />条
                   </label>
                 </div>
               </div>
@@ -135,10 +133,11 @@
                   <label>评论时间
                     <select id="fCommentDays">
                       <option value="0" selected>不限</option>
+                      <option value="1">近 1 天</option>
+                      <option value="3">近 3 天</option>
                       <option value="7">近 7 天</option>
                       <option value="30">近 30 天</option>
                       <option value="90">近 90 天</option>
-                      <option value="180">近半年</option>
                     </select>
                   </label>
                   <label>归属地
@@ -152,7 +151,7 @@
                   </label>
                 </div>
               </div>
-              <p class="filter-note">抖音评论接口没有排序选项，抓的是平台默认顺序（一般热门在前）。开了评论筛选后，TikHub 会多翻几页补够条数，每篇最多扫约 500 条，费用会比不筛高。排序和类型只有 TikHub 通道支持；本地浏览器通道拿不到发布时间、评论数和归属地，这几项不生效。条件自动保存，「一步快扫」、首页快捷开始、AI 助手、MCP 工具和评论监控都按这里的条件抓。</p>
+              <p class="filter-note">抖音评论接口没有排序选项，抓的是平台默认顺序（一般热门在前）；小红书评论按最新在前抓。开了评论筛选后，TikHub 会多翻几页补够条数，每篇最多扫约 500 条，费用会比不筛高。排序和类型只有 TikHub 通道支持；本地浏览器插件通道拿不到发布时间、评论数和归属地，这几项不生效。数据源选一个通道就同时搜抖音和小红书，每个平台各取「搜作品数」篇，TikHub 费用约是单平台的两倍。条件自动保存，「一步快扫」、首页快捷开始、AI 助手、MCP 工具和评论监控都按这里的条件抓。</p>
             </details>
             <div class="hero-foot">
               <span>点第一行再按 Shift 点末行可连选</span>
@@ -366,7 +365,7 @@
           </div>
           <div class="panel quick-bar">
             <input id="quickKeyword" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
-            <select id="quickAdapter" class="mini-select"><option value="douyin-dy" selected>抖音</option><option value="xhs-mcp">小红书</option></select>
+            <select id="quickAdapter" class="mini-select"><option value="tikhub">TikHub（抖音+小红书）</option><option value="local" selected>本地插件（抖音+小红书）</option></select>
             <select id="quickCommentLimit" class="mini-select"><option value="30" selected>每篇 30 条</option><option value="50">每篇 50 条</option><option value="100">每篇 100 条</option></select>
             <button class="primary-btn" id="quickRunBtn">开始一键获客</button>
           </div>
@@ -632,10 +631,9 @@
                     <label class="field">
                       <span>默认搜索来源</span>
                       <select id="setDefaultSearchAdapter">
-                        <option value="auto">自动（填了 TikHub Key 走 TikHub，没填走本地浏览器）</option>
-                        <option value="tikhub-douyin">抖音（TikHub 高速，按次扣费）</option>
-                        <option value="douyin-dy">抖音（本地浏览器，需扫码登录）</option>
-                        <option value="xhs-mcp">小红书</option>
+                        <option value="auto">自动（填了 TikHub Key 走 TikHub，没填走本地浏览器插件）</option>
+                        <option value="tikhub">TikHub（抖音+小红书一起搜，按次扣费）</option>
+                        <option value="local">本地浏览器插件（抖音+小红书一起搜，需先登录）</option>
                       </select>
                     </label>
                   </section>

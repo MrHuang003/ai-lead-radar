@@ -658,8 +658,10 @@ async function refreshXhsStatus() {
 function preferredSearchAdapter() {
   const s = state.settings || {};
   const chosen = s.defaultSearchAdapter || "auto";
-  if (chosen !== "auto") return chosen;
-  return String(s.tikhubApiKey || "").trim() ? "tikhub-douyin" : "douyin-dy";
+  // 老设置里存的是单平台 ID，统一换成两个通道
+  if (chosen === "tikhub" || chosen === "tikhub-douyin") return "tikhub";
+  if (chosen === "local" || chosen === "douyin-dy" || chosen === "xhs-mcp") return "local";
+  return String(s.tikhubApiKey || "").trim() ? "tikhub" : "local";
 }
 
 let searchAdapterApplied = false;
@@ -669,6 +671,11 @@ function applyDefaultSearchAdapter() {
   if (!select) return;
   select.value = preferredSearchAdapter();
   syncSelectLabel(select);
+  const quick = $("#quickAdapter");
+  if (quick) {
+    quick.value = select.value;
+    syncSelectLabel(quick);
+  }
 }
 
 async function loadState() {
@@ -808,11 +815,8 @@ async function quickRun() {
     return;
   }
   $("#keywordInput").value = keyword;
-  // 首页只分抖音/小红书；选抖音时沿用设置里的默认来源（TikHub 或本地浏览器）
-  const preferred = preferredSearchAdapter();
-  $("#workSearchAdapter").value = $("#quickAdapter").value === "xhs-mcp"
-    ? "xhs-mcp"
-    : preferred === "xhs-mcp" ? "douyin-dy" : preferred;
+  // 首页和作品页用同一组通道：TikHub / 本地插件，都是抖音+小红书一起搜
+  $("#workSearchAdapter").value = $("#quickAdapter").value || preferredSearchAdapter();
   syncSelectLabel($("#workSearchAdapter"));
   $("#commentLimit").value = $("#quickCommentLimit").value;
   const button = $("#quickRunBtn");
@@ -977,6 +981,8 @@ async function collectSelectedComments(overrideWorkIds = null) {
       method: "POST",
       body: {
         workIds,
+        // 评论和搜作品走同一个通道（TikHub / 本地插件），后端按作品平台分给抖音或小红书
+        adapterId: $("#workSearchAdapter")?.value || preferredSearchAdapter(),
         limitPerWork: Number($("#commentLimit").value) || 30,
         filters: readCommentFilters(),
       },
@@ -1665,7 +1671,7 @@ function fillSettings() {
   if ($("#setTikhubApiKey")) $("#setTikhubApiKey").value = s.tikhubApiKey || "";
   if ($("#setTikhubApiBase")) $("#setTikhubApiBase").value = s.tikhubApiBase || "https://api.tikhub.io";
   if ($("#setTikhubConcurrency")) $("#setTikhubConcurrency").value = s.tikhubConcurrency ?? 5;
-  if ($("#setDefaultSearchAdapter")) $("#setDefaultSearchAdapter").value = s.defaultSearchAdapter || "auto";
+  if ($("#setDefaultSearchAdapter")) $("#setDefaultSearchAdapter").value = !s.defaultSearchAdapter || s.defaultSearchAdapter === "auto" ? "auto" : preferredSearchAdapter();
   // 用 .value 赋值不会触发 MutationObserver，需要手动同步自定义下拉的显示文字
   ["#setAiMode", "#setWebhookType", "#setDefaultSearchAdapter"].forEach((sel) => {
     if ($(sel)) syncSelectLabel($(sel));

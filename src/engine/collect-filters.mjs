@@ -66,6 +66,11 @@ export function tikhubPublishTime(days) {
   return "0";
 }
 
+/** 小红书 TikHub 搜索的 time_filter 只有 不限/一天内/一周内/半年内：同样取能覆盖的最小一档再本地精筛 */
+export function tikhubXhsTimeFilter(days) {
+  return { "0": "不限", "1": "一天内", "7": "一周内", "180": "半年内" }[tikhubPublishTime(days)];
+}
+
 export function makeWorkPredicate(f, now = Date.now()) {
   if (!hasWorkLocalFilter(f)) return () => true;
   const cutoff = f.publishDays ? now - f.publishDays * DAY_MS : 0;

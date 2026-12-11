@@ -36,7 +36,7 @@ export const DEFAULT_SETTINGS = {
   defaultSearchAdapter: "auto",
   // 搜作品 / 采评论默认筛选：作品页面板、一步快扫、AI 助手、MCP、评论监控共用
   collectFilters: {
-    work: { publishDays: 90, sortType: "0", contentType: "0", minComments: 10 },
+    work: { publishDays: 90, sortType: "0", contentType: "0", minComments: 20 },
     comment: { sinceDays: 0, locations: [], includeWords: [], excludeWords: [] },
   },
 };

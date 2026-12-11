@@ -622,7 +622,7 @@ app.post("/api/settings", (req, res) => {
     return res.status(400).json({ error: "最长等待不能小于最短等待。" });
   }
   if (body.defaultSearchAdapter !== undefined) {
-    if (!["auto", "tikhub-douyin", "douyin-dy", "xhs-mcp"].includes(body.defaultSearchAdapter)) {
+    if (!["auto", "tikhub", "local", "tikhub-douyin", "douyin-dy", "xhs-mcp"].includes(body.defaultSearchAdapter)) {
       return res.status(400).json({ error: "默认搜索来源不对。" });
     }
     patch.defaultSearchAdapter = body.defaultSearchAdapter;

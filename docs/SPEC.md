@@ -102,6 +102,8 @@ flowchart TD
 │   │   ├── tikhub-douyin.mjs # 抖音 TikHub 高速免登录适配器（读写分离读侧主力）
 │   │   ├── douyin-dy.mjs     # 抖音本地浏览器适配器（触达与免费采集兜底）
 │   │   ├── xhs-mcp.mjs       # 小红书合规适配器（对接 xiaohongshu-mcp）
+│   │   ├── tikhub-xhs.mjs    # 小红书 TikHub 高速免登录适配器（与抖音共用 TikHub Key）
+│   │   ├── channel.mjs       # 通道适配器：tikhub / local，一次搜抖音+小红书
 │   │   └── csv-import.mjs    # 通用 CSV/Excel 评论导入适配器
 │   ├── engine/
 │   │   ├── ai-pipeline.mjs   # AI 分片并发挑客与断点续跑引擎
@@ -271,15 +273,23 @@ CREATE TABLE IF NOT EXISTS content_drafts (
  */
 ```
 
+### 5.0a 数据源通道（`src/adapters/channel.mjs`）
+
+- 搜索面板、首页快捷开始、设置「默认搜索来源」只露出两个通道：`tikhub`（TikHub：`tikhub-douyin` + `tikhub-xhs`）、`local`（本地浏览器插件：`douyin-dy` + `xhs-mcp`）。`defaultSearchAdapter` 取值 `auto` / `tikhub` / `local`；老值 `tikhub-douyin` 视为 `tikhub`，`douyin-dy` / `xhs-mcp` 视为 `local`。单平台 ID 仍可直接传给接口和 MCP。
+- `searchWorks`：每个成员平台各取 `limit` 篇，合并返回；某个平台失败只写日志，全部失败才报错。可选参数 `log(message)` 写任务日志。
+- `memberFor(platform)` 返回通道里对应平台的适配器。`POST /api/comments/collect` 的 `adapterId` 传通道时按作品 `platform` 分派；前端采评论带上当前数据源通道。走 `local`（及 `douyin-dy` / `xhs-mcp`）单路串行，走 TikHub 按 `tikhubConcurrency` 并发。
+- `tikhub-xhs` 搜索：`GET /api/v1/xiaohongshu/app_v2/search_notes`。`sort_type` 用 general / popularity_descending / time_descending，`note_type` 用 不限 / 视频笔记 / 普通笔记，`time_filter` 用 不限 / 一天内 / 一周内 / 半年内；翻页带 `search_id`、`search_session_id`。上游返回 HTTP 400（不扣费）时自动重试，共 3 次。
+- `tikhub-xhs` 评论：`GET /api/v1/xiaohongshu/app_v2/get_note_comments`，`sort_strategy=latest_v2`，翻页带 `cursor`、`index`、`pageArea`。评论不带归属地，这条通道跳过归属地筛选。
+
 ### 5.0 搜作品 / 采评论筛选条件（`src/engine/collect-filters.mjs`）
 
 - `POST /api/works/search` 可带 `filters`：`publishDays`（0 不限，天数）、`sortType`（"0" 综合 / "1" 最多点赞 / "2" 最新发布）、`contentType`（"0" 不限 / "1" 视频 / "2" 图文）、`minComments`（最少评论数）。
 - `POST /api/comments/collect` 可带 `filters`：`sinceDays`（0 不限）、`locations`、`includeWords`、`excludeWords`（字符串用逗号/顿号/空格分隔，或数组）。
-- TikHub 通道：`sortType`、`contentType` 直接传给 `fetch_general_search_v2`；`publishDays` 映射到接口的 `publish_time`（0/1/7/180 四档，取能覆盖的最小一档），再本地按 `publishedAt` 精筛。
+- TikHub 通道：`sortType`、`contentType` 直接传给 `fetch_general_search_v2`；`publishDays` 映射到接口的 `publish_time`（0/1/7/180 四档，取能覆盖的最小一档），再本地按 `publishedAt` 精筛；小红书同理映射到 `time_filter`。界面档位：作品发布时间、评论时间都是 不限 / 1 / 3 / 7 / 30 / 90 天。
 - 适配器收到 `accept` 时只把通过的条目计入 `limit`；TikHub 评论开筛选后最多翻 25 页（约 500 条）补够数；路由层对所有适配器的返回再过一遍 `accept`。
 - 拿不到对应字段时不丢弃（本地浏览器通道没有发布时间、评论数）；开了归属地筛选时，没有归属地的评论丢弃。
 - 抖音评论接口无排序参数，按平台默认顺序抓取。
-- 默认筛选存服务端设置 `collectFilters`（`{ work, comment }`，`POST /api/settings` 保存），默认作品近 90 天、评论 ≥ 10。作品页「筛选条件」面板改动后自动保存。
+- 默认筛选存服务端设置 `collectFilters`（`{ work, comment }`，`POST /api/settings` 保存），默认作品近 90 天、类型不限、评论 ≥ 20。作品页「筛选条件」面板改动后自动保存。
 - 各入口取用规则：以 `collectFilters` 为底，请求里带了哪项就覆盖哪项（`resolveWorkFilters` / `resolveCommentFilters`）。覆盖入口：`/api/works/search`、`/api/comments/collect`、`/api/collect`（一步快扫、首页快捷开始，`filters: { work, comment }`）、AI 助手动作（`collect` / `search_works` 可带 `publishDays`、`sortType`、`contentType`、`minComments`、`sinceDays`、`locations`、`includeWords`、`excludeWords`，前端先写进面板并保存再执行）、MCP 工具、评论监控（只用默认筛选）。
 - 通道整体没有归属地时（本地浏览器 `dy`），归属地条件跳过不生效，避免评论全被丢掉。
 
