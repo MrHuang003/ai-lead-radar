@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getDb, getSettings, upsertWorks, upsertComments, queryComments } from "../db/index.mjs";
+import { getDb, getSettings, upsertWorks, upsertComments, queryComments, countComments, commentBuckets, deleteComments, deleteWorks, restoreDeleted } from "../db/index.mjs";
 import { getAdapter } from "../adapters/registry.mjs";
 import {
   resolveWorkFilters,
@@ -71,6 +71,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       .prepare(
         `SELECT w.*,
           (SELECT COUNT(*) FROM comments c WHERE c.work_id = w.id) AS stored_comments,
+                (SELECT COUNT(*) FROM leads l WHERE l.work_id = w.id) AS lead_count,
           (SELECT COUNT(*) FROM comments c WHERE c.work_id = w.id AND c.ai_status = 'pending') AS pending_comments
          FROM works w
          ${whereSql}
@@ -358,7 +359,10 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const sinceDays = Math.max(0, Math.min(3650, Math.round(Number(req.query.sinceDays)) || 0));
     const platform = String(req.query.platform || "").trim();
     const source = String(req.query.source || "").trim();
-    const comments = queryComments({ workId, aiStatus, ipLocation, keyword, since, sinceDays, platform, source, limit, offset });
+    const filters = { workId, aiStatus, ipLocation, keyword, since, sinceDays, platform, source };
+    const comments = queryComments({ ...filters, limit, offset });
+    const total = countComments(filters);
+    const buckets = commentBuckets();
     const summary = db
       .prepare(
         `SELECT
@@ -382,6 +386,8 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       .all();
 
     res.json({
+      total,
+      buckets: { total: buckets?.total || 0, pending: buckets?.pending || 0, notLead: buckets?.notLead || 0, lead: buckets?.lead || 0 },
       summary: {
         total: summary?.total || 0,
         pending: summary?.pending || 0,
@@ -404,6 +410,41 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
       platforms: db.prepare("SELECT platform AS name, COUNT(*) AS count FROM comments GROUP BY platform ORDER BY count DESC").all(),
       comments,
     });
+  });
+
+  /* ---------------- 删除评论 / 作品，10 分钟内可撤销 ---------------- */
+  const trash = new Map();
+  function keepForUndo(data) {
+    const token = `del_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    trash.set(token, data);
+    setTimeout(() => trash.delete(token), 10 * 60 * 1000).unref?.();
+    return token;
+  }
+
+  router.post("/api/comments/delete", (req, res) => {
+    const scope = req.body?.scope === "notLead" ? "notLead" : "";
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    if (!scope && !ids.length) return res.status(400).json({ error: "没选要删的评论" });
+    const { deleted, kept } = deleteComments({ ids, scope });
+    const undo = deleted.length ? keepForUndo({ works: [], comments: deleted }) : "";
+    res.json({ ok: true, deleted: deleted.length, kept, undo });
+  });
+
+  router.post("/api/works/delete", (req, res) => {
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    if (!ids.length) return res.status(400).json({ error: "没选要删的作品" });
+    const { works, comments, kept } = deleteWorks(ids);
+    const undo = works.length ? keepForUndo({ works, comments }) : "";
+    res.json({ ok: true, deleted: works.length, comments: comments.length, kept, undo });
+  });
+
+  router.post("/api/trash/restore", (req, res) => {
+    const token = String(req.body?.undo || "");
+    const data = trash.get(token);
+    if (!data) return res.status(404).json({ error: "超过 10 分钟或已经撤销过了，恢复不了" });
+    trash.delete(token);
+    const restored = restoreDeleted(data);
+    res.json({ ok: true, ...restored });
   });
 
   return router;

@@ -308,8 +308,10 @@ export function upsertComments(comments) {
   return { total: Array.isArray(comments) ? comments.length : 0, inserted };
 }
 
-export function queryComments({ workId = "", aiStatus = "", ipLocation = "", keyword = "", since = "", sinceDays = 0, platform = "", source = "", limit = 100, offset = 0 } = {}) {
-  const db = getDb();
+const IS_LEAD_SQL = "EXISTS (SELECT 1 FROM leads l WHERE l.comment_id = comments.id)";
+
+/** 评论池的筛选条件拼成 WHERE；aiStatus 多两个值：lead = 挑中成客户的，notLead = AI 判过、不是客户的（含已过滤噪音） */
+function commentWhere({ workId = "", aiStatus = "", ipLocation = "", keyword = "", since = "", sinceDays = 0, platform = "", source = "" } = {}) {
   const where = [];
   const params = [];
   if (platform) {
@@ -325,7 +327,11 @@ export function queryComments({ workId = "", aiStatus = "", ipLocation = "", key
     where.push("work_id = ?");
     params.push(workId);
   }
-  if (aiStatus) {
+  if (aiStatus === "lead") {
+    where.push(IS_LEAD_SQL);
+  } else if (aiStatus === "notLead") {
+    where.push(`ai_status IN ('scored', 'filtered_noise') AND NOT ${IS_LEAD_SQL}`);
+  } else if (aiStatus) {
     where.push("ai_status = ?");
     params.push(aiStatus);
   }
@@ -346,9 +352,112 @@ export function queryComments({ workId = "", aiStatus = "", ipLocation = "", key
     where.push("commented_at != '' AND commented_at >= ?");
     params.push(new Date(Date.now() - Number(sinceDays) * 86_400_000).toISOString());
   }
-  const sql = `SELECT * FROM comments ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY collected_at DESC LIMIT ? OFFSET ?`;
-  params.push(Number(limit) || 100, Number(offset) || 0);
-  return db.prepare(sql).all(...params);
+  return { sql: where.length ? `WHERE ${where.join(" AND ")}` : "", params };
+}
+
+export function queryComments({ limit = 100, offset = 0, ...filters } = {}) {
+  const db = getDb();
+  const { sql, params } = commentWhere(filters);
+  return db
+    .prepare(`SELECT *, ${IS_LEAD_SQL} AS is_lead FROM comments ${sql} ORDER BY collected_at DESC LIMIT ? OFFSET ?`)
+    .all(...params, Number(limit) || 100, Number(offset) || 0);
+}
+
+export function countComments(filters = {}) {
+  const { sql, params } = commentWhere(filters);
+  return getDb().prepare(`SELECT COUNT(*) AS n FROM comments ${sql}`).get(...params)?.n || 0;
+}
+
+/** 评论池分类按钮上的数量：全部 / 待筛选 / 不是客户 / 客户 */
+export function commentBuckets() {
+  return getDb()
+    .prepare(
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN ai_status = 'pending' THEN 1 ELSE 0 END) AS pending,
+              SUM(CASE WHEN ai_status IN ('scored', 'filtered_noise') AND NOT ${IS_LEAD_SQL} THEN 1 ELSE 0 END) AS notLead,
+              SUM(CASE WHEN ${IS_LEAD_SQL} THEN 1 ELSE 0 END) AS lead
+         FROM comments`,
+    )
+    .get();
+}
+
+/* ---------------- 删除与撤销：成了客户的评论、带客户的作品不删（客户库回复要用） ---------------- */
+function placeholders(n) {
+  return Array.from({ length: n }, () => "?").join(",");
+}
+
+function insertRows(db, table, rows) {
+  let n = 0;
+  for (const row of rows) {
+    const cols = Object.keys(row).filter((k) => k !== "is_lead");
+    const info = db.prepare(`INSERT OR IGNORE INTO ${table} (${cols.join(",")}) VALUES (${placeholders(cols.length)})`).run(...cols.map((c) => row[c]));
+    n += Number(info.changes) || 0;
+  }
+  return n;
+}
+
+/** 删评论：ids 指定的，或 scope = "notLead" 一次清掉所有「不是客户」；返回删掉的整行，撤销时原样插回 */
+export function deleteComments({ ids = [], scope = "" } = {}) {
+  const db = getDb();
+  let rows;
+  let kept = 0;
+  if (scope === "notLead") {
+    rows = db.prepare(`SELECT * FROM comments WHERE ai_status IN ('scored', 'filtered_noise') AND NOT ${IS_LEAD_SQL}`).all();
+  } else {
+    const list = [...new Set(ids.map(String))].slice(0, 2000);
+    if (!list.length) return { deleted: [], kept: 0 };
+    rows = db.prepare(`SELECT * FROM comments WHERE id IN (${placeholders(list.length)}) AND NOT ${IS_LEAD_SQL}`).all(...list);
+    kept = list.length - rows.length;
+  }
+  db.exec("BEGIN");
+  try {
+    const del = db.prepare("DELETE FROM comments WHERE id = ?");
+    rows.forEach((r) => del.run(r.id));
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return { deleted: rows, kept };
+}
+
+/** 删作品：连同它底下的评论一起删；有客户的作品留着不删 */
+export function deleteWorks(ids = []) {
+  const db = getDb();
+  const list = [...new Set(ids.map(String))].slice(0, 500);
+  if (!list.length) return { works: [], comments: [], kept: 0 };
+  const works = db
+    .prepare(`SELECT * FROM works WHERE id IN (${placeholders(list.length)}) AND NOT EXISTS (SELECT 1 FROM leads l WHERE l.work_id = works.id)`)
+    .all(...list);
+  const wids = works.map((w) => w.id);
+  const comments = wids.length ? db.prepare(`SELECT * FROM comments WHERE work_id IN (${placeholders(wids.length)})`).all(...wids) : [];
+  db.exec("BEGIN");
+  try {
+    if (wids.length) {
+      db.prepare(`DELETE FROM comments WHERE work_id IN (${placeholders(wids.length)})`).run(...wids);
+      db.prepare(`DELETE FROM works WHERE id IN (${placeholders(wids.length)})`).run(...wids);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  return { works, comments, kept: list.length - works.length };
+}
+
+/** 撤销删除：先插作品再插评论 */
+export function restoreDeleted({ works = [], comments = [] } = {}) {
+  const db = getDb();
+  db.exec("BEGIN");
+  try {
+    const w = insertRows(db, "works", works);
+    const c = insertRows(db, "comments", comments);
+    db.exec("COMMIT");
+    return { works: w, comments: c };
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
 }
 
 /* ---------------- batches (v0.1 compatible APIs backed by SQLite) ---------------- */

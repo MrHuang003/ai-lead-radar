@@ -1012,14 +1012,117 @@ const AiChat = (() => {
     input.setSelectionRange(input.value.length, input.value.length);
   }
 
-  /* ---------- 标题旁边显示现在用的模型 ---------- */
+  /* ---------- 输入框左下角的模型小胶囊：好读的短名，点开直接换对话用的模型 ---------- */
+  const MODEL_TAIL = new Set(["max", "latest", "preview", "chat", "instruct"]);
+  const MODEL_WORD = { doubao: "豆包", deepseek: "DeepSeek", kimi: "Kimi", glm: "GLM", gpt: "GPT", qwen: "Qwen", mimo: "MiMo", claude: "Claude", gemini: "Gemini" };
+  /** 「trae-cn/DeepSeek-V4-Pro-max」→「DeepSeek V4 Pro」，「kimi-k3-max」→「Kimi K3」 */
+  function prettyModel(id) {
+    const parts = String(id || "").split("/").pop().split(/[-_\s]+/).filter(Boolean);
+    while (parts.length > 1 && MODEL_TAIL.has(parts[parts.length - 1].toLowerCase())) parts.pop();
+    return parts
+      .map((p) => MODEL_WORD[p.toLowerCase()] || (/^[a-z]\d/i.test(p) ? p.toUpperCase() : p[0].toUpperCase() + p.slice(1)))
+      .join(" ");
+  }
+  const modelChannel = (id) => (String(id).includes("/") ? String(id).split("/")[0] : "");
+  const apiMode = (s) => !["codex", "claude", "rules"].includes(s?.aiMode || "auto");
+  let modelList = null;
+
   function syncModelName() {
     const s = state.settings;
     const el = $("#aiModelName");
     if (!el || !s) return;
     const mode = s.aiMode || "auto";
-    const name = mode === "codex" ? "codex" : mode === "claude" ? "claude" : mode === "rules" ? "关键词规则" : String(s.apiModel || "").split("/").pop() || "没选模型";
+    const name = mode === "codex" ? "Codex" : mode === "claude" ? "Claude" : mode === "rules" ? "关键词规则" : prettyModel(s.apiModel) || "没选模型";
     if (el.textContent !== name) el.textContent = name;
+    const vd = $("#aiModelVd");
+    if (vd && typeof modelVendor === "function") {
+      const [k, , t] = modelVendor(apiMode(s) ? s.apiModel || "" : mode);
+      vd.className = `vd ${k}`;
+      vd.textContent = t;
+    }
+    $("#aiModelBtn").title = apiMode(s) ? `对话用的模型：${s.apiModel || "没选"}（点开换）` : "现在走本机命令行，在设置「AI 与模型」里换";
+  }
+
+  async function openModelMenu() {
+    const menu = $("#aiModelMenu");
+    const s = state.settings || {};
+    const cur = s.apiModel || "";
+    const head = '<div class="ai-model-h">对话用的模型</div>';
+    const foot = '<button type="button" class="ai-model-more" data-more="1">挑客户打分的模型、接口地址在「设置 → AI 与模型」里改</button>';
+    menu.classList.remove("hidden");
+    $("#aiModelBtn").setAttribute("aria-expanded", "true");
+    if (!apiMode(s)) {
+      menu.innerHTML = `${head}<div class="ai-model-tip">现在走本机命令行（${escapeHtml(s.aiMode)}），不经过接口，这里换不了。</div>${foot}`;
+      return;
+    }
+    if (!modelList) {
+      menu.innerHTML = `${head}<div class="ai-model-tip">正在读取模型…</div>${foot}`;
+      try {
+        const res = await api("/api/ai/models", { method: "POST", body: { base: s.apiBase || "" } });
+        if (!res.ok) throw new Error(res.error || "读不到");
+        modelList = res.models;
+      } catch (error) {
+        menu.innerHTML = `${head}<div class="ai-model-tip">读不到模型列表：${escapeHtml(error.message)}</div>${foot}`;
+        return;
+      }
+    }
+    const order = typeof VENDOR_ORDER !== "undefined" ? VENDOR_ORDER : [];
+    const list = modelList.slice().sort((a, b) => {
+      const va = order.indexOf(modelVendor(a)[1]);
+      const vb = order.indexOf(modelVendor(b)[1]);
+      return va - vb || prettyModel(a).localeCompare(prettyModel(b));
+    });
+    menu.innerHTML =
+      head +
+      `<div class="ai-model-list">${list
+        .map((m) => {
+          const [k, , t] = modelVendor(m);
+          return `<button type="button" role="option" class="ai-model-opt${m === cur ? " on" : ""}" aria-selected="${m === cur}" data-model="${escapeHtml(m)}"><span class="vd ${k}" aria-hidden="true">${t}</span><span class="nm">${escapeHtml(prettyModel(m))}</span><small>${escapeHtml(modelChannel(m))}</small></button>`;
+        })
+        .join("")}</div>` +
+      foot;
+    menu.querySelector(".ai-model-opt.on")?.scrollIntoView({ block: "nearest" });
+  }
+
+  function closeModelMenu() {
+    $("#aiModelMenu")?.classList.add("hidden");
+    $("#aiModelBtn")?.setAttribute("aria-expanded", "false");
+  }
+
+  async function pickModel(m) {
+    closeModelMenu();
+    if (!m || m === state.settings?.apiModel) return;
+    try {
+      const { settings } = await api("/api/settings", { method: "POST", body: { apiModel: m } });
+      if (settings) state.settings = settings;
+      // 设置弹窗里的输入框也跟着改，免得在那边保存时又改回去
+      if ($("#setApiModel")) $("#setApiModel").value = m;
+      syncModelName();
+      toast(`对话改用 ${prettyModel(m)}`);
+    } catch (error) {
+      toast(`模型没换成：${error.message}`, "error");
+    }
+  }
+
+  function bindModelMenu() {
+    const btn = $("#aiModelBtn");
+    const menu = $("#aiModelMenu");
+    if (!btn || !menu) return;
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      menu.classList.contains("hidden") ? openModelMenu() : closeModelMenu();
+    });
+    menu.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const opt = e.target.closest("[data-model]");
+      if (opt) return pickModel(opt.dataset.model);
+      if (e.target.closest("[data-more]")) {
+        closeModelMenu();
+        if (typeof openSettingsModal === "function") openSettingsModal("ai");
+      }
+    });
+    document.addEventListener("click", closeModelMenu);
+    document.addEventListener("keydown", (e) => e.key === "Escape" && !menu.classList.contains("hidden") && closeModelMenu());
   }
 
   /** 对话里的任务卡：跟着过程面板实时变 */
@@ -1210,6 +1313,7 @@ const AiChat = (() => {
     restore();
     syncModelName();
     setInterval(syncModelName, 3000);
+    bindModelMenu();
     $("#aiSendBtn").addEventListener("click", onSend);
     $("#aiStopBtn").addEventListener("click", stopNow);
     input.addEventListener("keydown", (e) => {

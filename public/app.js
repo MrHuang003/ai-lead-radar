@@ -5,6 +5,11 @@ const state = {
   works: [],
   worksTotal: 0,
   selectedWorkIds: new Set(),
+  selectedCommentIds: new Set(),
+  commentPage: 0,
+  commentSig: null,
+  commentTotal: 0,
+  commentBuckets: null,
   lastWorkIdx: null,
   failedWorkIds: [],
   workSyncedFilter: "",
@@ -898,7 +903,7 @@ function renderScoreModels(models = scoreUi.models) {
   if (!block) return;
   scoreUi.models = models;
   const seg = $("#scoreModeSeg");
-  $$("button", seg).forEach((b) => {
+  seg.querySelectorAll("button").forEach((b) => {
     const on = (b.dataset.multi === "1") === scoreUi.multi;
     b.classList.toggle("on", on);
     b.setAttribute("aria-checked", String(on));
@@ -1516,6 +1521,7 @@ function renderWorks() {
     tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-3)">还没有作品。输入行业词点「仅搜作品」，或去评论池导入外部 CSV。</td></tr>`;
     $("#selectedWorkCount").textContent = "0";
     $("#checkAllWorks").checked = false;
+    syncWorkDeleteBtn();
     return;
   }
   tbody.innerHTML = state.works
@@ -1535,13 +1541,22 @@ function renderWorks() {
           </td>
           <td class="work-pub-cell">${fmtDay(w.published_at) || '<span class="muted-dash">—</span>'}</td>
           <td><strong>${w.stored_comments ?? 0}</strong></td>
-          <td><span class="plat-tag ${synced ? "" : "pending"}">${synced ? "已采评论" : "待采集"}</span></td>
+          <td><span class="plat-tag ${synced ? "" : "pending"}">${synced ? "已采评论" : "待采集"}</span>${w.lead_count > 0 ? `<span class="row-lock" title="这个作品下有 ${w.lead_count} 个客户，删除时会跳过">${w.lead_count} 客户</span>` : ""}</td>
           <td>${fmtDate(w.collected_at)}</td>
         </tr>`;
     })
     .join("");
   $("#selectedWorkCount").textContent = String(state.selectedWorkIds.size);
   $("#checkAllWorks").checked = state.works.length > 0 && state.works.every((w) => state.selectedWorkIds.has(w.id));
+  syncWorkDeleteBtn();
+}
+
+function syncWorkDeleteBtn() {
+  const btn = $("#deleteSelectedWorksBtn");
+  if (!btn) return;
+  const n = state.selectedWorkIds.size;
+  btn.disabled = n === 0;
+  btn.textContent = n ? `删除已选（${n}）` : "删除已选";
 }
 
 async function startWorksSearch(event) {
@@ -1616,9 +1631,13 @@ async function fetchLiveComments() {
     state.commentSummary = data.summary || state.commentSummary;
     state.commentLocations = data.locations || state.commentLocations;
     if (fresh.length) {
-      state.liveEnterIds = new Set(fresh.map((c) => c.id));
-      fresh.forEach((c) => state.liveNewIds.add(c.id));
-      state.comments = [...fresh, ...state.comments].slice(0, 600);
+      state.commentTotal = (state.commentTotal || 0) + fresh.length;
+      if (data.buckets) state.commentBuckets = data.buckets;
+      if (!state.commentPage) {
+        state.liveEnterIds = new Set(fresh.map((c) => c.id));
+        fresh.forEach((c) => state.liveNewIds.add(c.id));
+        state.comments = [...fresh, ...state.comments].slice(0, COMMENT_PAGE);
+      }
     }
     if (state.activeTab === "comments") renderComments();
     state.liveEnterIds = null;
@@ -1679,9 +1698,24 @@ async function loadComments() {
   if (state.commentDays) params.set("sinceDays", state.commentDays);
   if (state.commentPlatform) params.set("platform", state.commentPlatform);
   if (state.commentSource) params.set("source", state.commentSource);
-  params.set("limit", "200");
+  // 条件一变就回到第 1 页、清掉勾选；翻页和分类切走再回来还在原处
+  const sig = params.toString();
+  if (sig !== state.commentSig) {
+    state.commentSig = sig;
+    state.commentPage = 0;
+    state.selectedCommentIds.clear();
+  }
+  params.set("limit", String(COMMENT_PAGE));
+  params.set("offset", String(state.commentPage * COMMENT_PAGE));
   const data = await api(`/api/comments?${params.toString()}`);
   state.comments = data.comments || [];
+  state.commentTotal = data.total ?? state.comments.length;
+  state.commentBuckets = data.buckets || null;
+  // 删完最后一页的全部条目，自动退回上一页
+  if (!state.comments.length && state.commentPage > 0) {
+    state.commentPage = Math.max(0, Math.ceil(state.commentTotal / COMMENT_PAGE) - 1);
+    return loadComments();
+  }
   state.commentSummary = data.summary || { total: 0, pending: 0, scored: 0, filteredNoise: 0 };
   state.commentLocations = data.locations || [];
   state.commentSources = data.sources || [];
@@ -1715,12 +1749,15 @@ function renderComments() {
     syncSelectLabel(srcSelect);
   }
 
+  renderCommentBuckets();
+  renderCommentPager();
   const tbody = $("#commentsTbody");
   if (!state.comments.length) {
+    syncCommentSelection();
     const tip = state.commentDays
       ? `最近 ${state.commentDays} 天没有符合条件的评论，把「评论时间」放宽一点试试。`
       : "暂无符合条件的评论。可从「作品库」勾选采集，或点右上角「导入评论表格」。";
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-3)">${tip}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:28px;color:var(--ink-3)">${tip}</td></tr>`;
     return;
   }
   tbody.innerHTML = state.comments
@@ -1728,19 +1765,166 @@ function renderComments() {
       const authorHtml = c.author_url
         ? `<a class="author-link" href="${escapeHtml(c.author_url)}" target="_blank" rel="noopener">${escapeHtml(c.author_name || "匿名")}</a>`
         : escapeHtml(c.author_name || "匿名");
-      const rowCls = [state.liveNewIds?.has(c.id) ? "row-new" : "", state.liveEnterIds?.has(c.id) ? "row-enter" : ""].filter(Boolean).join(" ");
+      const picked = state.selectedCommentIds.has(c.id);
+      const rowCls = [state.liveNewIds?.has(c.id) ? "row-new" : "", state.liveEnterIds?.has(c.id) ? "row-enter" : "", picked ? "selected" : ""].filter(Boolean).join(" ");
+      const pick = c.is_lead
+        ? '<span class="row-lock" title="成了客户的评论不能删：客户库回复要用它">客户</span>'
+        : `<input type="checkbox" data-pick="${escapeHtml(c.id)}" ${picked ? "checked" : ""} aria-label="选择这条评论" />`;
       return `
-        <tr${rowCls ? ` class="${rowCls}"` : ""}>
+        <tr data-comment-id="${escapeHtml(c.id)}"${rowCls ? ` class="${rowCls}"` : ""}>
+          <td>${pick}</td>
           <td>${platformBadge(c.platform)}</td>
           <td class="comment-content-cell">${escapeHtml(c.content)}</td>
           <td>${authorHtml}</td>
           <td>${escapeHtml(c.ip_location || "-")}</td>
           <td title="${escapeHtml(c.commented_at || "")}">${fmtCommentTime(c.commented_at)}</td>
           <td>${c.like_count ?? 0}</td>
-          <td>${aiStatusBadge(c.ai_status)}</td>
+          <td>${c.is_lead ? '<span class="plat-tag lead">挑中客户</span>' : aiStatusBadge(c.ai_status)}</td>
         </tr>`;
     })
     .join("");
+  syncCommentSelection();
+}
+
+/* ---------------- 评论池：分类数量、翻页、勾选删除 ---------------- */
+const COMMENT_PAGE = 50;
+
+function renderCommentBuckets() {
+  const b = state.commentBuckets;
+  $$("#commentStatusFilters .chip-n").forEach((el) => {
+    el.textContent = b ? Number(b[el.dataset.n] || 0).toLocaleString() : "";
+  });
+  const btn = $("#cleanNotLeadBtn");
+  if (btn) btn.disabled = !b || !b.notLead;
+  // 数量变了按钮会变宽，滑块跟着重新量一下
+  requestAnimationFrame(() => moveThumb($("#commentStatusFilters"), ".thumb", ".active", true));
+}
+
+function renderCommentPager() {
+  const box = $("#commentPager");
+  if (!box) return;
+  const total = state.commentTotal || 0;
+  const pages = Math.ceil(total / COMMENT_PAGE);
+  if (pages <= 1) {
+    box.innerHTML = total ? `<span class="pager-info">共 ${total.toLocaleString()} 条</span>` : "";
+    return;
+  }
+  const cur = state.commentPage;
+  const from = cur * COMMENT_PAGE + 1;
+  const to = Math.min(total, from + COMMENT_PAGE - 1);
+  // 页码：首页、末页、当前页前后各 1 页，中间用省略号
+  const keep = new Set([0, pages - 1, cur - 1, cur, cur + 1].filter((p) => p >= 0 && p < pages));
+  const nums = [];
+  [...keep].sort((a, b) => a - b).forEach((p, i, arr) => {
+    if (i && p - arr[i - 1] > 1) nums.push('<span class="pager-gap">…</span>');
+    nums.push(`<button type="button" data-page="${p}" class="${p === cur ? "on" : ""}" ${p === cur ? 'aria-current="page"' : ""}>${p + 1}</button>`);
+  });
+  box.innerHTML = `<span class="pager-info">第 ${from}–${to} 条，共 ${total.toLocaleString()} 条</span>
+    <button type="button" data-page="${cur - 1}" ${cur === 0 ? "disabled" : ""} aria-label="上一页">‹</button>${nums.join("")}<button type="button" data-page="${cur + 1}" ${cur >= pages - 1 ? "disabled" : ""} aria-label="下一页">›</button>`;
+}
+
+function syncCommentSelection() {
+  const n = state.selectedCommentIds.size;
+  $("#commentSelBar")?.classList.toggle("hidden", n === 0);
+  if ($("#commentSelText")) $("#commentSelText").textContent = `已选 ${n} 条`;
+  const all = $("#checkAllComments");
+  if (all) {
+    const pickable = state.comments.filter((c) => !c.is_lead);
+    all.checked = pickable.length > 0 && pickable.every((c) => state.selectedCommentIds.has(c.id));
+    all.disabled = pickable.length === 0;
+  }
+}
+
+/** 删完底部出一条「撤销」提示，10 秒内能点 */
+let undoTimer = null;
+function showUndo(text, token, reload) {
+  const box = $("#undoToast");
+  if (!box) return toast(text);
+  $("#undoText").textContent = text;
+  box.classList.remove("hidden", "out");
+  clearTimeout(undoTimer);
+  const hide = () => {
+    box.classList.add("out");
+    setTimeout(() => box.classList.add("hidden"), 200);
+  };
+  undoTimer = setTimeout(hide, 10000);
+  $("#undoBtn").classList.toggle("hidden", !token);
+  $("#undoBtn").onclick = async () => {
+    clearTimeout(undoTimer);
+    hide();
+    try {
+      const r = await api("/api/trash/restore", { method: "POST", body: { undo: token } });
+      toast(`已恢复${r.works ? ` ${r.works} 个作品、` : " "}${r.comments} 条评论`);
+      await reload();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+  };
+}
+
+async function deleteCommentRows(body, label) {
+  const ids = body.ids || [];
+  ids.forEach((id) => $(`#commentsTbody tr[data-comment-id="${CSS.escape(id)}"]`)?.classList.add("row-gone"));
+  try {
+    const r = await api("/api/comments/delete", { method: "POST", body });
+    state.selectedCommentIds.clear();
+    await new Promise((res) => setTimeout(res, prefersReducedMotion() ? 0 : 260));
+    await loadComments();
+    const kept = r.kept ? `，${r.kept} 条已成客户的没删` : "";
+    showUndo(r.deleted ? `${label} ${r.deleted} 条评论${kept}` : `没有可删的评论${kept}`, r.undo, loadComments);
+  } catch (error) {
+    $$("#commentsTbody tr.row-gone").forEach((tr) => tr.classList.remove("row-gone"));
+    toast(`没删成：${error.message}`, "error");
+  }
+}
+
+function bindCommentPool() {
+  $("#commentsTbody")?.addEventListener("change", (e) => {
+    const box = e.target.closest("input[data-pick]");
+    if (!box) return;
+    const id = box.dataset.pick;
+    box.checked ? state.selectedCommentIds.add(id) : state.selectedCommentIds.delete(id);
+    box.closest("tr")?.classList.toggle("selected", box.checked);
+    syncCommentSelection();
+  });
+  $("#checkAllComments")?.addEventListener("change", (e) => {
+    state.comments.filter((c) => !c.is_lead).forEach((c) => (e.target.checked ? state.selectedCommentIds.add(c.id) : state.selectedCommentIds.delete(c.id)));
+    renderComments();
+  });
+  $("#commentSelCancel")?.addEventListener("click", () => {
+    state.selectedCommentIds.clear();
+    renderComments();
+  });
+  $("#commentSelDelete")?.addEventListener("click", () => deleteCommentRows({ ids: [...state.selectedCommentIds] }, "删掉了"));
+  $("#cleanNotLeadBtn")?.addEventListener("click", async () => {
+    const n = state.commentBuckets?.notLead || 0;
+    if (!n) return;
+    if (!confirm(`把 ${n.toLocaleString()} 条「不是客户」的评论全部删掉？成了客户的不动，删完 10 秒内可以撤销。`)) return;
+    await deleteCommentRows({ scope: "notLead" }, "清掉了");
+  });
+  $("#commentPager")?.addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-page]");
+    if (!b || b.disabled) return;
+    state.commentPage = Number(b.dataset.page);
+    loadComments().then(() => $("#view-comments .toolbar")?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" }));
+  });
+}
+
+async function deleteSelectedWorks() {
+  const ids = [...state.selectedWorkIds].filter((id) => !(state.works.find((w) => w.id === id)?.lead_count > 0));
+  const locked = state.selectedWorkIds.size - ids.length;
+  if (!ids.length) return toast("选中的作品都有客户，不能删（客户库回复要用）", "warn");
+  const n = ids.reduce((sum, id) => sum + (state.works.find((w) => w.id === id)?.stored_comments || 0), 0);
+  if (!confirm(`删掉 ${ids.length} 个作品和它们底下的 ${n} 条评论？${locked ? `另有 ${locked} 个有客户的作品不删。` : ""}删完 10 秒内可以撤销。`)) return;
+  try {
+    const r = await api("/api/works/delete", { method: "POST", body: { ids } });
+    ids.forEach((id) => state.selectedWorkIds.delete(id));
+    await loadWorks();
+    const kept = r.kept + locked ? `，${r.kept + locked} 个有客户的没删` : "";
+    showUndo(`删掉了 ${r.deleted} 个作品、${r.comments} 条评论${kept}`, r.undo, loadWorks);
+  } catch (error) {
+    toast(`没删成：${error.message}`, "error");
+  }
 }
 
 /** 评论时间：今年显示「月日 时:分」，往年带上年份；没有时间显示 - */
@@ -3622,6 +3806,8 @@ function bindEvents() {
 
   $("#collectSelectedBtn").addEventListener("click", () => collectSelectedComments());
   $("#retryFailedWorksBtn").addEventListener("click", () => collectSelectedComments(state.failedWorkIds));
+  $("#deleteSelectedWorksBtn")?.addEventListener("click", deleteSelectedWorks);
+  bindCommentPool();
 
   $("#commentStatusFilters").addEventListener("click", (event) => {
     const chip = event.target.closest(".chip");

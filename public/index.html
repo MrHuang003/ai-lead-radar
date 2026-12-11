@@ -236,6 +236,7 @@
               <input class="mini-search" id="workFilterInput" type="search" placeholder="筛选作品标题或关键词" />
               <button class="primary-btn small" id="collectSelectedBtn">采集已选（<span id="selectedWorkCount">0</span>）评论</button>
               <button class="ghost-btn small hidden" id="retryFailedWorksBtn">重试失败作品</button>
+              <button class="ghost-btn small danger-ghost" id="deleteSelectedWorksBtn" type="button" disabled title="删掉勾选的作品和它底下的评论；有客户的作品不删，10 分钟内可撤销">删除已选</button>
             </div>
           </div>
 
@@ -278,10 +279,10 @@
           </div>
           <div class="toolbar">
             <div class="chips" id="commentStatusFilters">
-              <button class="chip active" data-ai-status="">全部</button>
-              <button class="chip" data-ai-status="pending">待 AI 筛选</button>
-              <button class="chip" data-ai-status="scored">已筛选</button>
-              <button class="chip" data-ai-status="filtered_noise">已过滤噪音</button>
+              <button class="chip active" data-ai-status="">全部 <span class="chip-n" data-n="total"></span></button>
+              <button class="chip" data-ai-status="pending">待筛选 <span class="chip-n" data-n="pending"></span></button>
+              <button class="chip" data-ai-status="notLead" title="AI 判过、不是客户的，包括被过滤掉的噪音">不是客户 <span class="chip-n" data-n="notLead"></span></button>
+              <button class="chip" data-ai-status="lead">挑中客户 <span class="chip-n" data-n="lead"></span></button>
             </div>
             <div class="works-actions">
               <select class="mini-select" id="commentPlatformFilter" aria-label="平台">
@@ -304,6 +305,7 @@
               <select class="mini-select" id="commentLocFilter" aria-label="属地">
                 <option value="">全部属地</option>
               </select>
+              <button class="ghost-btn small" id="cleanNotLeadBtn" type="button" title="把 AI 判过、不是客户的评论一次删掉；成了客户的不动，删完 10 分钟内可撤销">清掉不是客户</button>
               <button class="ghost-btn small" id="openCsvModalBtn" title="把别处导出的评论表格（CSV 文件）导进来，跟采集来的评论一样让 AI 挑客户，不用登录平台">导入评论表格</button>
               <button class="primary-btn small" id="runChunkScoreBtn">AI 分片挑客户</button>
             </div>
@@ -343,6 +345,7 @@
             <table class="data-table">
               <thead>
                 <tr>
+                  <th style="width:38px"><input type="checkbox" id="checkAllComments" aria-label="全选这一页" /></th>
                   <th style="width:76px">平台</th>
                   <th>评论内容</th>
                   <th style="width:130px">评论人</th>
@@ -354,6 +357,13 @@
               </thead>
               <tbody id="commentsTbody"></tbody>
             </table>
+          </div>
+          <div class="pager" id="commentPager"></div>
+          <div class="sel-bar hidden" id="commentSelBar" role="region" aria-label="已选评论">
+            <span id="commentSelText">已选 0 条</span>
+            <span class="sel-bar-sp"></span>
+            <button class="ghost-btn small" type="button" id="commentSelCancel">取消</button>
+            <button class="danger-btn small" type="button" id="commentSelDelete">删除</button>
           </div>
         </section>
 
@@ -820,7 +830,6 @@
           <div class="ai-head-title">
             <span class="ai-dot" aria-hidden="true"></span>
             <span>AI 助手</span>
-            <small id="aiModelName" title="现在用的模型，在设置「AI 与模型」里换"></small>
           </div>
           <div class="ai-head-acts">
             <button class="icon-btn" id="aiHistBtn" type="button" title="历史会话" aria-label="历史会话" aria-expanded="false">
@@ -854,6 +863,10 @@
                 <button class="ai-attach" id="aiAttachBtn" type="button" title="加附件：评论表格（CSV）、截图、文字文件，也可以粘贴截图或拖进来" aria-label="加附件">
                   <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
+                <div class="ai-model" id="aiModel">
+                  <button class="ai-model-btn" id="aiModelBtn" type="button" aria-haspopup="listbox" aria-expanded="false" title="换对话用的模型"><span class="vd fx" id="aiModelVd" aria-hidden="true">外</span><span class="ai-model-name" id="aiModelName"></span><svg viewBox="0 0 12 12" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6L6 7.6L9 4.6"/></svg></button>
+                  <div class="ai-model-menu hidden" id="aiModelMenu" role="listbox" aria-label="对话用的模型"></div>
+                </div>
               </div>
               <div class="ai-composer-right">
                 <span class="ai-busy-tip" id="aiBusyTip">AI 正在回复</span>
@@ -985,6 +998,7 @@
     </div>
 
     <div class="toast hidden" id="toast"></div>
+    <div class="undo-toast hidden" id="undoToast" role="status"><span id="undoText"></span><button type="button" id="undoBtn">撤销</button></div>
     <script src="/app.js"></script>
     <script src="/ai-run.js"></script>
     <script src="/ui-shell.js"></script>
