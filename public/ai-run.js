@@ -810,6 +810,33 @@ const AiChat = (() => {
     send.title = busy ? "打断并发送（Enter）" : "发送（Enter）";
     send.setAttribute("aria-label", busy ? "打断并发送" : "发送");
     $("#aiStopBtn").title = streaming ? "打断回复（Esc）" : "停止干活（Esc）";
+    if (busy !== lastBusy) {
+      if (lastBusy !== null) busy ? flyOff() : landBack();
+      lastBusy = busy;
+    }
+  }
+
+  /* ---------- 发送键「箭头起飞」：进回复中箭头上飞淡出、方块弹出；结束时箭头从下面落回 ---------- */
+  let lastBusy = null;
+  const EASE_OUT = "cubic-bezier(.22,1,.36,1)";
+  const EASE_SPRING = "cubic-bezier(.34,1.56,.64,1)";
+  function flyOff() {
+    if (prefersReducedMotion()) return;
+    const stop = $("#aiStopBtn");
+    const arrow = $("#aiSendBtn svg")?.cloneNode(true);
+    const square = stop.querySelector("svg");
+    if (square) square.animate([{ transform: "scale(.2)", opacity: 0 }, { transform: "scale(1)", opacity: 1 }], { duration: 340, delay: 120, easing: EASE_SPRING, fill: "backwards" });
+    if (!arrow) return;
+    // 两个键是分开的：复制一份箭头放进停止键里播上飞，播完删掉
+    arrow.classList.add("ai-fly-arrow");
+    stop.appendChild(arrow);
+    const a = arrow.animate([{ transform: "translateY(0)", opacity: 1 }, { transform: "translateY(-22px)", opacity: 0 }], { duration: 340, easing: EASE_OUT, fill: "forwards" });
+    a.onfinish = a.oncancel = () => arrow.remove();
+    setTimeout(() => arrow.remove(), 600); // 标签页在后台时动画会停，到点也删掉
+  }
+  function landBack() {
+    if (prefersReducedMotion()) return;
+    $("#aiSendBtn svg")?.animate([{ transform: "translateY(16px)", opacity: 0 }, { transform: "translateY(0)", opacity: 1 }], { duration: 360, easing: EASE_OUT });
   }
 
   function autoGrow() {

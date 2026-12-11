@@ -4145,10 +4145,13 @@ html.theme-dark .vd.km { background: #48484a; }
 .ai-composer.is-busy .ai-busy-tip:not(:empty) { display: inline-flex; }
 .ai-composer.is-busy:not(.has-text) .ai-send { display: none; }
 .ai-stop { position: relative; width: 30px; height: 30px; border: 0; border-radius: 50%; background: var(--ink); color: var(--card); place-items: center; cursor: pointer; transition: transform .2s var(--ease-spring); }
-.ai-stop::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--accent); animation: aiStopRing 1s linear infinite; }
+/* 等待时停止键外圈一层淡主色光一呼一吸（原来转圈的那道环去掉了） */
+.ai-stop { overflow: visible; animation: aiStopGlow 1.8s ease-in-out infinite; }
+.ai-stop .ai-fly-arrow { position: absolute; color: inherit; pointer-events: none; }
 .ai-stop:hover { transform: scale(1.06); }
 .ai-stop:active { transform: scale(.9); }
-@keyframes aiStopRing { to { transform: rotate(360deg); } }
+@keyframes aiStopGlow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); } 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 18%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .ai-stop { animation: none; } }
 .ai-busy-tip { align-items: center; gap: 3px; font-size: 11.5px; color: var(--t3); white-space: nowrap; }
 .ai-busy-tip::after { content: ""; width: 14px; text-align: left; animation: aiDots 1.2s steps(4) infinite; }
 @keyframes aiDots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
