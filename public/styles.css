@@ -2116,3 +2116,66 @@ body.modal-open {
   .filter-row label { flex: 1 1 100%; justify-content: space-between; }
   .filter-row .filter-text { flex: 1; width: auto; }
 }
+
+/* ---------- 发信账号：多账号登记 / 看板 / 依次扫码 ---------- */
+.acct-mgr { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
+.acct-plat { border: .5px solid var(--m-line); border-radius: var(--r-card); padding: 14px; background: color-mix(in srgb, var(--ink) 3%, transparent); min-width: 0; }
+.acct-plat-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.acct-plat-head h3 { margin: 0 0 2px; font-size: 16px; }
+.acct-sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.acct-ctrl { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.acct-ctrl select { font: inherit; padding: 6px 10px; border-radius: var(--r-ctrl); border: .5px solid color-mix(in srgb, var(--ink) 16%, transparent); background: var(--inner); color: var(--ink); }
+.acct-grid, .acct-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.acct-slot { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 128px; padding: 12px; border-radius: 12px; background: var(--inner); }
+.acct-slot.empty { background: transparent; border: 1px dashed color-mix(in srgb, var(--ink) 25%, transparent); }
+.acct-slot-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; min-width: 0; }
+.acct-no { font-size: 11px; color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.acct-meta { font-size: 11px; color: var(--muted); }
+.acct-slot-actions { margin-top: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.acct-alias-input { width: 100%; font: inherit; font-size: 13px; padding: 4px 8px; border-radius: 8px; border: .5px solid var(--accent); background: #fff; color: #1d1d1f; }
+.acct-tag { flex: none; font-size: 11px; padding: 2px 8px; border-radius: var(--r-pill); white-space: nowrap; }
+.acct-tag.ok { color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.acct-tag.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.acct-tag.bad { color: var(--crit); background: color-mix(in srgb, var(--crit) 14%, transparent); }
+.acct-tag.next { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.acct-tag.idle { color: var(--muted); background: color-mix(in srgb, var(--ink) 8%, transparent); }
+
+.acct-board { display: flex; flex-direction: column; gap: 6px; }
+.acct-board-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 14px 0 10px; }
+.acct-board-head h2 { margin: 0; font-size: 18px; }
+.acct-board-head span { font-size: 12px; color: var(--muted); }
+.acct-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 14px; border-radius: var(--r-card); background: var(--card); box-shadow: var(--shadow-card); transition: box-shadow .3s; }
+.acct-card.live { box-shadow: var(--shadow-card), 0 0 0 2px var(--good); }
+.acct-card-name { min-width: 0; }
+.acct-use { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; font-size: 12px; color: var(--muted); }
+.acct-use b { justify-self: end; font-size: 15px; color: var(--ink); }
+.acct-use b small { font-size: 11px; color: var(--muted); font-weight: 500; }
+.acct-bar { grid-column: 1 / -1; height: 6px; border-radius: 99px; background: var(--inner); overflow: hidden; }
+.acct-bar i { display: block; height: 100%; border-radius: 99px; background: var(--good); transition: width .45s cubic-bezier(.4, 0, .2, 1), background-color .3s; }
+.acct-bar.warn i { background: var(--warn); }
+.acct-bar.full i { background: var(--crit); }
+.acct-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+.acct-card-foot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.acct-notice { margin: 12px 0 0; padding: 12px 16px; border-radius: var(--r-card); font-size: 13px; background: color-mix(in srgb, var(--accent) 12%, var(--card)); color: var(--ink); }
+.queue-item.waiting { opacity: .85; }
+
+.acct-qr-modal { z-index: 70; }
+.acct-qr-body { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.acct-qr-body .modal-note { text-align: center; margin: 0; }
+.acct-qr-box { width: 200px; }
+.acct-steps { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.acct-steps i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-style: normal; background: var(--inner); color: var(--muted); }
+.acct-steps i.done { background: var(--good); color: #fff; }
+.acct-steps i.now { background: var(--accent); color: #fff; }
+.acct-qr-state { font-size: 12px; padding: 3px 10px; border-radius: 999px; color: var(--muted); background: rgba(128, 136, 148, .12); }
+.acct-qr-state[data-state="qr"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.acct-qr-state[data-state="ok"] { color: var(--good); background: color-mix(in srgb, var(--good) 16%, transparent); }
+.acct-qr-state[data-state="error"], .acct-qr-state[data-state="verify"] { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); }
+.acct-qr-modal .modal-foot { flex-wrap: wrap; }
+
+.send-action { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 4px 0 12px; }
+.send-action-seg { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.send-action-btn { border: .5px solid color-mix(in srgb, var(--ink) 16%, transparent); background: transparent; color: var(--ink); border-radius: var(--r-pill); padding: 6px 14px; font-size: 13px; cursor: pointer; }
+.send-action-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.send-action-tip { font-size: 12px; color: var(--muted); }

@@ -98,6 +98,23 @@ CREATE TABLE IF NOT EXISTS send_logs (
 
 CREATE INDEX IF NOT EXISTS idx_send_logs_mode_created ON send_logs(mode, created_at DESC);
 
+-- 4b. 发信账号（多账号轮流发）：每个平台最多 10 个位置，slot 就是轮换顺序
+CREATE TABLE IF NOT EXISTS send_accounts (
+  id TEXT PRIMARY KEY,              -- platform:slot，比如 douyin:2
+  platform TEXT NOT NULL,           -- douyin / xhs
+  slot INTEGER NOT NULL,            -- 1-10
+  uid TEXT DEFAULT '',              -- 平台用户 ID（拿得到才有）
+  nickname TEXT DEFAULT '',
+  alias TEXT DEFAULT '',            -- 用户自己填的备注名
+  login_status TEXT NOT NULL DEFAULT 'unknown', -- ok / expired / unknown
+  logged_in_at TEXT DEFAULT NULL,
+  limited_at TEXT DEFAULT NULL,     -- 当天被平台限流的时间，当天不再轮到它
+  limited_reason TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(platform, slot)
+);
+
 -- 5. 定时监控任务配置（v1.1）
 CREATE TABLE IF NOT EXISTS monitors (
   id TEXT PRIMARY KEY,

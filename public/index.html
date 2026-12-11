@@ -387,7 +387,7 @@
           <div id="quickResult"></div>
         </section>
 
-        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列状态与今日额度。默认演练，确认后才会真发。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日已私信</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><p class="panel-note" id="dmDryRunNote"></p><div id="dmQueueList"></div></section>
+        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与每个号的今日额度。默认演练，确认后才会真发；一个号发满自动换下一个。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><div id="dmAccountBoard" class="acct-board"></div><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><p class="panel-note" id="dmDryRunNote"></p><div id="dmQueueList"></div></section>
         <section class="view hidden" id="view-script"><div class="page-head"><div><h1>评论话术</h1><p>只生成话术，你手动去发（不做无人值守自动发评论）。</p></div></div><div class="panel quick-bar"><input id="scriptTopic" placeholder="比如：合肥驾校招学员" /><button class="primary-btn" id="scriptGenBtn">生成话术</button></div><div id="scriptList"></div></section>
         <section class="view hidden" id="view-monitor">          <section class="panel" style="margin-top:18px;min-width:0;max-width:100%">
             <div class="toolbar" style="margin-bottom:12px">
@@ -570,50 +570,9 @@
                 </section>
                 <section class="settings-panel" data-panel="platform">
                   <section class="panel">
-                    <h2>扫码登录</h2>
-                    <p class="panel-note">要登录哪个平台就点它的「显示二维码」，用手机 App 扫一下，登录成功自动收起；二维码过期点「刷新」换新的。全程在后台进行，不会弹浏览器窗口。</p>
-                    <div class="qr-grid">
-                      <div class="qr-card" id="qrCardDouyin">
-                        <div class="qr-card-head">
-                          <b>抖音</b>
-                          <span class="qr-state">检查中</span>
-                        </div>
-                        <div class="qr-box">
-                          <img class="qr-img hidden" alt="抖音登录二维码" />
-                          <div class="qr-done hidden">
-                            <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><path d="m7.5 12.5 3 3 6-6.5" /></svg>
-                            <span>已登录，登录状态会记住</span>
-                          </div>
-                          <div class="qr-wait">点下面「显示二维码」再扫</div>
-                        </div>
-                        <p class="qr-hint">打开抖音 App，点左上角「扫一扫」</p>
-                        <div class="qr-actions">
-                          <button class="primary-btn small qr-start" type="button">显示二维码</button>
-                          <button class="ghost-btn small qr-retry hidden" type="button">刷新</button>
-                          <button class="ghost-btn small qr-show hidden" type="button">打开验证窗口</button>
-                        </div>
-                      </div>
-                      <div class="qr-card" id="qrCardXhs">
-                        <div class="qr-card-head">
-                          <b>小红书</b>
-                          <span class="qr-state">检查中</span>
-                        </div>
-                        <div class="qr-box">
-                          <img class="qr-img hidden" alt="小红书登录二维码" />
-                          <div class="qr-done hidden">
-                            <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10" /><path d="m7.5 12.5 3 3 6-6.5" /></svg>
-                            <span>已登录，登录状态会记住</span>
-                          </div>
-                          <div class="qr-wait">点下面「显示二维码」再扫</div>
-                        </div>
-                        <p class="qr-hint">打开小红书 App，点「扫一扫」</p>
-                        <div class="qr-actions">
-                          <button class="primary-btn small qr-start" type="button">显示二维码</button>
-                          <button class="ghost-btn small qr-retry hidden" type="button">刷新</button>
-                          <button class="ghost-btn small qr-show hidden" type="button">打开验证窗口</button>
-                        </div>
-                      </div>
-                    </div>
+                    <h2>发信账号（扫码登记）</h2>
+                    <p class="panel-note">每个平台先选「准备登记几个号」（1–10 个），点「一键依次扫码」，弹窗里会一个接一个出二维码，扫完一个自动出下一个。每个号的登录各存一份，以后不用再扫；格子顺序就是轮流发的顺序。第 1 个号同时用来搜作品、采评论。小红书没有私信，只能回复评论。</p>
+                    <div id="accountMgr" class="acct-mgr"><div class="panel-note">加载中…</div></div>
                     <details class="qr-advanced">
                       <summary>高级设置</summary>
                       <label class="field" style="margin-top:10px">
@@ -770,11 +729,15 @@
         </div>
         <div class="modal-body">
           <div class="modal-quote" id="modalComment"></div>
+          <div class="send-action">
+            <span>怎么联系</span>
+            <div class="send-action-seg" id="modalActions"></div>
+          </div>
           <label class="field">
-            <span>私信内容（可以直接改）</span>
+            <span id="modalDraftLabel">私信内容（可以直接改）</span>
             <textarea id="modalDraft" rows="4"></textarea>
           </label>
-          <div class="send-plan">
+          <div class="send-plan" id="modalPlan">
             <div><b>1</b> 关注对方</div>
             <div><b>2</b> 等 <span id="modalDelay">30–90</span> 秒（拟人化）</div>
             <div><b>3</b> 发出私信</div>
@@ -789,6 +752,36 @@
         <div class="modal-foot">
           <button class="ghost-btn" data-close="1">再想想</button>
           <button class="primary-btn" id="modalSend">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal hidden acct-qr-modal" id="acctQrModal">
+      <div class="modal-backdrop" data-close-acctqr="1"></div>
+      <div class="modal-card">
+        <div class="modal-head">
+          <div>
+            <div class="eyebrow">SCAN</div>
+            <h3 id="acctQrTitle">扫码登记</h3>
+          </div>
+          <button class="icon-btn" data-close-acctqr="1" aria-label="关闭">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body acct-qr-body">
+          <div class="acct-steps" id="acctQrSteps"></div>
+          <p class="modal-note" id="acctQrText"></p>
+          <div class="qr-box acct-qr-box">
+            <img class="qr-img hidden" id="acctQrImg" alt="登录二维码" />
+            <div class="qr-wait" id="acctQrWait">正在取二维码…</div>
+          </div>
+          <div class="acct-qr-state" id="acctQrState">准备中</div>
+        </div>
+        <div class="modal-foot">
+          <button class="ghost-btn" data-close-acctqr="1">先扫到这里</button>
+          <button class="ghost-btn hidden" id="acctQrVerify">打开验证窗口</button>
+          <button class="ghost-btn" id="acctQrRefresh">刷新二维码</button>
+          <button class="ghost-btn" id="acctQrSkip">跳过这个位置</button>
         </div>
       </div>
     </div>

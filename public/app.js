@@ -414,22 +414,93 @@ function renderHome() {
   }
 }
 
+function acctUseRow(label, used, limit) {
+  const cls = used >= limit ? "full" : limit - used <= 3 ? "warn" : "";
+  return `<div class="acct-use"><span>${label}</span><b>${used}<small> / ${limit}</small></b>
+    <div class="acct-bar ${cls}"><i style="width:${Math.min(100, (used / Math.max(1, limit)) * 100)}%"></i></div></div>`;
+}
+
+function renderAccountBoard() {
+  const box = $("#dmAccountBoard");
+  if (!box || !state.accounts) return;
+  const { limit, platforms } = state.accounts;
+  box.innerHTML = Object.entries(ACCT_PLATFORMS)
+    .map(([p, cfg]) => {
+      const info = platforms[p];
+      const usable = info.accounts.filter((a) => a.loginStatus === "ok" && !a.limitedToday);
+      const left = info.actions
+        .map((act) => `${ACTION_LABEL[act]} ${usable.reduce((n, a) => n + Math.max(0, limit - a.used[act]), 0)} 条`)
+        .join("、");
+      const cards = info.accounts
+        .map((a) => {
+          const full = info.actions.every((act) => a.used[act] >= limit);
+          let tag;
+          if (a.loginStatus !== "ok") tag = '<span class="acct-tag warn">登录过期</span>';
+          else if (a.limitedToday) tag = '<span class="acct-tag bad">今天被限流</span>';
+          else if (full) tag = '<span class="acct-tag bad">今日已满</span>';
+          else if (a.current) tag = '<span class="acct-tag ok">正在用</span>';
+          else tag = '<span class="acct-tag next">排队轮换</span>';
+          const foot =
+            a.loginStatus !== "ok"
+              ? '<span>不参与轮换</span><button class="ghost-btn small" data-open-platform="1">去重扫</button>'
+              : a.limitedToday
+                ? `<span title="${escapeHtml(a.limitedReason)}">明天恢复 · ${escapeHtml(a.limitedReason.slice(0, 16))}</span>`
+                : full
+                  ? "<span>明天 0 点恢复</span>"
+                  : `<span>第 ${a.slot} 个</span>`;
+          return `<div class="acct-card ${a.current && a.loginStatus === "ok" && !a.limitedToday && !full ? "live" : ""}">
+            <div class="acct-slot-top"><div class="acct-card-name"><div class="acct-name">${escapeHtml(acctName(a))}</div></div>${tag}</div>
+            ${info.actions.map((act) => acctUseRow(ACTION_LABEL[act], a.used[act], limit)).join("")}
+            <div class="acct-card-foot">${foot}</div>
+          </div>`;
+        })
+        .join("");
+      return `<section class="acct-board-plat">
+        <div class="acct-board-head"><h2>${cfg.name}</h2><span>${usable.length} 个号可用 · 今天还能${left}</span></div>
+        <div class="acct-cards">${
+          cards ||
+          `<div class="acct-slot empty"><div class="acct-meta">还没登记${cfg.name}号</div><div class="acct-slot-actions"><button class="primary-btn small" data-open-platform="1">去扫码登记</button></div></div>`
+        }</div>
+      </section>`;
+    })
+    .join("");
+}
+
 async function loadDm() {
   const banner = $("#dmQueueBanner");
   const list = $("#dmQueueList");
   if (!banner || !list) return;
   try {
-    const qState = await api("/api/queue");
+    const [qState] = await Promise.all([api("/api/queue"), loadAccounts().catch(() => null)]);
+    renderAccountBoard();
     const queued = (qState.queue || []).length;
+    const waiting = qState.waiting || [];
     const paused = Boolean(qState.paused);
+    const notice = $("#dmNotice");
+    const fresh = qState.notice && Date.now() - Date.parse(qState.notice.at) < 30 * 60_000;
+    notice.classList.toggle("hidden", !fresh);
+    if (fresh) notice.textContent = qState.notice.text;
     $("#dmSentToday").textContent = state.counts.sentToday || 0;
-    $("#dmQueued").textContent = queued;
+    $("#dmQueued").textContent = queued + waiting.length;
+    const limit = state.accounts?.limit || state.settings.dailyLimit || 20;
     $("#dmDryRunNote").textContent = state.settings.dryRun
-      ? "当前是演练模式：只会生成发送计划，不会真的发。"
-      : "演练已关闭：确认后才会真发，单号每日限 20 条。";
+      ? "当前是演练模式：只会生成发送计划，不会真的发，也不占额度。"
+      : `演练已关闭：确认后才会真发。每个号每天私信、回复评论各 ${limit} 条，发满自动换下一个已登录的号；同一平台所有号都满了才停下来等明天。`;
+    const waitHtml = waiting
+      .map(
+        (item) => `
+        <div class="queue-item waiting">
+          <span class="tag">${escapeHtml(item.nickname)}</span>
+          <span>${ACTION_LABEL[item.action] || "私信"} · 等额度</span>
+          <span class="status-note">${escapeHtml(item.phase || "")}</span>
+        </div>`,
+      )
+      .join("");
     if (!paused && !queued) {
       banner.classList.add("hidden");
-      list.innerHTML = `<div class="empty"><div class="empty-mark">02</div><h3>队列是空的</h3><p>去「客户库」勾选客户，确认发送后会排到这里。</p></div>`;
+      list.innerHTML =
+        waitHtml ||
+        `<div class="empty"><div class="empty-mark">02</div><h3>队列是空的</h3><p>去「客户库」勾选客户，确认发送后会排到这里。</p></div>`;
       return;
     }
     banner.classList.remove("hidden");
@@ -444,11 +515,11 @@ async function loadDm() {
         (item) => `
         <div class="queue-item">
           <span class="tag">${escapeHtml(item.nickname)}</span>
-          <span>${item.dryRun ? "演练" : "真发"} · ${escapeHtml(item.phase || item.status || "排队")}</span>
+          <span>${ACTION_LABEL[item.action] || "私信"} · ${item.dryRun ? "演练" : "真发"}${item.accountName ? ` · 用「${escapeHtml(item.accountName)}」` : ""} · ${escapeHtml(item.phase || item.status || "排队")}</span>
           ${item.error ? `<span class="status-note">${escapeHtml(item.error)}</span>` : ""}
         </div>`,
       )
-      .join("");
+      .join("") + waitHtml;
   } catch (error) {
     toast(error.message, "error");
   }
@@ -1377,12 +1448,36 @@ function openSendModal(id) {
   $("#modalDraft").value = lead.draft;
   $("#modalDelay").textContent = `${state.settings.delayMin}–${state.settings.delayMax}`;
   $("#modalDryRun").checked = Boolean(state.settings.dryRun);
-  $("#modalNote").textContent = state.settings.dryRun
-    ? "现在开着演练模式：只会生成计划，不会关注、不会私信。"
-    : "演练已关闭：点确认后会先关注对方，再等一会儿发出私信。";
+  // 抖音：私信 / 回复评论；小红书没有私信，只能回复评论
+  const actions = lead.platform === "xhs" ? ["reply"] : ["dm", "reply"];
+  state.sendAction = actions[0];
+  $("#modalActions").innerHTML = actions
+    .map((act) => `<button type="button" class="send-action-btn" data-send-action="${act}">${ACTION_LABEL[act]}</button>`)
+    .join("") + (lead.platform === "xhs" ? '<span class="send-action-tip">小红书没有私信工具，只能回复</span>' : "");
+  renderSendAction();
   $("#sendModal").classList.remove("hidden");
   $("#sendModal").classList.remove("closing");
   syncBodyModalLock();
+}
+
+function renderSendAction() {
+  const act = state.sendAction || "dm";
+  document.querySelectorAll("[data-send-action]").forEach((b) => b.classList.toggle("on", b.dataset.sendAction === act));
+  // 和后端发送队列同样的兜底：没设或设成 0 时按 30–90 秒
+  const dMin = Math.max(1, Number(state.settings.delayMin) || 30);
+  const delay = `${dMin}–${Math.max(dMin, Number(state.settings.delayMax) || 90)}`;
+  const isXhs = state.currentLead?.platform === "xhs";
+  $("#modalDraftLabel").textContent = act === "dm" ? "私信内容（可以直接改）" : "回复内容（公开的，可以直接改）";
+  $("#modalPlan").innerHTML =
+    act === "dm"
+      ? `<div><b>1</b> 关注对方</div><div><b>2</b> 等 <span id="modalDelay">${delay}</span> 秒（拟人化）</div><div><b>3</b> 发出私信</div>`
+      : `<div><b>1</b> 打开来源${isXhs ? "笔记" : "视频"}</div><div><b>2</b> 等 <span id="modalDelay">${delay}</span> 秒（拟人化）</div><div><b>3</b> 在他的评论下回复</div>`;
+  const dry = $("#modalDryRun").checked;
+  $("#modalNote").textContent = dry
+    ? "这次只演练：只生成计划，不会真的发，也不占额度。"
+    : act === "dm"
+      ? "点确认后会先关注对方，再等一会儿发出私信。用当前号发，满了自动换下一个号。"
+      : "回复是公开的，评论区所有人都能看到：写成答疑口气，别像打广告。用当前号发，满了自动换下一个号。";
 }
 
 function closeSendModal() {
@@ -1410,7 +1505,7 @@ async function confirmSend() {
   if (!lead) return;
   const draft = $("#modalDraft").value.trim();
   if (!draft) {
-    toast("私信不能是空的", "error");
+    toast("发送内容不能是空的", "error");
     return;
   }
   const dryRun = $("#modalDryRun").checked;
@@ -1421,7 +1516,7 @@ async function confirmSend() {
     await api(`/api/leads/${lead.id}`, { method: "PATCH", body: { draft } });
     const { item } = await api(`/api/leads/${lead.id}/confirm`, {
       method: "POST",
-      body: { dryRun },
+      body: { dryRun, action: state.sendAction || "dm" },
     });
     closeSendModal();
     toast(dryRun ? "已放进演练队列" : "已放进发送队列，按拟人化节奏发");
@@ -1762,13 +1857,23 @@ async function saveSettings({ silent = false } = {}) {
   }
 }
 
-/* ---------------- 扫码登录（抖音 / 小红书） ---------------- */
+/* ---------------- 发信账号：多账号扫码登记（抖音 / 小红书） ---------------- */
 
-const QR_PLATFORMS = {
-  douyin: { card: "#qrCardDouyin", name: "抖音", interval: 3000 },
-  xhs: { card: "#qrCardXhs", name: "小红书", interval: 4000 },
+const ACCT_PLATFORMS = {
+  douyin: { name: "抖音", app: "打开抖音 App，点左上角「扫一扫」", interval: 3000 },
+  xhs: { name: "小红书", app: "打开小红书 App，点「扫一扫」", interval: 4000 },
 };
-const qrRuns = {};
+const ACTION_LABEL = { dm: "私信", reply: "回复评论" };
+const acctQr = { run: null };
+
+function acctName(a) {
+  return a.alias || a.nickname || (a.uid ? `ID …${a.uid.slice(-4)}` : `第 ${a.slot} 个号`);
+}
+
+async function loadAccounts() {
+  state.accounts = await api("/api/accounts");
+  return state.accounts;
+}
 
 function qrPanelVisible() {
   const modal = $("#settingsModal");
@@ -1776,121 +1881,287 @@ function qrPanelVisible() {
   return Boolean(modal && !modal.classList.contains("hidden") && panel && panel.classList.contains("active"));
 }
 
-function renderQrCard(platform, view) {
-  const card = $(QR_PLATFORMS[platform].card);
-  if (!card) return;
-  const img = card.querySelector(".qr-img");
-  const done = card.querySelector(".qr-done");
-  const wait = card.querySelector(".qr-wait");
-  const hint = card.querySelector(".qr-hint");
-  card.dataset.state = view.kind;
-  img.classList.toggle("hidden", view.kind !== "qr");
-  done.classList.toggle("hidden", view.kind !== "ok");
-  wait.classList.toggle("hidden", view.kind === "qr" || view.kind === "ok");
-  hint.classList.toggle("hidden", view.kind === "ok");
-  card.querySelector(".qr-start").classList.toggle("hidden", view.kind !== "idle");
-  card.querySelector(".qr-retry").classList.toggle("hidden", view.kind !== "error" && view.kind !== "qr");
-  card.querySelector(".qr-show").classList.toggle("hidden", view.kind !== "verify");
-  if (view.kind === "qr" && img.getAttribute("src") !== view.qr) img.src = view.qr;
-  if (view.text) wait.textContent = view.text;
-  const labels = { ok: "已登录", error: "出错了", verify: "要过验证", loading: "准备中", idle: "未登录" };
-  card.querySelector(".qr-state").textContent =
-    view.kind === "qr" ? (view.scanned ? "已扫码，请在手机上确认" : "等你扫码") : labels[view.kind] || "准备中";
+function acctSlotHtml(p, a, slot) {
+  if (!a) {
+    return `<div class="acct-slot empty">
+      <div class="acct-slot-top"><span class="acct-no">第 ${slot} 个</span><span class="acct-tag idle">空位</span></div>
+      <div class="acct-meta">${slot === 1 ? "原来扫过的号点一下就能登记" : "还没登记"}</div>
+      <div class="acct-slot-actions"><button class="primary-btn small" data-acct="scan" data-p="${p}" data-slot="${slot}">扫码登记</button></div>
+    </div>`;
+  }
+  const expired = a.loginStatus !== "ok";
+  const tag = expired
+    ? '<span class="acct-tag warn">登录过期</span>'
+    : a.limitedToday
+      ? '<span class="acct-tag warn">今天被限流</span>'
+      : '<span class="acct-tag ok">登录有效</span>';
+  return `<div class="acct-slot" data-id="${a.id}">
+    <div class="acct-slot-top"><span class="acct-no">第 ${slot} 个${slot === 1 ? " · 也用来搜作品" : ""}</span>${tag}</div>
+    <div class="acct-name" data-acct-name="${a.id}">${escapeHtml(acctName(a))}</div>
+    <div class="acct-meta">${ACCT_PLATFORMS[p].name}${a.uid ? ` ID …${escapeHtml(a.uid.slice(-6))}` : ""}</div>
+    <div class="acct-slot-actions">
+      ${expired ? `<button class="primary-btn small" data-acct="scan" data-p="${p}" data-slot="${slot}">重新扫码</button>` : ""}
+      <button class="ghost-btn small" data-acct="alias" data-id="${a.id}">改备注</button>
+      <button class="ghost-btn small" data-acct="check" data-id="${a.id}">查登录</button>
+      <button class="ghost-btn small" data-acct="remove" data-id="${a.id}">解除</button>
+    </div>
+  </div>`;
 }
 
-async function pollQr(platform, { refresh = false } = {}) {
-  const run = qrRuns[platform];
+function renderAccountMgr() {
+  const box = $("#accountMgr");
+  if (!box || !state.accounts) return;
+  const { limit, platforms } = state.accounts;
+  box.innerHTML = Object.entries(ACCT_PLATFORMS)
+    .map(([p, cfg]) => {
+      const info = platforms[p];
+      const bySlot = new Map(info.accounts.map((a) => [a.slot, a]));
+      const ok = info.accounts.filter((a) => a.loginStatus === "ok").length;
+      const missing = Array.from({ length: info.slots }, (_, i) => i + 1).some((n) => !bySlot.get(n) || bySlot.get(n).loginStatus !== "ok");
+      const opts = Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}" ${i + 1 === info.slots ? "selected" : ""}>${i + 1} 个</option>`).join("");
+      const quota = info.actions.map((act) => `${ACTION_LABEL[act]} ${ok * limit} 条`).join("、");
+      return `<section class="acct-plat">
+        <div class="acct-plat-head">
+          <div><h3>${cfg.name}</h3><span class="acct-sub">已登录 ${ok} / ${info.slots} 个 · 每个号每天${info.actions.map((x) => ACTION_LABEL[x]).join("、")}${info.actions.length > 1 ? "各" : ""} ${limit} 条，今天最多能${quota}</span></div>
+          <div class="acct-ctrl">准备登记
+            <select data-acct-slots="${p}" aria-label="${cfg.name}准备登记几个号">${opts}</select>
+            <button class="primary-btn small" data-acct="scanAll" data-p="${p}" ${missing ? "" : "disabled"}>${missing ? "一键依次扫码" : "都登好了"}</button>
+          </div>
+        </div>
+        <div class="acct-grid">${Array.from({ length: info.slots }, (_, i) => acctSlotHtml(p, bySlot.get(i + 1), i + 1)).join("")}</div>
+      </section>`;
+    })
+    .join("");
+}
+
+function nextMissingSlot(p, after = 0) {
+  const info = state.accounts?.platforms?.[p];
+  if (!info) return 0;
+  for (let n = after + 1; n <= info.slots; n++) {
+    const a = info.accounts.find((x) => x.slot === n);
+    if (!a || a.loginStatus !== "ok") return n;
+  }
+  return 0;
+}
+
+function renderAcctQrModal(view) {
+  const run = acctQr.run;
+  if (!run) return;
+  const cfg = ACCT_PLATFORMS[run.p];
+  const info = state.accounts?.platforms?.[run.p];
+  $("#acctQrTitle").textContent = `${cfg.name} · 登记第 ${run.slot} 个号`;
+  $("#acctQrSteps").innerHTML = info
+    ? Array.from({ length: info.slots }, (_, i) => {
+        const n = i + 1;
+        const a = info.accounts.find((x) => x.slot === n);
+        const cls = n === run.slot ? "now" : a && a.loginStatus === "ok" ? "done" : "";
+        return `<i class="${cls}">${n}</i>`;
+      }).join("")
+    : "";
+  const others = (info?.accounts || []).filter((a) => a.loginStatus === "ok" && a.slot !== run.slot).map(acctName);
+  $("#acctQrText").textContent =
+    `用${run.slot === 1 ? "" : "另一个"}${cfg.name}号${cfg.app}，扫下面的码。` +
+    (others.length ? `已经登好的（${others.join("、")}）不会被顶掉。` : "") +
+    (run.chain ? "扫完自动出下一个。" : "");
+  const img = $("#acctQrImg");
+  const wait = $("#acctQrWait");
+  img.classList.toggle("hidden", view.kind !== "qr");
+  wait.classList.toggle("hidden", view.kind === "qr");
+  if (view.kind === "qr" && img.getAttribute("src") !== view.qr) img.src = view.qr;
+  if (view.text) wait.textContent = view.text;
+  $("#acctQrVerify").classList.toggle("hidden", view.kind !== "verify");
+  const labels = { ok: "登记好了", error: "出错了", verify: "要过验证", loading: "准备中" };
+  const st = $("#acctQrState");
+  st.dataset.state = view.kind;
+  st.textContent = view.kind === "qr" ? (view.scanned ? "已扫码，请在手机上确认" : "等你扫码，二维码过期会自动换新") : labels[view.kind] || "准备中";
+}
+
+async function pollAcctQr({ refresh = false } = {}) {
+  const run = acctQr.run;
   if (!run || run.stopped) return;
   let view;
+  let res = null;
   try {
-    const res = await api(`/api/login/qr/${platform}${refresh ? "?refresh=1" : ""}`);
+    res = await api(`/api/login/qr/${run.p}?slot=${run.slot}${refresh ? "&refresh=1" : ""}`);
     if (!res.ok) view = { kind: "error", text: res.error || "取二维码失败" };
-    else if (res.loggedIn) view = { kind: "ok" };
+    else if (res.loggedIn) view = { kind: "ok", text: "登记好了" };
     else if (res.qr) view = { kind: "qr", qr: res.qr, scanned: res.scanned };
     else if (res.verify) view = { kind: "verify", text: "抖音要先过一下滑块验证，点「打开验证窗口」拖一下就好" };
     else view = { kind: "loading", text: "正在取二维码…" };
   } catch (error) {
     view = { kind: "error", text: error.message };
   }
-  if (run.stopped) return;
-  if (refresh && view.kind === "qr") {
-    const oldSrc = $(QR_PLATFORMS[platform].card)?.querySelector(".qr-img").getAttribute("src");
-    toast(oldSrc === view.qr ? "这张二维码还没过期，直接扫就行" : "已换新二维码");
-  }
-  const wasWaiting = Boolean(run.last) && run.last !== "ok";
-  run.last = view.kind;
-  renderQrCard(platform, view);
+  if (run.stopped || acctQr.run !== run) return;
+  renderAcctQrModal(view);
   if (view.kind === "ok") {
-    stopQr(platform);
-    if (wasWaiting && run.sawQr) toast(`${QR_PLATFORMS[platform].name}登录成功`);
-    if (platform === "douyin") {
-      try {
-        state.dy = await api("/api/dy/status");
-        updateStatusBar();
-      } catch {
-        /* 顶栏下次刷新会更新 */
-      }
-    } else refreshXhsStatus();
+    toast(`${ACCT_PLATFORMS[run.p].name}第 ${run.slot} 个号登记好了`);
+    await loadAccounts().catch(() => {});
+    renderAccountMgr();
+    if (run.slot === 1) {
+      if (run.p === "douyin") {
+        try {
+          state.dy = await api("/api/dy/status");
+          updateStatusBar();
+        } catch {
+          /* 顶栏下次刷新会更新 */
+        }
+      } else refreshXhsStatus();
+    }
+    const next = run.chain ? nextMissingSlot(run.p, run.slot) : 0;
+    if (next) openAcctQr(run.p, next, true);
+    else closeAcctQr();
     return;
   }
-  if (view.kind === "qr") run.sawQr = true;
-  // 出错时放慢重试，避免一直打后台
-  const delay = view.kind === "error" ? 10_000 : QR_PLATFORMS[platform].interval;
-  run.timer = setTimeout(() => {
-    if (qrPanelVisible()) pollQr(platform);
-    else stopQr(platform);
-  }, delay);
+  const delay = view.kind === "error" ? 10_000 : ACCT_PLATFORMS[run.p].interval;
+  run.timer = setTimeout(() => pollAcctQr(), delay);
 }
 
-function startQr(platform, opts = {}) {
-  const current = qrRuns[platform];
-  if (current && !current.stopped && !opts.refresh) return;
-  stopQr(platform);
-  qrRuns[platform] = { stopped: false, timer: null, last: "", sawQr: false };
-  renderQrCard(platform, { kind: "loading", text: opts.refresh ? "正在换新二维码…" : "正在取二维码…" });
-  pollQr(platform, opts);
+function openAcctQr(p, slot, chain = false) {
+  stopAcctQr();
+  acctQr.run = { p, slot, chain, stopped: false, timer: null };
+  const modal = $("#acctQrModal");
+  modal.classList.remove("hidden", "closing");
+  syncBodyModalLock();
+  renderAcctQrModal({ kind: "loading", text: "正在取二维码…" });
+  pollAcctQr();
 }
 
-function stopQr(platform) {
-  const run = qrRuns[platform];
+function stopAcctQr() {
+  const run = acctQr.run;
   if (!run) return;
   run.stopped = true;
   clearTimeout(run.timer);
 }
 
-// 打开「平台接入」页时不自动取码，只按已知登录状态显示；用户点「显示二维码」才去后台取
-function qrKnownLoggedIn(platform) {
-  if (qrRuns[platform] && qrRuns[platform].last === "ok") return true;
-  if (platform === "douyin") return Boolean(state.dy && state.dy.ok && state.dy.authenticated);
-  return Boolean(state.xhs && state.xhs.ok && state.xhs.authenticated);
+function closeAcctQr() {
+  stopAcctQr();
+  acctQr.run = null;
+  dismissModal($("#acctQrModal"));
 }
 
+// 打开「平台接入」页时刷新账号列表（不自动取码）
 function showQrIdle() {
-  Object.keys(QR_PLATFORMS).forEach((p) => {
-    const run = qrRuns[p];
-    if (run && !run.stopped) return;
-    renderQrCard(p, qrKnownLoggedIn(p) ? { kind: "ok" } : { kind: "idle", text: "点下面「显示二维码」再扫" });
-  });
+  loadAccounts()
+    .then(renderAccountMgr)
+    .catch((error) => {
+      const box = $("#accountMgr");
+      if (box) box.innerHTML = `<div class="panel-note">账号列表读取失败：${escapeHtml(error.message)}</div>`;
+    });
 }
 
 function stopAllQr() {
-  Object.keys(QR_PLATFORMS).forEach((p) => stopQr(p));
+  closeAcctQr();
+}
+
+function startAliasEdit(id) {
+  const el = document.querySelector(`[data-acct-name="${CSS.escape(id)}"]`);
+  if (!el || el.querySelector("input")) return;
+  const a = state.accounts.platforms[id.split(":")[0]].accounts.find((x) => x.id === id);
+  el.innerHTML = `<input class="acct-alias-input" maxlength="30" placeholder="比如：小王" value="${escapeHtml(a?.alias || "")}" />`;
+  const input = el.querySelector("input");
+  input.focus();
+  let done = false;
+  const save = async () => {
+    if (done) return;
+    done = true;
+    try {
+      await api(`/api/accounts/${encodeURIComponent(id)}`, { method: "PATCH", body: { alias: input.value } });
+      await loadAccounts();
+    } catch (error) {
+      toast(error.message, "error");
+    }
+    renderAccountMgr();
+  };
+  input.addEventListener("blur", save);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") input.blur();
+    if (e.key === "Escape") {
+      done = true;
+      renderAccountMgr();
+    }
+  });
 }
 
 function bindQrCards() {
-  Object.entries(QR_PLATFORMS).forEach(([platform, cfg]) => {
-    const card = $(cfg.card);
-    if (!card) return;
-    card.querySelector(".qr-start").addEventListener("click", () => startQr(platform));
-    card.querySelector(".qr-retry").addEventListener("click", () => startQr(platform, { refresh: true }));
-    card.querySelector(".qr-show").addEventListener("click", async () => {
+  const box = $("#accountMgr");
+  if (box) {
+    box.addEventListener("change", async (e) => {
+      const p = e.target.dataset.acctSlots;
+      if (!p) return;
       try {
-        await api("/api/dy/show-window", { method: "POST" });
-        toast("验证窗口已打开，拖完滑块回来这里等二维码");
+        state.accounts = await api("/api/accounts/slots", { method: "POST", body: { platform: p, count: Number(e.target.value) } });
+        renderAccountMgr();
       } catch (error) {
         toast(error.message, "error");
       }
     });
+    box.addEventListener("click", async (e) => {
+      const btn = e.target.closest("[data-acct]");
+      if (!btn) return;
+      const { acct, p, id } = btn.dataset;
+      if (acct === "scan") openAcctQr(p, Number(btn.dataset.slot), false);
+      if (acct === "scanAll") {
+        const n = nextMissingSlot(p);
+        if (n) openAcctQr(p, n, true);
+      }
+      if (acct === "alias") startAliasEdit(id);
+      if (acct === "check") {
+        btn.disabled = true;
+        btn.textContent = "查询中…";
+        try {
+          const { account } = await api(`/api/accounts/${encodeURIComponent(id)}/check`, { method: "POST" });
+          toast(account.loginStatus === "ok" ? "登录有效" : "登录过期了，点「重新扫码」", account.loginStatus === "ok" ? "" : "error");
+          await loadAccounts();
+        } catch (error) {
+          toast(error.message, "error");
+        }
+        renderAccountMgr();
+      }
+      if (acct === "remove") {
+        // 点两下才解除，防手滑
+        if (btn.dataset.armed !== "1") {
+          btn.dataset.armed = "1";
+          btn.textContent = "再点一下确认";
+          setTimeout(() => {
+            if (btn.isConnected) {
+              btn.dataset.armed = "";
+              btn.textContent = "解除";
+            }
+          }, 3000);
+          return;
+        }
+        try {
+          state.accounts = await api(`/api/accounts/${encodeURIComponent(id)}`, { method: "DELETE" });
+          toast("已解除登记");
+        } catch (error) {
+          toast(error.message, "error");
+        }
+        renderAccountMgr();
+      }
+    });
+  }
+  document.querySelectorAll("[data-close-acctqr]").forEach((el) => el.addEventListener("click", closeAcctQr));
+  $("#acctQrRefresh")?.addEventListener("click", () => {
+    const run = acctQr.run;
+    if (!run) return;
+    clearTimeout(run.timer);
+    renderAcctQrModal({ kind: "loading", text: "正在换新二维码…" });
+    pollAcctQr({ refresh: true });
+  });
+  $("#acctQrSkip")?.addEventListener("click", () => {
+    const run = acctQr.run;
+    if (!run) return;
+    const next = nextMissingSlot(run.p, run.slot);
+    if (next) openAcctQr(run.p, next, run.chain);
+    else closeAcctQr();
+  });
+  $("#acctQrVerify")?.addEventListener("click", async () => {
+    try {
+      await api("/api/dy/show-window", { method: "POST", body: { slot: acctQr.run?.slot || 1 } });
+      toast("验证窗口已打开，拖完滑块回来这里等二维码");
+    } catch (error) {
+      toast(error.message, "error");
+    }
   });
 }
 
@@ -2669,6 +2940,17 @@ function bindEvents() {
   });
 
   $("#modalSend").addEventListener("click", confirmSend);
+  $("#modalActions").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-send-action]");
+    if (!btn) return;
+    state.sendAction = btn.dataset.sendAction;
+    renderSendAction();
+  });
+  $("#modalDryRun").addEventListener("change", renderSendAction);
+  // 看板上的「去扫码登记 / 去重扫」
+  $("#dmAccountBoard").addEventListener("click", (event) => {
+    if (event.target.closest("[data-open-platform]")) openSettingsPanel("platform");
+  });
   $("#sendModal").addEventListener("click", (event) => {
     if (event.target.dataset.close) closeSendModal();
   });
@@ -2781,6 +3063,11 @@ function bindEvents() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
+      // 扫码弹窗叠在设置弹窗上面：Esc 只关扫码弹窗
+      if (!$("#acctQrModal").classList.contains("hidden")) {
+        closeAcctQr();
+        return;
+      }
       if (!$("#sendModal").classList.contains("hidden")) closeSendModal();
       if (!$("#csvModal").classList.contains("hidden")) closeCsvModal();
       if ($("#settingsModal") && !$("#settingsModal").classList.contains("hidden")) closeSettingsModal();

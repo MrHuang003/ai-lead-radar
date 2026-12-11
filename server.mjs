@@ -30,7 +30,7 @@ import {
   openProfile,
   sendChat,
 } from "./lib/dy.mjs";
-import { ensureHiddenDyBrowser, showDyWindow, dyQrState, xhsQrState } from "./lib/qr-login.mjs";
+import { ensureHiddenDyBrowser, showDyWindow } from "./lib/qr-login.mjs";
 import { runAi, runChat, detectProviders, buildPrompt } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
@@ -40,6 +40,20 @@ import { createMonitorsRouter } from "./src/routes/monitors.mjs";
 import { createNotifyRouter } from "./src/routes/notify.mjs";
 import { createViralRouter } from "./src/routes/viral.mjs";
 import { SendQueueEngine, buildSendReportCsv } from "./src/engine/send-queue.mjs";
+import {
+  PLATFORMS,
+  PLATFORM_ACTIONS,
+  ACTION_NAMES,
+  PLATFORM_NAMES,
+  loginQr,
+  checkAccountLogin,
+  removeAccount,
+  setAccountSlots,
+  accountsOverview,
+  pickAccount,
+  accountRuntime,
+} from "./src/engine/accounts.mjs";
+import { getAccount, updateAccount } from "./src/db/index.mjs";
 import { MonitorScheduler } from "./src/engine/monitor-scheduler.mjs";
 import { sendWebhookNotification, syncLeadsToFeishuBitable } from "./src/engine/notifiers.mjs";
 import { initDefaultAdapters, listAdapters } from "./src/adapters/registry.mjs";
@@ -370,6 +384,8 @@ app.get("/api/state", async (_req, res) => {
     queuePaused: sendEngine.getState().paused,
     queuePauseReason: sendEngine.getState().pauseReason,
   });
+  // 过了 0 点额度恢复：等额度的条目放回队列
+  if (sendEngine.waiting.length) sendEngine.retryWaitingIfNewDay();
 });
 
 app.get("/api/batches", (_req, res) => {
@@ -447,18 +463,58 @@ app.patch("/api/leads/:id", (req, res) => {
 app.post("/api/leads/:id/confirm", (req, res) => {
   const lead = getLead(req.params.id);
   if (!lead) return res.status(404).json({ error: "客户不存在" });
-  if (!lead.draft.trim()) return res.status(400).json({ error: "私信草稿是空的。" });
+  if (!lead.draft.trim()) return res.status(400).json({ error: "发送内容是空的。" });
   const settings = getSettings();
-  const dryRun = req.body?.dryRun === undefined ? settings.dryRun : Boolean(req.body.dryRun);
-  if (!dryRun && sendsToday() >= settings.dailyLimit) {
-    return res.status(429).json({ error: `今天已经发满 ${settings.dailyLimit} 条了。` });
+  const platform = PLATFORMS.includes(lead.platform) ? lead.platform : "douyin";
+  // action：dm 私信 / reply 回复评论；小红书只能回复评论
+  const action = req.body?.action || PLATFORM_ACTIONS[platform][0];
+  if (!PLATFORM_ACTIONS[platform].includes(action)) {
+    return res.status(400).json({ error: `${PLATFORM_NAMES[platform]}不支持${ACTION_NAMES[action] || action}。` });
   }
-  const item = sendEngine.enqueue({
-    leadId: lead.id,
-    nickname: lead.nickname,
-    dryRun,
-  });
+  const dryRun = req.body?.dryRun === undefined ? settings.dryRun : Boolean(req.body.dryRun);
+  if (!dryRun) {
+    // 先看有没有号还能发；都满了直接告诉用户，不进队列
+    const pick = pickAccount(platform, action);
+    if (!pick.account) return res.status(429).json({ error: pick.reason });
+  }
+  const item = sendEngine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun, action, platform });
   res.json({ queued: true, item, paused: sendEngine.paused, pauseReason: sendEngine.pauseReason });
+});
+
+/* ---------------- 发信账号（多账号轮流发） ---------------- */
+
+app.get("/api/accounts", (_req, res) => {
+  res.json(accountsOverview());
+});
+
+app.post("/api/accounts/slots", (req, res) => {
+  const platform = String(req.body?.platform || "");
+  if (!PLATFORMS.includes(platform)) return res.status(400).json({ error: "只支持 douyin / xhs" });
+  setAccountSlots(platform, req.body?.count);
+  res.json(accountsOverview());
+});
+
+app.patch("/api/accounts/:id", (req, res) => {
+  if (!getAccount(req.params.id)) return res.status(404).json({ error: "这个号没登记" });
+  const alias = typeof req.body?.alias === "string" ? req.body.alias.trim().slice(0, 30) : undefined;
+  res.json({ account: updateAccount(req.params.id, { alias }) });
+});
+
+app.post("/api/accounts/:id/check", async (req, res) => {
+  try {
+    res.json({ account: await checkAccountLogin(req.params.id) });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+app.delete("/api/accounts/:id", async (req, res) => {
+  try {
+    await removeAccount(req.params.id);
+    res.json(accountsOverview());
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 app.get("/api/queue", (_req, res) => {
@@ -520,27 +576,27 @@ app.get("/api/dy/status", async (_req, res) => {
 });
 
 // 扫码登录：后台取二维码，前端轮询到 loggedIn 就收起二维码
+// slot：登记到第几个位置（1-10），不传 = 第 1 个号（原来的登录）
 app.get("/api/login/qr/:platform", async (req, res) => {
   try {
-    if (req.params.platform === "douyin") {
-      const state = await dyQrState({ refresh: req.query.refresh === "1" });
-      if (state.loggedIn) statusCache = { at: Date.now(), value: await dyStatusHidden() };
-      return res.json({ ok: true, ...state });
+    const platform = req.params.platform;
+    if (!PLATFORMS.includes(platform)) return res.status(404).json({ error: "只支持 douyin / xhs" });
+    const slot = Number(req.query.slot) || 1;
+    const state = await loginQr(platform, slot, { refresh: req.query.refresh === "1" });
+    if (state.loggedIn) {
+      if (platform === "douyin" && slot === 1) statusCache = { at: Date.now(), value: await dyStatusHidden() };
+      sendEngine.retryWaiting(); // 新号登上了，等额度的条目接着发
     }
-    if (req.params.platform === "xhs") {
-      const state = await xhsQrState(getSettings(), { refresh: req.query.refresh === "1" });
-      return res.json({ ok: true, ...state });
-    }
-    res.status(404).json({ error: "只支持 douyin / xhs" });
+    return res.json({ ok: true, ...state });
   } catch (error) {
     res.json({ ok: false, error: error.message });
   }
 });
 
 // 抖音要求过滑块验证时，把后台窗口临时挪到屏幕上
-app.post("/api/dy/show-window", async (_req, res) => {
+app.post("/api/dy/show-window", async (req, res) => {
   try {
-    res.json(await showDyWindow());
+    res.json(await showDyWindow(accountRuntime("douyin", Number(req.body?.slot) || 1).home));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }

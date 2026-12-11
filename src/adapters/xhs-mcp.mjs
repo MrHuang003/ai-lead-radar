@@ -132,7 +132,8 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
         title: String(noteCard.displayTitle || noteCard.title || item.title || noteId).trim(),
         authorName: String(user.nickname || user.nickName || item.author || "").trim(),
         authorUrl: user.userId || user.user_id ? `https://www.xiaohongshu.com/user/profile/${user.userId || user.user_id}` : "",
-        workUrl: `https://www.xiaohongshu.com/explore/${noteId}`,
+        // 带上 xsec_token：之后回复评论要用
+        workUrl: `https://www.xiaohongshu.com/explore/${noteId}${xsecToken ? `?xsec_token=${encodeURIComponent(xsecToken)}` : ""}`,
         likeCount: Number(interact.likedCount ?? interact.liked_count ?? item.likes) || 0,
         commentCount: Number(interact.commentCount ?? interact.comment_count ?? item.commentsCount) || 0,
       });

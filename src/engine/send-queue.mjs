@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
-import { getSettings, getLead, updateLead, addSend, sendsToday, getDb } from "../db/index.mjs";
-import { listChats, followUser, openProfile, sendChat } from "../../lib/dy.mjs";
+import { getSettings, getLead, updateLead, addSend, sendsToday, getDb, updateAccount, getLeadReplyTarget } from "../db/index.mjs";
+import { listChats, followUser, openProfile, sendChat, replyComment } from "../../lib/dy.mjs";
+import { ensureHiddenDyBrowser, stopDyBrowser } from "../../lib/qr-login.mjs";
+import { pickAccount, accountRuntime, xhsReplyComment, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
 
 const CIRCUIT_BREAKER_PATTERNS = [
   /验证码/i,
@@ -14,8 +16,8 @@ const CIRCUIT_BREAKER_PATTERNS = [
   /429/,
   /未登录/i,
   /login/i,
-  /到上限/,
 ];
+const LOGIN_ERROR = /未登录|login/i;
 
 export function isCircuitBreakerError(message = "") {
   const text = String(message || "");
@@ -26,28 +28,45 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function accountLabel(a) {
+  if (!a) return "";
+  return a.alias || a.nickname || (a.uid ? `ID …${a.uid.slice(-4)}` : `第 ${a.slot} 个号`);
+}
+
 /**
- * 人在回路安全触达队列引擎（支持演练模式、30-90s 随机间隔、日上限与限流自动熔断）。
+ * 人在回路安全触达队列引擎：演练模式、30-90s 随机间隔、按号按动作分开算日上限、
+ * 用满自动换下一个已登录的号、限流自动熔断。
+ * 动作：dm 私信（只有抖音）/ reply 在客户那条评论下回复（抖音、小红书）。
  */
 export class SendQueueEngine {
   constructor(deps = {}) {
     this.queue = [];
+    this.waiting = []; // 所有号额度都满了，等明天或登记新号
     this.history = [];
     this.running = false;
     this.paused = false;
     this.pauseReason = "";
     this.pausedAt = null;
     this.lastSendAt = 0;
+    this.notice = null; // 最近一次自动换号的提示
     this.deps = {
       getSettings: deps.getSettings || getSettings,
       getLead: deps.getLead || getLead,
       updateLead: deps.updateLead || updateLead,
       addSend: deps.addSend || addSend,
       sendsToday: deps.sendsToday || sendsToday,
+      pickAccount: deps.pickAccount || pickAccount,
+      updateAccount: deps.updateAccount || updateAccount,
+      getReplyTarget: deps.getReplyTarget || getLeadReplyTarget,
+      runtime: deps.runtime || accountRuntime,
+      ensureDyBrowser: deps.ensureDyBrowser || ensureHiddenDyBrowser,
+      stopDyBrowser: deps.stopDyBrowser || stopDyBrowser,
       openProfile: deps.openProfile || openProfile,
       followUser: deps.followUser || followUser,
       listChats: deps.listChats || listChats,
       sendChat: deps.sendChat || sendChat,
+      dyReply: deps.dyReply || replyComment,
+      xhsReply: deps.xhsReply || xhsReplyComment,
       sleep: deps.sleep || sleep,
     };
   }
@@ -55,25 +74,34 @@ export class SendQueueEngine {
   getState() {
     return {
       queue: this.queue,
+      waiting: this.waiting,
       recent: this.history,
       running: this.running,
       paused: this.paused,
       pauseReason: this.pauseReason,
       pausedAt: this.pausedAt,
       lastSendAt: this.lastSendAt,
+      notice: this.notice,
     };
   }
 
-  enqueue({ leadId, nickname, dryRun }) {
+  enqueue({ leadId, nickname, dryRun, action = "dm", platform = "douyin" }) {
+    if (!(PLATFORM_ACTIONS[platform] || []).includes(action)) {
+      throw new Error(`${PLATFORM_NAMES[platform] || platform}不支持${ACTION_NAMES[action] || action}。`);
+    }
     const item = {
       id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       leadId,
       nickname,
+      platform,
+      action,
       dryRun: Boolean(dryRun),
       requestId: crypto.randomUUID(),
       status: "queued",
       phase: this.paused ? "等待解除熔断" : "排队",
       enqueuedAt: new Date().toISOString(),
+      accountId: "",
+      accountName: "",
       error: null,
       code: null,
     };
@@ -93,8 +121,27 @@ export class SendQueueEngine {
     this.paused = false;
     this.pauseReason = "";
     this.pausedAt = null;
+    this.retryWaiting();
     this.process();
     return this.getState();
+  }
+
+  /** 登记了新号或过了 0 点：把等额度的条目放回队列 */
+  retryWaiting() {
+    if (!this.waiting.length) return;
+    for (const item of this.waiting) {
+      item.status = "queued";
+      item.phase = "排队";
+      this.queue.push(item);
+    }
+    this.waiting = [];
+    if (!this.paused) this.process();
+  }
+
+  /** 过了 0 点额度恢复时才放回（给 /api/state 轮询用，避免同一天反复排队） */
+  retryWaitingIfNewDay() {
+    const today = new Date().toLocaleDateString("sv-SE");
+    if (this.waiting.some((i) => i.waitDay !== today)) this.retryWaiting();
   }
 
   archive(item) {
@@ -121,15 +168,36 @@ export class SendQueueEngine {
           this.archive(item);
           continue;
         }
-
-        const settings = this.deps.getSettings();
+        const actionName = ACTION_NAMES[item.action];
+        let account = null;
         try {
-          if (!item.dryRun) {
-            const sent = this.deps.sendsToday();
-            if (sent >= settings.dailyLimit) {
-              throw new Error(`今天已经发了 ${sent} 条，到上限 ${settings.dailyLimit} 条了。`);
+          if (item.dryRun) {
+            this.dryRun(item, lead);
+          } else {
+            const pick = this.deps.pickAccount(item.platform, item.action);
+            if (!pick.account) {
+              item.status = "waiting";
+              item.phase = pick.reason;
+              item.waitDay = new Date().toLocaleDateString("sv-SE");
+              this.queue.shift();
+              this.waiting.push(item);
+              continue;
+            }
+            account = pick.account;
+            item.accountId = account.id;
+            item.accountName = accountLabel(account);
+            if (pick.switchedFrom) {
+              this.notice = {
+                at: new Date().toISOString(),
+                platform: item.platform,
+                text: `「${accountLabel(pick.switchedFrom)}」今天用不了了，已自动换成「${item.accountName}」接着发，不用你动手。`,
+              };
+              if (item.platform === "douyin") {
+                this.deps.stopDyBrowser(this.deps.runtime("douyin", pick.switchedFrom.slot).home).catch(() => {});
+              }
             }
             if (this.lastSendAt) {
+              const settings = this.deps.getSettings();
               const min = Math.max(1, Number(settings.delayMin) || 30);
               const max = Math.max(min, Number(settings.delayMax) || 90);
               const wait = Math.round((min + Math.random() * (max - min)) * 1000);
@@ -141,67 +209,23 @@ export class SendQueueEngine {
               item.phase = "已暂停";
               break;
             }
-            item.phase = "关注对方";
-            if (!lead.secUid) throw new Error("这条客户记录没有用户 ID，没法关注和私信。");
-            try {
-              await this.deps.openProfile(lead.secUid);
-              await this.deps.followUser(lead.secUid);
-              this.deps.updateLead(lead.id, { followStatus: "followed" });
-            } catch (error) {
-              this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
-              throw new Error(`关注失败：${error.message}`);
-            }
-
-            item.phase = "找会话";
-            const chats = await this.deps.listChats();
-            const chat =
-              chats.find((c) => c.name && lead.nickname && c.name === lead.nickname) ||
-              chats.find((c) => c.name && lead.nickname && c.name.includes(lead.nickname)) ||
-              null;
-            if (!chat) {
-              const error = new Error("对方还没和你建立私信会话。请点「打开主页」手动点一下私信，再回来重试。");
-              error.code = "NEED_CHAT";
-              throw error;
-            }
-
-            item.phase = "发私信";
-            await this.deps.sendChat(chat.id, lead.draft, item.requestId);
+            const result = await this.sendReal(item, lead, account);
             this.lastSendAt = Date.now();
             this.deps.addSend({
               id: `send_${Date.now()}`,
               leadId: lead.id,
-              platform: lead.platform || "douyin",
+              platform: item.platform,
+              accountAlias: account.id,
+              action: item.action,
               nickname: lead.nickname,
               at: new Date().toISOString(),
               mode: "real",
               text: lead.draft,
-              result: "sent",
+              result,
             });
             this.deps.updateLead(lead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: "contacted" });
             item.status = "done";
-            item.phase = "已发送";
-          } else {
-            item.phase = "演练";
-            const plan = [
-              `1. 打开 ${lead.profileUrl || "对方主页"}`,
-              `2. 关注对方`,
-              `3. 找到和「${lead.nickname}」的私信会话（没有就先手动点一次私信）`,
-              `4. 发送：${lead.draft}`,
-            ];
-            this.deps.addSend({
-              id: `send_${Date.now()}`,
-              leadId: lead.id,
-              platform: lead.platform || "douyin",
-              nickname: lead.nickname,
-              at: new Date().toISOString(),
-              mode: "dry",
-              text: lead.draft,
-              result: "planned",
-            });
-            this.deps.updateLead(lead.id, { sendStatus: "dry-run" });
-            item.status = "done";
-            item.phase = "演练完成，没有真的发";
-            item.plan = plan;
+            item.phase = result === "uncertain" ? `${actionName}已发出，平台还没确认送达` : `${actionName}已发出`;
           }
           this.queue.shift();
           this.archive(item);
@@ -209,24 +233,36 @@ export class SendQueueEngine {
           item.status = "error";
           item.error = error.message;
           item.code = error.code || null;
+          const breaker = !item.dryRun && isCircuitBreakerError(error.message);
           this.deps.addSend({
             id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
             leadId: lead.id,
-            platform: lead.platform || "douyin",
+            platform: item.platform,
+            accountAlias: account?.id || "default",
+            action: item.action,
             nickname: lead.nickname,
             at: new Date().toISOString(),
             mode: item.dryRun ? "dry" : "real",
             text: lead.draft,
-            result: isCircuitBreakerError(error.message) ? "blocked" : "failed",
+            result: breaker ? "blocked" : "failed",
             error: error.message,
           });
           this.deps.updateLead(lead.id, { sendStatus: `error: ${error.message}` });
           this.queue.shift();
           this.archive(item);
 
-          if (!item.dryRun && isCircuitBreakerError(error.message)) {
+          if (breaker) {
+            // 这个号今天不再轮到它；恢复队列后自动换下一个号
+            if (account) {
+              this.deps.updateAccount(
+                account.id,
+                LOGIN_ERROR.test(error.message)
+                  ? { loginStatus: "expired" }
+                  : { limitedAt: new Date().toISOString(), limitedReason: error.message.slice(0, 200) },
+              );
+            }
             this.paused = true;
-            this.pauseReason = `触发自动熔断：${error.message}`;
+            this.pauseReason = `触发自动熔断（${item.accountName || "当前号"}）：${error.message}`;
             this.pausedAt = new Date().toISOString();
             break;
           }
@@ -235,6 +271,82 @@ export class SendQueueEngine {
     } finally {
       this.running = false;
     }
+  }
+
+  dryRun(item, lead) {
+    const plan =
+      item.action === "dm"
+        ? [
+            `1. 打开 ${lead.profileUrl || "对方主页"}`,
+            "2. 关注对方",
+            `3. 找到和「${lead.nickname}」的私信会话（没有就先手动点一次私信）`,
+            `4. 发送：${lead.draft}`,
+          ]
+        : [`1. 打开来源${item.platform === "xhs" ? "笔记" : "视频"}「${lead.videoTitle || lead.videoId}」`, `2. 找到「${lead.nickname}」的评论「${lead.comment}」`, `3. 回复：${lead.draft}`];
+    this.deps.addSend({
+      id: `send_${Date.now()}`,
+      leadId: lead.id,
+      platform: item.platform,
+      action: item.action,
+      nickname: lead.nickname,
+      at: new Date().toISOString(),
+      mode: "dry",
+      text: lead.draft,
+      result: "planned",
+    });
+    this.deps.updateLead(lead.id, { sendStatus: "dry-run" });
+    item.status = "done";
+    item.phase = "演练完成，没有真的发";
+    item.plan = plan;
+  }
+
+  /** 真发一条，返回 send_logs.result：sent / uncertain */
+  async sendReal(item, lead, account) {
+    const rt = this.deps.runtime(item.platform, account.slot);
+    if (item.platform === "xhs") {
+      item.phase = "回复评论";
+      await this.deps.xhsReply(account, this.deps.getReplyTarget(lead.id) || {}, lead.draft);
+      return "sent";
+    }
+    item.phase = "准备抖音号";
+    await this.deps.ensureDyBrowser(rt.home);
+    if (item.action === "reply") {
+      const target = this.deps.getReplyTarget(lead.id) || {};
+      if (!target.workId) throw new Error("这位客户的来源视频没存下来，没法回复。");
+      item.phase = "回复评论";
+      const data = await this.deps.dyReply(
+        target.workId,
+        { platformCommentId: target.commentId, author: target.author, text: target.text },
+        lead.draft,
+        item.requestId,
+        rt.stateDir,
+      );
+      return /uncertain/i.test(JSON.stringify(data || {})) ? "uncertain" : "sent";
+    }
+    item.phase = "关注对方";
+    if (!lead.secUid) throw new Error("这条客户记录没有用户 ID，没法关注和私信。");
+    try {
+      await this.deps.openProfile(lead.secUid, rt.stateDir);
+      await this.deps.followUser(lead.secUid, rt.stateDir);
+      this.deps.updateLead(lead.id, { followStatus: "followed" });
+    } catch (error) {
+      this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
+      throw new Error(`关注失败：${error.message}`);
+    }
+    item.phase = "找会话";
+    const chats = await this.deps.listChats(rt.stateDir);
+    const chat =
+      chats.find((c) => c.name && lead.nickname && c.name === lead.nickname) ||
+      chats.find((c) => c.name && lead.nickname && c.name.includes(lead.nickname)) ||
+      null;
+    if (!chat) {
+      const error = new Error("对方还没和你建立私信会话。请点「打开主页」手动点一下私信，再回来重试。");
+      error.code = "NEED_CHAT";
+      throw error;
+    }
+    item.phase = "发私信";
+    await this.deps.sendChat(chat.id, lead.draft, item.requestId, rt.stateDir);
+    return "sent";
   }
 }
 
@@ -247,7 +359,7 @@ function csvCell(value) {
 export function buildSendReportCsv() {
   const db = getDb();
   const rows = db.prepare("SELECT * FROM send_logs ORDER BY created_at DESC LIMIT 1000").all();
-  const headers = ["时间", "平台", "账号", "模式", "客户昵称", "结果", "错误/熔断说明", "私信内容"];
+  const headers = ["时间", "平台", "账号", "动作", "模式", "客户昵称", "结果", "错误/熔断说明", "发送内容"];
   const lines = [headers.map(csvCell).join(",")];
   for (const r of rows) {
     lines.push(
@@ -255,6 +367,7 @@ export function buildSendReportCsv() {
         r.created_at,
         r.platform,
         r.account_alias,
+        r.action === "reply" ? "回复评论" : "私信",
         r.mode === "dry" ? "演练" : "真实发送",
         r.nickname,
         r.result,

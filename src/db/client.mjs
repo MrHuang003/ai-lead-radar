@@ -34,6 +34,10 @@ export const DEFAULT_SETTINGS = {
   tikhubApiBase: "https://api.tikhub.io",
   tikhubConcurrency: 5,
   defaultSearchAdapter: "auto",
+  // 发信账号：每个平台准备登记几个号（1-10），格子顺序就是轮换顺序
+  accountSlots: { douyin: 1, xhs: 1 },
+  // 每个平台当前在用的号（send_accounts.id），发满自动换下一个
+  currentAccount: { douyin: "", xhs: "" },
   // 搜作品 / 采评论默认筛选：作品页面板、一步快扫、AI 助手、MCP、评论监控共用
   collectFilters: {
     work: { publishDays: 90, sortType: "0", contentType: "0", minComments: 20 },
@@ -79,6 +83,7 @@ export function getDb(customPath) {
 
   const db = new DatabaseSync(targetPath);
   db.exec(fs.readFileSync(schemaPath, "utf8"));
+  ensureColumn(db, "send_logs", "action", "TEXT NOT NULL DEFAULT 'dm'"); // dm 私信 / reply 回复评论
   dbInstance = db;
   currentDbPath = targetPath;
 
@@ -93,6 +98,11 @@ export function getDb(customPath) {
   }
 
   return db;
+}
+
+function ensureColumn(db, table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+  if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
 
 export function closeDb() {
@@ -631,8 +641,8 @@ export function addSend(row) {
   const leadExists = row.leadId ? db.prepare("SELECT 1 FROM leads WHERE id = ?").get(row.leadId) : null;
   db.prepare(
     `INSERT OR REPLACE INTO send_logs (
-      id, lead_id, platform, account_alias, nickname, mode, message_text, result, error_message, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      id, lead_id, platform, account_alias, nickname, mode, message_text, result, error_message, created_at, action
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     id,
     leadExists ? String(row.leadId) : null,
@@ -644,21 +654,153 @@ export function addSend(row) {
     String(row.result || "planned"),
     String(row.error || ""),
     row.at || new Date().toISOString(),
+    row.action === "reply" ? "reply" : "dm",
   );
   return row;
 }
 
-export function sendsToday(accountAlias = "") {
+/** 本地时间的今天 [开始, 结束)，send_logs.created_at 存的是 UTC ISO 时间 */
+function localDayRange(now = new Date()) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 1);
+  return [start.toISOString(), end.toISOString()];
+}
+
+/**
+ * 今天真实发出去的条数（失败的不占额度）。
+ * accountAlias 不传 = 所有号合计；action 不传 = 私信 + 回复合计。
+ */
+export function sendsToday(accountAlias = "", action = "") {
   const db = getDb();
-  const day = new Date().toLocaleDateString("sv-SE");
+  const [start, end] = localDayRange();
+  const where = ["mode = 'real'", "result IN ('sent', 'uncertain')", "created_at >= ?", "created_at < ?"];
+  const params = [start, end];
   if (accountAlias) {
-    const row = db
-      .prepare("SELECT COUNT(*) AS n FROM send_logs WHERE mode = 'real' AND account_alias = ? AND substr(created_at, 1, 10) = ?")
-      .get(accountAlias, day);
-    return row ? row.n : 0;
+    where.push("account_alias = ?");
+    params.push(accountAlias);
   }
-  const row = db
-    .prepare("SELECT COUNT(*) AS n FROM send_logs WHERE mode = 'real' AND substr(created_at, 1, 10) = ?")
-    .get(day);
+  if (action) {
+    where.push("action = ?");
+    params.push(action);
+  }
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM send_logs WHERE ${where.join(" AND ")}`).get(...params);
   return row ? row.n : 0;
+}
+
+/* ---------------- send_accounts（多账号轮流发） ---------------- */
+
+function rowToAccount(row) {
+  if (!row) return null;
+  const today = localDayRange()[0];
+  return {
+    id: row.id,
+    platform: row.platform,
+    slot: row.slot,
+    uid: row.uid || "",
+    nickname: row.nickname || "",
+    alias: row.alias || "",
+    loginStatus: row.login_status,
+    loggedInAt: row.logged_in_at,
+    limitedToday: Boolean(row.limited_at && row.limited_at >= today),
+    limitedAt: row.limited_at,
+    limitedReason: row.limited_reason || "",
+  };
+}
+
+export function listAccounts(platform = "") {
+  const db = getDb();
+  const rows = platform
+    ? db.prepare("SELECT * FROM send_accounts WHERE platform = ? ORDER BY slot").all(platform)
+    : db.prepare("SELECT * FROM send_accounts ORDER BY platform, slot").all();
+  return rows.map(rowToAccount);
+}
+
+export function getAccount(id) {
+  return rowToAccount(getDb().prepare("SELECT * FROM send_accounts WHERE id = ?").get(id));
+}
+
+/** 扫码成功后登记（同一个位置再扫就覆盖成新号） */
+export function upsertAccount({ platform, slot, uid = "", nickname = "", loginStatus = "ok" }) {
+  const db = getDb();
+  const id = `${platform}:${slot}`;
+  const now = new Date().toISOString();
+  const current = db.prepare("SELECT * FROM send_accounts WHERE id = ?").get(id);
+  const sameAccount = current && (!uid || !current.uid || current.uid === uid);
+  db.prepare(
+    `INSERT INTO send_accounts (id, platform, slot, uid, nickname, alias, login_status, logged_in_at, limited_at, limited_reason, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET uid = excluded.uid, nickname = excluded.nickname, alias = excluded.alias,
+       login_status = excluded.login_status, logged_in_at = excluded.logged_in_at,
+       limited_at = excluded.limited_at, limited_reason = excluded.limited_reason, updated_at = excluded.updated_at`,
+  ).run(
+    id,
+    platform,
+    slot,
+    uid || current?.uid || "",
+    nickname || (sameAccount ? current?.nickname : "") || "",
+    sameAccount ? current?.alias || "" : "",
+    loginStatus,
+    loginStatus === "ok" ? now : current?.logged_in_at || null,
+    sameAccount ? current?.limited_at || null : null,
+    sameAccount ? current?.limited_reason || "" : "",
+    current?.created_at || now,
+    now,
+  );
+  return getAccount(id);
+}
+
+export function updateAccount(id, patch = {}) {
+  const db = getDb();
+  const current = db.prepare("SELECT * FROM send_accounts WHERE id = ?").get(id);
+  if (!current) return null;
+  const pick = (k, col) => (patch[k] !== undefined ? patch[k] : current[col]);
+  db.prepare(
+    `UPDATE send_accounts SET alias = ?, nickname = ?, login_status = ?, limited_at = ?, limited_reason = ?, updated_at = ? WHERE id = ?`,
+  ).run(
+    pick("alias", "alias"),
+    pick("nickname", "nickname"),
+    pick("loginStatus", "login_status"),
+    pick("limitedAt", "limited_at"),
+    pick("limitedReason", "limited_reason"),
+    new Date().toISOString(),
+    id,
+  );
+  return getAccount(id);
+}
+
+export function deleteAccount(id) {
+  getDb().prepare("DELETE FROM send_accounts WHERE id = ?").run(id);
+}
+
+/** 回复评论要用的定位信息：作品 ID、xsec_token、评论 ID、评论人 ID */
+export function getLeadReplyTarget(leadId) {
+  const db = getDb();
+  const row = db
+    .prepare(
+      `SELECT l.platform, l.author_uid, l.author_name, l.comment_text,
+              w.platform_work_id, w.work_url, c.platform_comment_id, c.author_uid AS comment_uid
+         FROM leads l
+         LEFT JOIN works w ON w.id = l.work_id
+         LEFT JOIN comments c ON c.id = l.comment_id
+        WHERE l.id = ?`,
+    )
+    .get(leadId);
+  if (!row) return null;
+  let xsecToken = "";
+  try {
+    xsecToken = new URL(row.work_url || "").searchParams.get("xsec_token") || "";
+  } catch {
+    /* 不是网址 */
+  }
+  return {
+    platform: row.platform,
+    workId: row.platform_work_id || "",
+    xsecToken,
+    commentId: row.platform_comment_id || "",
+    authorUid: row.comment_uid || row.author_uid || "",
+    author: row.author_name || "",
+    text: row.comment_text || "",
+  };
 }

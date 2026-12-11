@@ -307,6 +307,28 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 前端打开「平台接入」不自动取码，按已知登录状态显示；用户点「显示二维码」才开始轮询，点「刷新」带 `refresh=1`。
 - 二维码与登录状态不落库，登录态由 dy 的 Chrome 资料目录与 xiaohongshu-mcp 的 `cookies.json` 各自保存在本机，不进仓库。
 
+### 5.2 发信账号与轮流发（`src/engine/accounts.mjs`）
+
+- 每个平台最多 10 个位置（设置 `accountSlots`），位置顺序就是轮换顺序；当前在用的号存在 `currentAccount`。
+- 第 1 个位置沿用原登录（抖音 `~/.dy`、小红书程序目录 `cookies.json`），搜作品、采评论也用它。
+- 第 2 个位置起每个号单独一份登录：抖音 `data/accounts/douyin/slot-N`（传给 dy 的 `DY_STATE_DIR`），小红书 `data/accounts/xhs/slot-N/cookies.json`（`COOKIES_PATH`），端口 `18160+N`。目录可用 `RADAR_ACCOUNTS_DIR` 覆盖。
+- 表 `send_accounts`：`id`(platform:slot)、`platform`、`slot`、`uid`、`nickname`、`alias`、`login_status`(ok/expired/unknown)、`logged_in_at`、`limited_at`、`limited_reason`。
+- `send_logs` 新增 `action`（`dm` 私信 / `reply` 回复评论）；`account_alias` 写 `send_accounts.id`。
+- 动作：抖音 `dm`、`reply`；小红书只有 `reply`（xiaohongshu-mcp 没有私信工具）。
+- 额度：每个号每天私信、回复各自单独算，上限都是 `dailyLimit`（没设或为 0 时按 20）。只算 `mode='real'` 且结果为 sent/uncertain 的条数。
+- 轮换：当前号还能发就用；用满、当天被限流或登录过期就按位置顺序换下一个；同一平台全部用不了时条目进等待列表，过 0 点或登记新号后自动放回队列。
+- 熔断：报限流/验证码时整个队列暂停，该号记 `limited_at` 当天不再轮到；报未登录时该号标 `expired`。
+
+| 接口 | 说明 |
+| --- | --- |
+| `GET /api/login/qr/:platform?slot=N&refresh=1` | 给第 N 个位置取二维码；登录成功写入 `send_accounts` 并返回 `{ ok, loggedIn, account }` |
+| `GET /api/accounts` | 看板数据：`{ limit, platforms: { douyin|xhs: { slots, actions, accounts[{..., used: {dm, reply}, current}] } } }` |
+| `POST /api/accounts/slots` | `{ platform, count }` 改准备登记几个号（1–10） |
+| `PATCH /api/accounts/:id` | `{ alias }` 改备注名 |
+| `POST /api/accounts/:id/check` | 去平台查一次登录是否有效 |
+| `DELETE /api/accounts/:id` | 解除登记；第 2 个号起连本地登录文件一起删 |
+| `POST /api/leads/:id/confirm` | 新增 `action`（dm/reply），默认平台第一个可用动作；所有号额度都满时返回 429 |
+
 ---
 
 ## 六、AI 分片并发筛选流水线规范
@@ -329,7 +351,8 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 - **演练优先**：新安装默认 `dryRun = true`，任何发送动作仅写入 `send_logs(mode='dry')` 并展示执行计划。
 - **二次确认**：界面发信必须经过草稿人工查看/修改与显式点击确认，不提供“未看草稿一键全发”。
-- **节奏与限额**：单账号两次真实发送之间随机等待 `30–90` 秒（可调下限不低于 20 秒），每日上限默认 `20` 条。
+- **节奏与限额**：两次真实发送之间随机等待 `30–90` 秒（可调下限不低于 20 秒）；每个号每天私信、回复评论各自上限默认 `20` 条，用满自动换下一个已登录的号（见 5.2）。
+- **回复评论**：公开可见，仍需逐条人工确认，不做无人值守自动评论。
 - **熔断机制**：适配器返回验证码、频率限制或风控错误码时，队列立即暂停并标红告警，等待人工处理后再恢复。
 
 ---
