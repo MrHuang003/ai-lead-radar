@@ -67,7 +67,8 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
     throw new Error(`${lastError.message.slice(0, 40)}…（TikHub 小红书搜索上游暂时不可用，已重试 ${tries} 次，未扣费，稍后再试）`);
   }
 
-  async searchWorks({ keyword, limit = 20, filters = null, accept = null, onPage = null }) {
+  async searchWorks({ keyword, limit = 20, filters = null, accept = null, onPage = null, maxPages = 10, stopAfterEmpty = 0 }) {
+    let emptyPages = 0; // 连续几页一篇都没收下
     const f = filters || {};
     const target = Math.max(1, Math.min(150, Number(limit) || 20));
     const works = [];
@@ -75,7 +76,7 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
     let searchId = "";
     let sessionId = "";
 
-    for (let page = 1; page <= 10 && works.length < target; page++) {
+    for (let page = 1; page <= Math.min(10, maxPages) && works.length < target; page++) {
       const qs = new URLSearchParams({
         keyword,
         page: String(page),
@@ -125,6 +126,9 @@ export class TikHubXhsAdapter extends BaseSourceAdapter {
         if (works.length >= target) break;
       }
       onPage?.({ platform: "xhs", page, got: list.length, kept: pageKept, dropped: pageDropped });
+      // 连续 N 页一篇都不收（多半已经搜到不相关的补位结果了），不再往后翻
+      emptyPages = pageKept.length ? 0 : emptyPages + 1;
+      if (stopAfterEmpty && emptyPages >= stopAfterEmpty) break;
 
       searchId = String(data?.search_id || searchId || "");
       sessionId = String(data?.search_session_id || data?.session_id || sessionId || "");

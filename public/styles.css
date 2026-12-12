@@ -4391,3 +4391,43 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 #worksTable { min-width: 820px; }
 /* 翻页单独放在工具条最右边，不跟按钮挤在一排里 */
 .list-bar > .tb-pager { margin-left: auto; }
+
+
+/* ---------- 设置 → 基础业务 → 搜索词库（search-profiles.js） ---------- */
+.sp-wrap { margin-top: 18px; }
+.sp-wrap .field-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; font-weight: 500; color: var(--ink); }
+.sp-wrap .field-head small { color: var(--t3); font-size: 11.5px; font-weight: 400; }
+.sp-rule { margin-top: 8px; padding: 9px 12px; border-radius: 12px; font-size: 12px; line-height: 1.75; color: var(--t2); background: color-mix(in srgb, var(--accent) 6%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 22%, transparent); }
+.sp-rule b { color: var(--ink); font-weight: 600; }
+.sp-two { margin-top: 10px; display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 10px; }
+.sp-list { display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 12px; background: color-mix(in srgb, var(--t1, #000) 3.5%, transparent); align-self: start; min-width: 0; }
+.sp-list > button { text-align: left; border: 0; background: transparent; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 12.5px; color: var(--t2); cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.sp-list > button small { color: var(--t3); font-size: 11px; font-weight: 400; }
+.sp-list > button.on { background: var(--bg-elev, #fff); color: var(--accent); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.sp-list > .sp-newbiz { color: var(--accent); flex-direction: row; }
+.sp-newform { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
+.sp-newform input { height: 30px; min-width: 0; font-size: 12.5px; }
+.sp-newbtns { display: flex; gap: 6px; }
+.sp-pane { padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--t1, #000) 3.5%, transparent); min-width: 0; }
+.sp-empty { font-size: 12.5px; color: var(--t3); line-height: 1.7; }
+.sp-pane-h { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.sp-pane-h b { font-size: 14px; color: var(--ink); }
+.sp-sp { flex: 1; }
+.sp-link { border: 0; background: transparent; color: var(--t3); font-size: 12px; cursor: pointer; padding: 0 4px; }
+.sp-link:hover { color: var(--accent); }
+.sp-link.danger:hover { color: var(--crit); }
+.sp-groups { display: flex; flex-direction: column; gap: 12px; }
+.sp-g-h { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: var(--t2); }
+.sp-g-h small { color: var(--t3); font-weight: 400; font-size: 11.5px; }
+.sp-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sp-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 6px 3px 10px; border: 0; border-radius: 999px; font: inherit; font-size: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.sp-chip button { border: 0; background: transparent; color: inherit; opacity: .55; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 2px; }
+.sp-chip button:hover { opacity: 1; }
+.sp-chip.sug { color: var(--t2); background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t3) 55%, transparent); padding-right: 10px; cursor: pointer; }
+.sp-chip.sug:hover { color: var(--accent); }
+.sp-add { width: 84px; min-width: 0; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; border: .5px dashed color-mix(in srgb, var(--t3) 70%, transparent); background: transparent; color: var(--ink); }
+.sp-sugrow { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; color: var(--t3); }
+@media (max-width: 560px) {
+  .sp-two { grid-template-columns: minmax(0, 1fr); }
+  .sp-list { flex-direction: row; flex-wrap: wrap; }
+}

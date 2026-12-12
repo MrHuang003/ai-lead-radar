@@ -146,6 +146,18 @@
                   <label>评论至少
                     <input class="mini-search filter-num" id="fWorkMinComments" type="number" min="0" step="10" value="20" />条
                   </label>
+                  <label title="按「设置 → 基础业务 → 搜索词库」把城市 × 每个行业词挨个搜，够数就停">近义词
+                    <select id="fWorkExpand" class="seg-select">
+                      <option value="1" selected>扩展搜索</option>
+                      <option value="0">只搜原词</option>
+                    </select>
+                  </label>
+                  <label title="城市那一轮搜完还不够数时，再拿每个区县配你输入的行业词去搜，多花几次请求">深挖区县
+                    <select id="fWorkDeep" class="seg-select">
+                      <option value="0" selected>关</option>
+                      <option value="1">开</option>
+                    </select>
+                  </label>
                 </div>
               </div>
               <div class="filter-group">
@@ -583,6 +595,8 @@
                       <div class="bz-out" id="bizOut" aria-live="polite"></div>
                       <textarea id="setBusiness" class="hidden" rows="2" aria-hidden="true" tabindex="-1"></textarea>
                     </div>
+                    <!-- 搜索词库：一项业务 = 城市 + 行业，三组词（地区、行业、排除），由 search-plan.mjs 用来扩词搜索和判断精准 -->
+                    <div class="sp-wrap" id="spBlock"></div>
                   </section>
                 </section>
                 <section class="settings-panel" data-panel="ai">
@@ -1029,6 +1043,7 @@
     <div class="toast hidden" id="toast"></div>
     <div class="undo-toast hidden" id="undoToast" role="status"><span id="undoText"></span><button type="button" id="undoBtn">撤销</button></div>
     <script src="/app.js"></script>
+    <script src="/search-profiles.js"></script>
     <script src="/ai-run.js"></script>
     <script src="/ui-shell.js"></script>
   </body>

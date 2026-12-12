@@ -209,7 +209,7 @@ function openSettingsPanel(panel) {
 // ---------- 搜作品 / 采评论筛选条件（存到服务端设置；快扫、AI 助手、MCP、评论监控共用） ----------
 let collectFiltersApplied = false;
 let collectFiltersSaveTimer = null;
-const FILTER_FIELDS = ["fWorkDays", "fWorkSort", "fWorkType", "fWorkMinComments", "fCommentDays", "fCommentLoc", "fCommentInclude", "fCommentExclude"];
+const FILTER_FIELDS = ["fWorkDays", "fWorkSort", "fWorkType", "fWorkMinComments", "fWorkExpand", "fWorkDeep", "fCommentDays", "fCommentLoc", "fCommentInclude", "fCommentExclude"];
 
 function readWorkFilters() {
   return {
@@ -217,6 +217,8 @@ function readWorkFilters() {
     sortType: $("#fWorkSort")?.value || "0",
     contentType: $("#fWorkType")?.value || "0",
     minComments: Math.max(0, Number($("#fWorkMinComments")?.value) || 0),
+    expand: ($("#fWorkExpand")?.value ?? "1") !== "0",
+    deep: $("#fWorkDeep")?.value === "1",
   };
 }
 
@@ -244,6 +246,19 @@ function filterSummaryParts() {
   if (w.contentType === "1") parts.push("只要视频");
   if (w.contentType === "2") parts.push("只要图文");
   if (w.minComments) parts.push(`评论 ≥ ${w.minComments}`);
+  if (!w.expand) parts.push("只搜原词");
+  else {
+    // 搜索框里的词对上了哪项业务（和后台 search-plan.mjs 同一个认法：开头是地区词，剩下的对得上行业词）
+    const kw = ($("#keywordInput")?.value || "").trim();
+    const prof = (state.settings?.searchProfiles || []).find((p) => {
+      const r = [...p.region].sort((a, b) => b.length - a.length).find((x) => kw.startsWith(x));
+      if (!r) return false;
+      const rest = kw.slice(r.length);
+      return !rest || p.words.some((x) => rest.includes(x) || x.includes(rest));
+    });
+    parts.push(prof ? `按业务：${prof.city}·${prof.industry}（地区 ${prof.region.length} 词 · 行业 ${prof.words.length} 词）` : kw ? "没对上业务，只搜原词" : "扩展搜索");
+    if (w.deep) parts.push("深挖区县");
+  }
   if (c.sinceDays) parts.push(`评论近 ${c.sinceDays} 天`);
   if (c.locations) parts.push(`归属地 ${c.locations}`);
   if (c.includeWords) parts.push(`含 ${c.includeWords}`);
@@ -291,6 +306,8 @@ function applyCollectFilters(saved) {
     fWorkSort: w.sortType ?? "0",
     fWorkType: w.contentType ?? "0",
     fWorkMinComments: w.minComments ?? 0,
+    fWorkExpand: w.expand === false || w.expand === "0" ? "0" : "1",
+    fWorkDeep: w.deep === true || w.deep === "1" ? "1" : "0",
     fCommentDays: c.sinceDays ?? 0,
     fCommentLoc: join(c.locations),
     fCommentInclude: join(c.includeWords),
@@ -325,6 +342,8 @@ function initCollectFilters() {
   for (const id of ["workSearchLimit", "commentLimit"]) {
     $(`#${id}`)?.addEventListener("change", renderFilterSummary);
   }
+  // 搜索框换词时，筛选条上「按业务：…」跟着变
+  $("#keywordInput")?.addEventListener("input", debounce(renderFilterSummary, 250));
   const srcPair = [["#srcDouyin", "#srcXhs"], ["#srcXhs", "#srcDouyin"], ["#setSrcDouyin", "#setSrcXhs"], ["#setSrcXhs", "#setSrcDouyin"]];
   for (const [a, b] of srcPair) {
     $(a)?.addEventListener("change", (event) => {
@@ -2627,6 +2646,7 @@ function fillSettings() {
   });
   renderDyIndicator();
   renderMagpieUi();
+  window.renderSearchProfiles?.();
 }
 
 function renderDyIndicator() {

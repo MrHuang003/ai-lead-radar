@@ -74,6 +74,7 @@ import {
   describeWorkFilters,
   describeCommentFilters,
 } from "./src/engine/collect-filters.mjs";
+import { normalizeProfiles, profilesFromSettings, profileDraft, placesFor } from "./src/engine/search-plan.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -376,7 +377,7 @@ app.get("/api/state", async (_req, res) => {
   }
   const leads = listLeads();
   res.json({
-    settings,
+    settings: { ...settings, searchProfiles: profilesFromSettings(settings) },
     batches: listBatches(),
     counts: {
       leads: leads.length,
@@ -697,7 +698,8 @@ app.post("/api/dy/login", async (_req, res) => {
 });
 
 app.get("/api/settings", (_req, res) => {
-  res.json({ settings: getSettings(), providers: detectProviders(getSettings()) });
+  const settings = getSettings();
+  res.json({ settings: { ...settings, searchProfiles: profilesFromSettings(settings) }, providers: detectProviders(settings) });
 });
 
 app.get("/api/magpie/probe", async (_req, res) => {
@@ -838,6 +840,10 @@ app.post("/api/settings", (req, res) => {
       comment: normalizeCommentFilters(body.collectFilters.comment || {}),
     };
   }
+  if (body.searchProfiles !== undefined) {
+    if (!Array.isArray(body.searchProfiles)) return res.status(400).json({ error: "搜索词库格式不对。" });
+    patch.searchProfiles = normalizeProfiles(body.searchProfiles);
+  }
   if (body.businessFields !== undefined) {
     const src = body.businessFields;
     if (src !== null && (typeof src !== "object" || Array.isArray(src))) return res.status(400).json({ error: "业务情况分栏格式不对。" });
@@ -858,7 +864,50 @@ app.post("/api/settings", (req, res) => {
   }
   if (typeof body.dryRun === "boolean") patch.dryRun = body.dryRun;
   if (typeof body.autoNotifyOnMonitor === "boolean") patch.autoNotifyOnMonitor = body.autoNotifyOnMonitor;
-  res.json({ settings: setSettings(patch), providers: detectProviders(getSettings()) });
+  const saved = setSettings(patch);
+  res.json({ settings: { ...saved, searchProfiles: profilesFromSettings(saved) }, providers: detectProviders(getSettings()) });
+});
+
+// 搜索词库：新建一项业务时带出默认三组词（地区从内置地名表、行业从出厂近义词），只回给前端，用户确认后随设置一起存
+app.post("/api/search-profiles/draft", (req, res) => {
+  const city = String(req.body?.city || "").trim().slice(0, 20);
+  const industry = String(req.body?.industry || "").trim().slice(0, 20);
+  if (!city || !industry) return res.status(400).json({ error: "城市和行业都要填。" });
+  const known = placesFor(city).length > 1;
+  // 别的业务里有同行业的，把它的行业词、排除词复制过来
+  const same = profilesFromSettings(getSettings()).find((p) => p.industry === industry);
+  const draft = profileDraft(city, industry);
+  if (same) Object.assign(draft, { words: [...same.words], exclude: [...same.exclude] });
+  res.json({ profile: draft, knownCity: known, copiedFrom: same ? `${same.city}·${same.industry}` : "" });
+});
+
+// 补词建议：行业词优先用 TikHub 抖音下拉词（真实用户搜过的词），没配 TikHub 就问 AI；地区词问 AI 补本地叫法。只给建议，不改词库
+app.post("/api/search-profiles/suggest", async (req, res) => {
+  const kind = req.body?.kind === "region" ? "region" : "words";
+  const city = String(req.body?.city || "").trim().slice(0, 20);
+  const industry = String(req.body?.industry || "").trim().slice(0, 20);
+  const have = new Set((Array.isArray(req.body?.existing) ? req.body.existing : []).map((w) => String(w).trim()));
+  if (!city || !industry) return res.status(400).json({ error: "城市和行业都要填。" });
+  const clean = (arr) => [...new Set(arr.map((w) => String(w || "").trim()).filter((w) => w.length >= 2 && w.length <= 12 && !have.has(w)))].slice(0, 12);
+  const settings = getSettings();
+  try {
+    if (kind === "words" && String(settings.tikhubApiKey || process.env.TIKHUB_API_KEY || "").trim()) {
+      const tk = getAdapter("tikhub-douyin");
+      const data = await tk.request("/api/v1/douyin/search/fetch_search_suggest", { method: "POST", body: { keyword: city + industry }, timeout: 20_000 });
+      const list = (data?.sug_list || []).map((x) => String(x?.content || "").replace(city, "").trim());
+      const words = clean(list);
+      if (words.length) return res.json({ words, source: "抖音下拉词" });
+    }
+    const prompt =
+      kind === "region"
+        ? `列出「${city}」本地人常用、但不是正式区县名的地名叫法（片区、新区、商圈、乡镇），比如合肥的「滨湖」「政务区」。只输出 JSON，格式 {"words":["词1","词2"]}，最多 10 个，每个 2 到 6 个字，不要解释。已经有的不要重复：${[...have].join("、")}`
+        : `列出做「${industry}」生意时，客户在抖音标题、话题里常用的近义词和细分说法，比如贷款的「助贷」「房贷」「抵押」。只输出 JSON，格式 {"words":["词1","词2"]}，最多 10 个，每个 2 到 6 个字，不要解释。已经有的不要重复：${[...have].join("、")}`;
+    const result = await runChat({ settings, prompt, cwd: root, systemText: "你只输出 JSON，不要输出解释或 Markdown 代码块。" });
+    const json = extractJson(result.text);
+    res.json({ words: clean(Array.isArray(json?.words) ? json.words : []), source: "AI" });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
 });
 
 const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助手。用户会用大白话指挥你操作工作台，你要听懂他的意图，并输出一个 JSON，让前端照着执行动作。
@@ -970,7 +1019,8 @@ const CHAT_STREAM_SYSTEM = `你是「AI 获客雷达」工作台里的操作助�
 - keyword 照抄用户这句话里的关键词，不要换成工作台状态里的行业或之前对话里的词。
 
 可用动作（type 和参数）：
-- search_works：只搜作品入库。参数 keyword（必填）、workLimit（搜几篇，默认按工作台设置，最多 50）。
+- search_works：只搜作品入库。参数 keyword（必填）、workLimit（搜几篇，默认按工作台设置，最多 50）、only（用户明确说「只搜这个词 / 不要扩展」才写 true）。
+  工作台会按「搜索词库」自动把用户说的词排第一、再接这项业务的近义词挨个搜并去重，你不要自己把近义词拆成多个动作，一个 keyword 就够。
 - collect：一步到底，搜作品 → 采评论 → AI 挑客户（前端会先让用户点确认才开跑）。参数 keyword（必填）、workLimit（搜几篇，默认 10，最多 50）、commentLimit（每篇采几条，默认 30）。
 - collect_comments：给作品库里还没采过评论的作品采评论。参数 commentLimit。
 - score：让 AI 把评论池里还没判过的评论挑一遍客户。无参数。

@@ -26,6 +26,9 @@ export function normalizeWorkFilters(raw = {}) {
     sortType, // 0 综合 1 最多点赞 2 最新发布
     contentType, // 0 不限 1 视频 2 图文
     minComments: toInt(raw.minComments, 0, 1_000_000),
+    // 扩展搜索：按搜索词库把城市 × 每个行业词挨个搜（默认开）；深挖区县：还不够数时再拿区县配原行业词（默认关）
+    expand: raw.expand === undefined ? true : raw.expand === true || raw.expand === "1" || raw.expand === 1,
+    deep: raw.deep === true || raw.deep === "1" || raw.deep === 1,
   };
 }
 

@@ -295,6 +295,16 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 各入口取用规则：以 `collectFilters` 为底，请求里带了哪项就覆盖哪项（`resolveWorkFilters` / `resolveCommentFilters`）。覆盖入口：`/api/works/search`、`/api/comments/collect`、`/api/collect`（一步快扫、首页快捷开始，`filters: { work, comment }`）、AI 助手动作（`collect` / `search_works` 可带 `publishDays`、`sortType`、`contentType`、`minComments`、`sinceDays`、`locations`、`includeWords`、`excludeWords`，前端先写进面板并保存再执行）、MCP 工具、评论监控（只用默认筛选）。
 - 通道整体没有归属地时（本地浏览器 `dy`），归属地条件跳过不生效，避免评论全被丢掉。
 
+### 5.0b 搜索词库与扩词搜索（`src/engine/search-plan.mjs`，2026-12-12）
+
+- 设置 `searchProfiles`：`[{ city, industry, region[], words[], exclude[] }]`，一项业务 = 一个城市 + 一个行业，三组词只在同一项里组合；最多 20 项、每组 40 个词。`null` = 没存过，按 `industry` 第一个词猜一项（只回给前端，不写库）。`GET /api/settings`、`GET /api/state`、`POST /api/settings` 都回补好的 `searchProfiles`。
+- 内置地名表 `src/engine/cn-places.json`：从 `china-division@2.7.0`（MIT）抽「城市 → 区县」「省 → 城市」，去掉市/区/县等后缀，约 37KB，不装 npm 包。
+- `POST /api/search-profiles/draft` `{ city, industry }` → `{ profile, knownCity, copiedFrom }`：地区词从地名表带出；行业词先抄别的同行业业务，没有就用出厂近义词；排除词默认 旅游、探店、美食、打卡。只回草稿，前端加进列表后随设置保存。
+- `POST /api/search-profiles/suggest` `{ kind: region|words, city, industry, existing[] }` → `{ words[], source }`：行业词先用 TikHub `/api/v1/douyin/search/fetch_search_suggest`（抖音下拉词），没 Key 或没结果再问 AI；地区词问 AI 补本地叫法。只给建议，不改词库。
+- `POST /api/works/search` 搜法：① 搜索词开头对上某项业务的地区词、剩下部分对上它的行业词 → 用这项业务；对不上就按地名表认地名，只搜原词。② 搜索词清单：原词排第一，`filters.expand`（默认 true）时接「城市 + 每个行业词」，`filters.deep`（默认 false）时再接「区县 + 原行业词」。③ 逐个搜，作品 ID 去重；每篇判断：含排除词丢、没有任一地区词丢、没有任一行业词丢（看标题+作者名），再过时间、评论数筛选。④ 每个词扩词时最多翻 5 页，适配器 `stopAfterEmpty: 2` 连续 2 页零收下就换下一个词；够数就停。⑤ 结果多 `target`、`short`（不够数）、`profile`、`queries[{ q, kind, added, dup, irrelevant, filtered, error }]`、`searchedQueries`、`plannedQueries`、`dropped{ duplicate, irrelevant, filtered }`。不够数不凑。
+- TikHub 适配器 `searchWorks` 新参数 `maxPages`、`stopAfterEmpty`，组合通道照传。
+- AI 助手 `search_works` / `collect` 可带 `only: true`（用户说只搜这个词）→ 这次 `expand: false`；不够数时助手报实际篇数并给「放宽到近 30 天 / 打开深挖区县 / 就这些，采评论」按钮。
+
 ### 5.1 扫码登录接口（`lib/qr-login.mjs`）
 
 界面只显示二维码，后台取码，不弹浏览器窗口；前端每 3–4 秒轮询，返回 `loggedIn` 即收起二维码。

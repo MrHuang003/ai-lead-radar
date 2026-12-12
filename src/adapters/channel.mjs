@@ -38,13 +38,13 @@ export class ChannelAdapter extends BaseSourceAdapter {
     };
   }
 
-  async searchWorks({ keyword, limit = 20, filters = null, accept = null, log = null, onPage = null, onMemberDone = null }) {
+  async searchWorks({ keyword, limit = 20, filters = null, accept = null, log = null, onPage = null, onMemberDone = null, maxPages = 10, stopAfterEmpty = 0 }) {
     const results = await Promise.all(
       this.members.map(async (m) => {
         const a = this.resolve(m.adapterId);
         if (!a) return { m, works: [], error: "适配器未注册" };
         try {
-          const works = await a.searchWorks({ keyword, limit, filters, accept, onPage });
+          const works = await a.searchWorks({ keyword, limit, filters, accept, onPage, maxPages, stopAfterEmpty });
           onMemberDone?.({ platform: m.platform, works });
           return { m, works };
         } catch (error) {

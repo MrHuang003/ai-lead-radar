@@ -11,6 +11,7 @@ import {
   describeWorkFilters,
   describeCommentFilters,
 } from "../engine/collect-filters.mjs";
+import { buildSearchPlan, makeRelevance, profilesFromSettings } from "../engine/search-plan.mjs";
 import { initFeed, pushFeed, bump, setLane, clip } from "../engine/job-feed.mjs";
 
 /** 过程流里一篇作品的精简卡片 */
@@ -92,8 +93,13 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     if (!keyword) return res.status(400).json({ error: "请填写搜索关键词。" });
     const adapterId = String(req.body?.adapterId || "local");
     const limit = Math.max(1, Math.min(150, Number(req.body?.limit) || 20));
-    const filters = resolveWorkFilters(req.body?.filters, getSettings());
-    const accept = makeWorkPredicate(filters);
+    const settings = getSettings();
+    const filters = resolveWorkFilters(req.body?.filters, settings);
+    // 搜索词库：认业务、排搜索词、判精准（见 src/engine/search-plan.mjs）
+    const plan = buildSearchPlan({ keyword, profiles: profilesFromSettings(settings), expand: filters.expand, deep: filters.deep });
+    const relevant = makeRelevance(plan);
+    const basePass = makeWorkPredicate(filters);
+    const keptIds = new Set(); // 前面的搜索词已经收下的作品，后面再搜到算重复
     const adapter = getAdapter(adapterId);
     if (!adapter || !adapter.capabilities.searchWorks) {
       return res.status(400).json({ error: `适配器 ${adapterId} 不支持作品搜索。` });
@@ -107,7 +113,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const onPage = ({ platform, page, got, kept, dropped }) => {
       if (job.cancelRequested) throw new Error("已停止");
       const p = platform || lanePlatforms[0];
-      setLane(job, p, { page, hits: (job.lanes[p]?.hits || 0) + kept.length, paged: true });
+      setLane(job, p, { page: (job.lanes[p]?.page || 0) + 1, hits: (job.lanes[p]?.hits || 0) + kept.length, paged: true });
       bump(job, "pages");
       bump(job, "seen", got);
       bump(job, "kept", kept.length);
@@ -129,24 +135,83 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         if (!isTikHub && (filters.sortType !== "0" || filters.contentType !== "0")) {
           logJob(job, "提示：排序和内容类型只有 TikHub 通道支持，这条通道按平台默认结果返回");
         }
-        const raw = await adapter.searchWorks({ keyword, limit, filters, accept, onPage, onMemberDone, log: (m) => logJob(job, m) });
-        // 本地浏览器通道一次返回全部，没有分页回报：结果回来后依次放进过程流
-        for (const w of raw) {
-          if (pushedIds.has(w.id)) continue;
-          const p = w.platform || lanePlatforms[0];
-          const ok = accept(w);
-          bump(job, "seen");
-          bump(job, ok ? "kept" : "dropped");
-          if (ok) pushFeed(job, "work", workCard(w));
-          if (!job.lanes[p]?.paged) setLane(job, p, { hits: (job.lanes[p]?.hits || 0) + (ok ? 1 : 0) });
+        if (plan.matched) {
+          logJob(job, `按业务「${plan.profileName}」判断：地区词 ${plan.region.length} 个、行业词 ${plan.words.length} 个、排除词 ${plan.exclude.length} 个；要搜 ${plan.queries.length} 个词，够数就停`);
+        } else if (plan.region.length || plan.words.length) {
+          logJob(job, `搜索词库里没有对上的业务，只搜原词，按「${[plan.region[0], plan.words[0]].filter(Boolean).join(" + ")}」判断精准`);
+        }
+        const works = [];
+        const perQuery = [];
+        const total = { seen: 0, dup: 0, region: 0, industry: 0, exclude: 0, filtered: 0 };
+        let anyPublishedAt = false;
+        for (const { q, kind } of plan.queries) {
+          if (works.length >= limit || job.cancelRequested) break;
+          const st = { q, kind, added: 0, dup: 0, irrelevant: 0, filtered: 0, error: "" };
+          const qKept = [];
+          // 分类一篇作品：只在第一次看到时记数
+          const judge = (w) => {
+            total.seen += 1;
+            if (w.publishedAt) anyPublishedAt = true;
+            if (keptIds.has(w.id)) return (st.dup += 1, total.dup += 1, false);
+            const r = relevant(w);
+            if (r !== "ok") return (st.irrelevant += 1, total[r] += 1, false);
+            if (!basePass(w)) return (st.filtered += 1, total.filtered += 1, false);
+            return true;
+          };
+          const adapterAccept = (w) => {
+            const ok = judge(w);
+            if (ok) qKept.push(w);
+            return ok;
+          };
+          let raw = [];
+          try {
+            raw = await adapter.searchWorks({
+              keyword: q,
+              limit: limit - works.length,
+              filters,
+              accept: adapterAccept,
+              onPage,
+              onMemberDone,
+              maxPages: plan.queries.length > 1 ? 5 : 10,
+              stopAfterEmpty: 2,
+              log: (m) => logJob(job, m),
+            });
+          } catch (error) {
+            if (job.cancelRequested) break;
+            st.error = clip(error.message, 60);
+            if (plan.queries.length === 1) throw error;
+          }
+          // 本地浏览器通道一次返回全部、不走 accept：在这里补判，并依次放进过程流
+          for (const w of raw) {
+            if (pushedIds.has(w.id)) continue;
+            const p = w.platform || lanePlatforms[0];
+            const ok = adapterAccept(w);
+            bump(job, "seen");
+            bump(job, ok ? "kept" : "dropped");
+            if (ok) {
+              pushedIds.add(w.id);
+              pushFeed(job, "work", workCard(w));
+            }
+            if (!job.lanes[p]?.paged) setLane(job, p, { hits: (job.lanes[p]?.hits || 0) + (ok ? 1 : 0) });
+          }
+          for (const w of qKept) {
+            if (works.length >= limit) break;
+            keptIds.add(w.id);
+            works.push(w);
+            st.added += 1;
+          }
+          perQuery.push(st);
+          logJob(job, `「${q}」${kind === "原词" ? "" : `（${kind}）`}：新增 ${st.added} 篇，重复 ${st.dup}，不相关 ${st.irrelevant}，不符合筛选 ${st.filtered}${st.error ? `，出错：${st.error}` : ""}；累计 ${works.length}/${limit}`);
         }
         for (const p of lanePlatforms) if (job.lanes[p]?.status === "running") setLane(job, p, { status: "done" });
-        const works = raw.filter(accept);
-        if (hasWorkLocalFilter(filters) && raw.length && !raw.some((w) => w.publishedAt) && filters.publishDays) {
+        if (hasWorkLocalFilter(filters) && total.seen && !anyPublishedAt && filters.publishDays) {
           logJob(job, "提示：这条通道拿不到发布时间，「发布时间」筛选没生效");
         }
-        if (!works.length && raw.length) {
-          throw new Error(`搜到 ${raw.length} 篇，但都不符合筛选条件（${desc}）。放宽发布时间或最少评论数再试。`);
+        const irrelevant = total.region + total.industry + total.exclude;
+        if (!works.length && total.seen) {
+          throw new Error(
+            `搜到 ${total.seen} 篇，没有符合条件的：不相关 ${irrelevant} 篇（缺地区词 ${total.region}、缺行业词 ${total.industry}、含排除词 ${total.exclude}），不符合筛选 ${total.filtered} 篇${desc ? `（${desc}）` : ""}。没拿不相关的凑数。`,
+          );
         }
         if (!works.length) {
           const hint =
@@ -165,8 +230,21 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
         }
         const ids = upsertWorks(works);
         job.counters.saved = ids.length;
-        logJob(job, `作品已入库：共 ${ids.length} 篇（可勾选后进入评论采集）`, 95);
-        finishJob(job, { keyword, adapterId, count: ids.length, workIds: ids });
+        const short = ids.length < limit;
+        logJob(job, `作品已入库：共 ${ids.length} 篇${short ? `（要 ${limit} 篇，精准的只有这么多，没拿不相关的凑数）` : ""}`, 95);
+        finishJob(job, {
+          keyword,
+          adapterId,
+          count: ids.length,
+          workIds: ids,
+          target: limit,
+          short,
+          profile: plan.profileName,
+          queries: perQuery,
+          searchedQueries: perQuery.length,
+          plannedQueries: plan.queries.length,
+          dropped: { duplicate: total.dup, irrelevant, filtered: total.filtered },
+        });
       } catch (error) {
         failJob(job, error);
       }

@@ -44,8 +44,10 @@ export const DEFAULT_SETTINGS = {
   // 每个平台当前在用的号（send_accounts.id），发满自动换下一个
   currentAccount: { douyin: "", xhs: "" },
   // 搜作品 / 采评论默认筛选：作品页面板、一步快扫、AI 助手、MCP、评论监控共用
+  // 搜索词库：[{ city, industry, region[], words[], exclude[] }]；null = 还没存过（按行业关键词先猜一项）
+  searchProfiles: null,
   collectFilters: {
-    work: { publishDays: 90, sortType: "0", contentType: "0", minComments: 20 },
+    work: { publishDays: 90, sortType: "0", contentType: "0", minComments: 20, expand: true, deep: false },
     comment: { sinceDays: 0, locations: [], includeWords: [], excludeWords: [] },
   },
 };

@@ -102,7 +102,8 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     }
   }
 
-  async searchWorks({ keyword, limit = 20, filters = null, accept = null, onPage = null }) {
+  async searchWorks({ keyword, limit = 20, filters = null, accept = null, onPage = null, maxPages = 10, stopAfterEmpty = 0 }) {
+    let emptyPages = 0; // 连续几页一篇都没收下
     const f = filters || {};
     const target = Math.max(1, Math.min(150, Number(limit) || 20));
     const works = [];
@@ -111,7 +112,7 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
     let searchId = "";
     let backtrace = "";
 
-    for (let page = 0; page < 10 && works.length < target; page++) {
+    for (let page = 0; page < Math.min(10, maxPages) && works.length < target; page++) {
       const body = {
         keyword,
         cursor,
@@ -170,6 +171,9 @@ export class TikHubDouyinAdapter extends BaseSourceAdapter {
         if (works.length >= target) break;
       }
       onPage?.({ platform: "douyin", page: page + 1, got: list.length, kept: pageKept, dropped: pageDropped });
+      // 连续 N 页一篇都不收（多半已经搜到不相关的补位结果了），不再往后翻
+      emptyPages = pageKept.length ? 0 : emptyPages + 1;
+      if (stopAfterEmpty && emptyPages >= stopAfterEmpty) break;
 
       const config = data?.business_config || {};
       const nextPage = config.next_page || {};
