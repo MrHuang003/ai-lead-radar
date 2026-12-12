@@ -60,12 +60,14 @@ function feedNode(item) {
       <div class="m"><div class="who"><b>${escapeHtml(item.who || "匿名")}</b>${escapeHtml(item.loc || "")}</div>${escapeHtml(item.text)}</div>`;
     setTimeout(() => {
       div.classList.remove("scan");
-      div.classList.add(item.hit ? "hit" : "drop");
-      div.insertAdjacentHTML(
-        "beforeend",
-        item.hit ? `<span class="badge biz sc">意向 ${Number(item.score) || 0}</span>` : '<span class="badge mute sc">不是客户</span>',
-      );
-    }, prefersReducedMotion() ? 0 : 380);
+      if (item.hit) {
+        div.classList.add("hit");
+        div.insertAdjacentHTML("beforeend", `<span class="badge biz sc">意向 ${Number(item.score) || 0}</span>`);
+      } else {
+        div.classList.add("drop");
+        div.insertAdjacentHTML("beforeend", '<span class="badge mute sc">不是客户</span>');
+      }
+    }, prefersReducedMotion() ? 0 : 500);
   }
   return div;
 }
@@ -245,6 +247,7 @@ const RunPanel = (() => {
         [job.provider || "—", "打分的 AI"],
       ]);
       cur.progress[2] = ch.total ? (ch.done + ch.failed) / ch.total : (job.percent || 0) / 100;
+
     }
     $("#runLanes").innerHTML = laneHtml(job, step);
     fit();

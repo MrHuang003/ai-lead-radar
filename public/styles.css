@@ -4453,3 +4453,41 @@ html.theme-dark .undo-toast button { color: var(--accent); }
   #collectFilters .filter-group:first-child { padding: 10px 0; }
   #collectFilters .filter-group + .filter-group { border-left: 0; border-top: .5px solid var(--m-line); }
 }
+
+/* AI 筛选动画：评论扫描后亮起来或划掉 */
+.run .cm.scan::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 30%, color-mix(in srgb, var(--accent) 15%, transparent) 50%, transparent 70%);
+  background-size: 200% 100%;
+  animation: judgeScan 0.8s linear infinite;
+}
+@keyframes judgeScan {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.run .cm.hit {
+  box-shadow: var(--shadow-card), inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 50%, transparent);
+  animation: hitPop 0.4s var(--ease-spring);
+}
+@keyframes hitPop {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.02); }
+  100% { transform: scale(1); }
+}
+.run .cm.drop {
+  opacity: .4;
+  position: relative;
+}
+.run .cm.drop .m {
+  text-decoration: line-through;
+  text-decoration-color: var(--t2);
+}
+.run .cm.drop .badge {
+  animation: dropFade 0.3s ease-out;
+}
+@keyframes dropFade {
+  from { opacity: 0; transform: translateX(10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
