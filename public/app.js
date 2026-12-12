@@ -914,15 +914,18 @@ function renderScoreModels(models = scoreUi.models) {
   });
   moveThumb(seg, ".thumb", "button.on", true);
   $("#scoreModelsBody").classList.toggle("off", !scoreUi.multi);
+  if (!scoreUi.multi) setScoreDd(false);
 
   const picked = scoreUi.picked;
-  $("#scoreModelChips").innerHTML = [0, 1, 2]
-    .map((i) =>
-      picked[i]
-        ? `<span class="sb-chip" title="${escapeHtml(picked[i])}">${vendorBadge(picked[i])}${escapeHtml(modelShort(picked[i]))}<button type="button" data-score-unpick="${escapeHtml(picked[i])}" title="去掉" aria-label="去掉 ${escapeHtml(modelShort(picked[i]))}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></span>`
-        : `<span class="sb-chip empty">空位</span>`,
+  $("#scoreModelChips").innerHTML = picked
+    .slice(0, 3)
+    .map(
+      (m) =>
+        `<span class="sb-chip" title="${escapeHtml(m)}">${vendorBadge(m)}<span class="nm">${escapeHtml(modelShort(m))}</span><button type="button" data-score-unpick="${escapeHtml(m)}" title="去掉" aria-label="去掉 ${escapeHtml(modelShort(m))}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></span>`,
     )
     .join("");
+  $("#scoreModelDd").classList.toggle("has-picked", picked.length > 0);
+  $("#scoreModelCount").textContent = picked.length ? `已选 ${Math.min(picked.length, 3)}/3` : "";
 
   const q = scoreUi.query.trim().toLowerCase();
   const byVendor = new Map();
@@ -972,6 +975,14 @@ function onScoreModelsChanged() {
   saveSettings({ silent: true });
 }
 
+function setScoreDd(open) {
+  const dd = $("#scoreModelDd");
+  if (!dd || dd.classList.contains("open") === open) return;
+  dd.classList.toggle("open", open);
+  $("#scoreModelTrigger").setAttribute("aria-expanded", String(open));
+  if (open) $("#scoreModelSearch").focus();
+}
+
 function bindScoreModels() {
   const block = $("#scoreModelsBlock");
   if (!block) return;
@@ -997,7 +1008,28 @@ function bindScoreModels() {
       else if (scoreUi.picked.length < 3) scoreUi.picked.push(m);
       return onScoreModelsChanged();
     }
+    if (event.target.closest("#scoreModelTrigger")) setScoreDd(!$("#scoreModelDd").classList.contains("open"));
   });
+  $("#scoreModelTrigger").addEventListener("keydown", (event) => {
+    if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+    event.preventDefault();
+    setScoreDd(!$("#scoreModelDd").classList.contains("open"));
+  });
+  document.addEventListener("click", (event) => {
+    // 勾选后清单会重画，点中的按钮已脱离页面，所以用事件路径判断
+    if (!event.composedPath().includes($("#scoreModelDd"))) setScoreDd(false);
+  });
+  // 捕获阶段拦下 Esc：只收起下拉，不关设置弹窗
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || !$("#scoreModelDd").classList.contains("open")) return;
+      event.stopPropagation();
+      setScoreDd(false);
+      $("#scoreModelTrigger").focus();
+    },
+    true,
+  );
   // 搜索框不以 set 开头，不会触发设置自动保存
   $("#scoreModelSearch").addEventListener("input", (event) => {
     scoreUi.query = event.target.value;

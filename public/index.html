@@ -639,9 +639,18 @@
                       </div>
                       <div class="sm-collapse off" id="scoreModelsBody">
                         <div>
-                          <div class="sb-chips" id="scoreModelChips"></div>
-                          <input class="sb-search" id="scoreModelSearch" type="text" placeholder="筛选模型，如 glm" autocomplete="off" spellcheck="false" />
-                          <div class="sb-list" id="scoreModelList"></div>
+                          <div class="sm-dd" id="scoreModelDd">
+                            <div class="sm-dd-trigger" id="scoreModelTrigger" role="button" tabindex="0" aria-expanded="false" aria-controls="scoreModelPop">
+                              <div class="sb-chips" id="scoreModelChips"></div>
+                              <span class="sm-dd-ph">点这里勾 2–3 个模型</span>
+                              <span class="sm-dd-count" id="scoreModelCount"></span>
+                              <svg class="sm-dd-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <div class="sm-dd-pop" id="scoreModelPop">
+                              <input class="sb-search" id="scoreModelSearch" type="text" placeholder="筛选模型，如 glm" autocomplete="off" spellcheck="false" />
+                              <div class="sb-list" id="scoreModelList"></div>
+                            </div>
+                          </div>
                           <p class="sm-rule">每批评论同时发给勾选的模型，<em>过半数给到 55 分以上才算客户</em>，分数取它们的平均；理由和私信稿用给分最高那个的。最多勾 3 个，勾了几个就多用几倍订阅额度。</p>
                         </div>
                       </div>
