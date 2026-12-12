@@ -578,7 +578,9 @@ app.post("/api/leads/:id/open-profile", async (req, res) => {
   const target = lead.secUid || lead.profileUrl;
   if (!target) return res.status(400).json({ error: "这条记录没有主页信息。" });
   try {
+    await ensureHiddenDyBrowser(accountRuntime("douyin", 1).home);
     await openProfile(target);
+    await showDyWindow(accountRuntime("douyin", 1).home);
     res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ error: error.message });

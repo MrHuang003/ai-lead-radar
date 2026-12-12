@@ -2454,7 +2454,7 @@ async function followQueue(itemId) {
         if (lead) {
           try {
             await api(`/api/leads/${lead.id}/open-profile`, { method: "POST" });
-            toast("已打开对方主页，点一下「私信」再回来重试");
+            toast("主页窗口已显示：点头像旁的「私信/发消息」，只点开窗口不用发内容，再回来重试");
           } catch (error) {
             toast(error.message, "error");
           }
