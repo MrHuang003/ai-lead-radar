@@ -339,8 +339,19 @@ function initCollectFilters() {
     el.addEventListener("change", () => saveCollectFilters());
     el.addEventListener("input", () => saveCollectFilters());
   }
+  // 搜作品数、每篇评论：选了就记在本机，下次打开照旧
   for (const id of ["workSearchLimit", "commentLimit"]) {
-    $(`#${id}`)?.addEventListener("change", renderFilterSummary);
+    const el = $(`#${id}`);
+    if (!el) continue;
+    const saved = uiStore.get(`aiLead.${id}`);
+    if (saved && [...el.options].some((o) => o.value === saved)) {
+      el.value = saved;
+      syncSelectLabel(el);
+    }
+    el.addEventListener("change", () => {
+      uiStore.set(`aiLead.${id}`, el.value);
+      renderFilterSummary();
+    });
   }
   // 搜索框换词时，筛选条上「按业务：…」跟着变
   $("#keywordInput")?.addEventListener("input", debounce(renderFilterSummary, 250));
@@ -352,6 +363,8 @@ function initCollectFilters() {
         return;
       }
       renderFilterSummary();
+      // 筛选条里改的通道马上存成默认（和「平台接入」里的同一份），关了再开不回退
+      if (a === "#srcDouyin" || a === "#srcXhs") savePanelSources();
     });
   }
   // 摘要行本身不能点（免得把标签当按钮）；只有「修改」按钮负责展开收起
@@ -374,6 +387,22 @@ function initCollectFilters() {
     requestAnimationFrame(() => $$("#collectFilters .seg[data-for]").forEach((seg) => moveThumb(seg, ".thumb", ".on", true)));
   });
   renderFilterSummary();
+}
+
+const uiStore = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+};
+
+async function savePanelSources() {
+  const src = panelSources();
+  try {
+    const { settings } = await api("/api/settings", { method: "POST", body: { searchSources: src } });
+    if (settings) state.settings = settings;
+    else state.settings = { ...(state.settings || {}), searchSources: src };
+  } catch (error) {
+    toast(`通道没保存上：${error.message}`, "error");
+  }
 }
 
 /** AI 助手动作里带的筛选参数，写进面板并保存 */
