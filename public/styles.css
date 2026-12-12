@@ -4431,3 +4431,25 @@ html.theme-dark .undo-toast button { color: var(--accent); }
   .sp-two { grid-template-columns: minmax(0, 1fr); }
   .sp-list { flex-direction: row; flex-wrap: wrap; }
 }
+
+/* 筛选条按步骤分组（通道 / 搜作品时 / 采评论时）：三组上下排，每组一行，标题在左、选项横排，放不下才换行 */
+#collectFilters .filter-body { grid-template-columns: 1fr; padding: 8px 0 10px; }
+#collectFilters .filter-group,
+#collectFilters .filter-group:first-child { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: start; gap: 0 10px; padding: 7px 0; border-left: 0; }
+#collectFilters .filter-group + .filter-group { border-left: 0; border-top: .5px solid var(--m-line); }
+#collectFilters .filter-title { margin: 0; line-height: 28px; }
+#collectFilters .filter-row,
+#collectFilters .filter-row.two { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+#collectFilters .filter-row label { flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; min-height: 28px; }
+#collectFilters .seg { flex-wrap: nowrap; }
+#collectFilters .filter-num { width: 60px; min-width: 0; padding: 3px 8px; height: 28px; }
+#collectFilters .filter-text { width: 150px; height: 28px; padding: 3px 10px; }
+#collectFilters .filter-note,
+#collectFilters .filter-foot { margin-top: 6px; padding-top: 6px; }
+@media (max-width: 560px) {
+  #collectFilters .filter-group,
+  #collectFilters .filter-group:first-child { grid-template-columns: 1fr; gap: 4px; }
+  #collectFilters .filter-title { line-height: 1.4; }
+  #collectFilters .filter-row label { white-space: normal; flex-wrap: wrap; }
+  #collectFilters .seg { flex-wrap: wrap; }
+}

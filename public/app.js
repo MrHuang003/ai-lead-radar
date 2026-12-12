@@ -234,13 +234,13 @@ function readCommentFilters() {
 function filterSummaryParts() {
   const w = readWorkFilters();
   const c = readCommentFilters();
-  const parts = [sourcesLabel(panelSources()), `搜 ${panelWorkLimit()} 篇`, `每篇 ${panelCommentLimit()} 条`];
+  const parts = [sourcesLabel(panelSources()), `搜 ${panelWorkLimit()} 篇`];
   if (w.publishDays) parts.push(`作品近 ${w.publishDays} 天`);
   if (w.sortType === "1") parts.push("按点赞");
   if (w.sortType === "2") parts.push("按最新");
   if (w.contentType === "1") parts.push("只要视频");
   if (w.contentType === "2") parts.push("只要图文");
-  if (w.minComments) parts.push(`评论 ≥ ${w.minComments}`);
+  if (w.minComments) parts.push(`作品评论 ≥ ${w.minComments}`);
   if (!w.expand) parts.push("只搜原词");
   else {
     // 搜索框里的词对上了哪项业务（和后台 search-plan.mjs 同一个认法：开头是地区词，剩下的对得上行业词）
@@ -254,6 +254,7 @@ function filterSummaryParts() {
     parts.push(prof ? `按业务：${prof.city}·${prof.industry}（地区 ${prof.region.length} 词 · 行业 ${prof.words.length} 词）` : kw ? "没对上业务，只搜原词" : "扩展搜索");
     if (w.deep) parts.push("深挖区县");
   }
+  parts.push(`每篇采 ${panelCommentLimit()} 条`);
   if (c.sinceDays) parts.push(`评论近 ${c.sinceDays} 天`);
   if (c.locations) parts.push(`归属地 ${c.locations}`);
   if (c.includeWords) parts.push(`含 ${c.includeWords}`);
