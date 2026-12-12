@@ -4277,12 +4277,6 @@ html.theme-dark #view-works .search-bar input { background: color-mix(in srgb, #
 .pager button.on { background: var(--accent); color: #fff; cursor: default; }
 .pager button:disabled { opacity: .3; cursor: default; }
 .pager-gap { padding: 0 4px; color: var(--t3); }
-.sel-bar { position: sticky; bottom: 14px; z-index: 6; display: flex; align-items: center; gap: 10px; margin: 12px auto 0; width: min(520px, 100%); padding: 9px 10px 9px 16px; border-radius: 16px; background: var(--ink); color: var(--card); font-size: 13px; box-shadow: 0 14px 36px rgba(0, 0, 0, .28); animation: selBarIn .3s var(--ease-out); }
-.sel-bar.hidden { display: none; }
-.sel-bar-sp { flex: 1; }
-.sel-bar .ghost-btn { color: var(--card); border-color: color-mix(in srgb, var(--card) 35%, transparent); }
-.sel-bar .ghost-btn:hover { background: color-mix(in srgb, var(--card) 12%, transparent); }
-@keyframes selBarIn { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.98); } }
 .danger-btn { border: 0; border-radius: var(--r-ctrl); background: var(--crit); color: #fff; font-weight: 500; cursor: pointer; transition: transform .28s var(--ease-spring), opacity .16s; }
 .danger-btn.small { padding: 8px 16px; font-size: 13px; }
 .danger-btn:active { transform: scale(.96); }
@@ -4300,7 +4294,7 @@ td > .row-lock:first-child { margin-left: 0; }
 .undo-toast button.hidden { display: none; }
 html.theme-dark .undo-toast button { color: var(--accent); }
 @keyframes undoIn { from { opacity: 0; transform: translate3d(-50%, 10px, 0); } }
-@media (prefers-reduced-motion: reduce) { .sel-bar, .undo-toast, .data-table tbody tr.row-gone { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .undo-toast, .data-table tbody tr.row-gone { animation: none; } }
 
 /* 设置 → 平台接入：「测连通」收进 API Key 那一行，跟输入框右边对齐，不再单独挂在卡片外 */
 .modal-settings .field-with-btn > label:first-child { flex: 0 0 32%; min-width: 0; font-size: 13px; color: var(--ink); line-height: 1.4; }
@@ -4339,3 +4333,48 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 @keyframes aiPanelIn { from { opacity: 0; transform: translate3d(12px, 0, 0); } }
 @media (max-width: 430px) { .ai-open-btn span { display: none; } .ai-open-btn { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) { .app.ai-collapsed .ai-open-btn, .app:not(.ai-collapsed) .ai-panel { animation: none; } }
+
+/* 方案 A：评论池、作品库、客户库的工具条吸在顶栏下面；翻页和删除都在这条上，不用滚到底 */
+.list-bar { position: sticky; top: 72px; z-index: 20; margin: 14px 0; padding: 8px 10px; border-radius: var(--r-card); background: color-mix(in srgb, var(--card) 86%, transparent); backdrop-filter: blur(18px) saturate(170%); -webkit-backdrop-filter: blur(18px) saturate(170%); box-shadow: var(--shadow-card); min-height: 52px; transition: background-color .2s ease; }
+@media (max-width: 720px) { .list-bar { top: 66px; } }
+.tb-pager { display: inline-flex; align-items: center; gap: 2px; flex: none; font-size: 12.5px; color: var(--t2); white-space: nowrap; }
+.tb-pager:empty { display: none; }
+.tb-pager .pg-info { margin-right: 4px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tb-pager .pg-total { color: var(--t2); }
+.tb-pager button { width: 30px; height: 30px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); font-size: 17px; line-height: 1; cursor: pointer; transition: background-color .16s ease, transform .28s var(--ease-spring); }
+.tb-pager button:hover:not(:disabled) { background: color-mix(in srgb, var(--t1) 7%, transparent); }
+.tb-pager button:active:not(:disabled) { transform: scale(.9); }
+.tb-pager button:disabled { opacity: .3; cursor: default; }
+/* 勾选后工具条原地变成「✕ 已选 N 条 · 全选这一页 · 删除」 */
+.sel-strip { display: none; align-items: center; gap: 8px; flex: 1 1 100%; min-width: 0; }
+.list-bar.has-sel { background: color-mix(in srgb, var(--accent) 9%, var(--card)); }
+.list-bar.has-sel > :not(.sel-strip) { display: none !important; }
+.list-bar.has-sel > .sel-strip { display: flex; animation: selStripIn .22s var(--ease-out); }
+@keyframes selStripIn { from { opacity: 0; transform: translate3d(0, -3px, 0); } }
+.sel-strip .sel-x { width: 30px; height: 30px; flex: none; }
+.sel-strip .sel-count { font-size: 13.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.sel-strip .sel-sp { flex: 1; }
+/* 每行右边的小垃圾桶：鼠标放到这一行才出来 */
+.row-del-cell { text-align: right; padding-right: 8px !important; }
+.row-del { width: 28px; height: 28px; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--t3); cursor: pointer; opacity: 0; transition: opacity .15s ease, background-color .15s ease, color .15s ease; }
+.data-table tbody tr:hover .row-del, .row-del:focus-visible { opacity: 1; }
+.row-del:hover { color: var(--crit); background: color-mix(in srgb, var(--crit) 10%, transparent); }
+@media (hover: none) { .row-del { opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .list-bar.has-sel > .sel-strip { animation: none; } }
+/* 屏幕不够宽时：分类和按钮各排成一行、左右滑，工具条不再折成好几行把屏幕占掉；翻页钉在这一行最右边 */
+@media (max-width: 1100px) {
+  .list-bar { gap: 8px; }
+  .list-bar > .chips { flex: 1 1 100%; }
+  .list-bar > .chips, .list-bar > .works-actions { min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .list-bar > .chips::-webkit-scrollbar, .list-bar > .works-actions::-webkit-scrollbar { display: none; }
+  .list-bar > .chips > *, .list-bar > .works-actions > * { flex: none; }
+  .list-bar > .works-actions { justify-content: flex-start; }
+  .list-bar .mini-search { width: 160px; }
+  .list-bar > .works-actions { flex: 1 1 0; }
+}
+
+/* 加了勾选列和删除列后，评论、作品表最窄也要留够内容列的宽度；屏幕更窄时表格在框里左右滑 */
+#view-comments .data-table { min-width: 900px; }
+#worksTable { min-width: 820px; }
+/* 翻页单独放在工具条最右边，不跟按钮挤在一排里 */
+.list-bar > .tb-pager { margin-left: auto; }

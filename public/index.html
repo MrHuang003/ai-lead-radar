@@ -220,7 +220,7 @@
             <div class="progress-log" id="progressLog"></div>
           </div>
 
-          <div class="toolbar works-toolbar">
+          <div class="toolbar works-toolbar list-bar" id="worksToolbar">
             <div class="chips" id="workSyncFilters">
               <button class="chip active" data-synced="">全部作品</button>
               <button class="chip" data-synced="no">待采评论</button>
@@ -235,9 +235,16 @@
             </div>
             <div class="works-actions">
               <input class="mini-search" id="workFilterInput" type="search" placeholder="筛选作品标题或关键词" />
-              <button class="primary-btn small" id="collectSelectedBtn">采集已选（<span id="selectedWorkCount">0</span>）评论</button>
               <button class="ghost-btn small hidden" id="retryFailedWorksBtn">重试失败作品</button>
-              <button class="ghost-btn small danger-ghost" id="deleteSelectedWorksBtn" type="button" disabled title="删掉勾选的作品和它底下的评论；有客户的作品不删，10 分钟内可撤销">删除已选</button>
+            </div>
+            <div class="tb-pager" id="worksPagerTop"></div>
+            <div class="sel-strip" id="worksSelBar" role="region" aria-label="已选">
+              <button class="icon-btn sel-x" type="button" id="worksSelCancel" title="取消选择" aria-label="取消选择"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+              <b class="sel-count">已选 <span id="selectedWorkCount">0</span> 个作品</b>
+              <span class="sel-sp"></span>
+              <button class="ghost-btn small" type="button" id="worksSelPage">全选这一页</button>
+              <button class="primary-btn small" type="button" id="collectSelectedBtn">采集评论</button>
+              <button class="danger-btn small" type="button" id="deleteSelectedWorksBtn" title="删掉勾选的作品和它底下的评论；有客户的作品不删，10 分钟内可撤销">删除</button>
             </div>
           </div>
 
@@ -252,11 +259,13 @@
                   <th style="width:92px">已采评论</th>
                   <th style="width:96px">状态</th>
                   <th style="width:128px">入库时间</th>
+                  <th style="width:44px" aria-label="删除"></th>
                 </tr>
               </thead>
               <tbody id="worksTbody"></tbody>
             </table>
           </div>
+          <div class="pager" id="worksPager"></div>
 
         </section>
 
@@ -278,7 +287,7 @@
               <button class="primary-btn small hidden" id="resumeQueueBtn">解除熔断并继续</button>
             </div>
           </div>
-          <div class="toolbar">
+          <div class="toolbar list-bar" id="commentToolbar">
             <div class="chips" id="commentStatusFilters">
               <button class="chip active" data-ai-status="">全部 <span class="chip-n" data-n="total"></span></button>
               <button class="chip" data-ai-status="pending">待筛选 <span class="chip-n" data-n="pending"></span></button>
@@ -309,6 +318,14 @@
               <button class="ghost-btn small" id="cleanNotLeadBtn" type="button" title="把 AI 判过、不是客户的评论一次删掉；成了客户的不动，删完 10 分钟内可撤销">清掉不是客户</button>
               <button class="ghost-btn small" id="openCsvModalBtn" title="把别处导出的评论表格（CSV 文件）导进来，跟采集来的评论一样让 AI 挑客户，不用登录平台">导入评论表格</button>
               <button class="primary-btn small" id="runChunkScoreBtn">AI 分片挑客户</button>
+            </div>
+            <div class="tb-pager" id="commentPagerTop"></div>
+            <div class="sel-strip" id="commentSelBar" role="region" aria-label="已选">
+              <button class="icon-btn sel-x" type="button" id="commentSelCancel" title="取消选择" aria-label="取消选择"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+              <b class="sel-count">已选 <span id="commentSelText">0</span> 条评论</b>
+              <span class="sel-sp"></span>
+              <button class="ghost-btn small" type="button" id="commentSelPage">全选这一页</button>
+              <button class="danger-btn small" type="button" id="commentSelDelete">删除</button>
             </div>
           </div>
           <div class="run-slot" data-slot="comments"></div>
@@ -354,18 +371,13 @@
                   <th style="width:110px">评论时间</th>
                   <th style="width:68px">点赞</th>
                   <th style="width:96px">AI 状态</th>
+                  <th style="width:44px" aria-label="删除"></th>
                 </tr>
               </thead>
               <tbody id="commentsTbody"></tbody>
             </table>
           </div>
           <div class="pager" id="commentPager"></div>
-          <div class="sel-bar hidden" id="commentSelBar" role="region" aria-label="已选评论">
-            <span id="commentSelText">已选 0 条</span>
-            <span class="sel-bar-sp"></span>
-            <button class="ghost-btn small" type="button" id="commentSelCancel">取消</button>
-            <button class="danger-btn small" type="button" id="commentSelDelete">删除</button>
-          </div>
         </section>
 
         <section class="view hidden" id="view-leads">
@@ -381,7 +393,7 @@
               <div><strong id="statWon">0</strong><span>已成交</span></div>
             </div>
           </div>
-          <div class="toolbar">
+          <div class="toolbar list-bar" id="leadToolbar">
             <div class="chips" id="leadFilters">
               <button class="chip active" data-status="">全部</button>
               <button class="chip" data-status="new">待联系</button>
@@ -403,8 +415,10 @@
               <button class="ghost-btn small" id="exportSendReportBtn">演练/发送日志</button>
               <button class="ghost-btn small" id="pushLeadsWebhookBtn">推送群提醒</button>
             </div>
+            <div class="tb-pager" id="leadPagerTop"></div>
           </div>
           <div class="lead-list" id="leadList"></div>
+          <div class="pager" id="leadPager"></div>
         </section>
 
         <section class="view hidden" id="view-viral">

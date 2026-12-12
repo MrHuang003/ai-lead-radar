@@ -403,6 +403,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - `POST /api/comments/delete`：body `{ ids: string[] }` 或 `{ scope: "notLead" }`（一次清掉所有「不是客户」）。成了客户的评论跳过不删。返回 `{ ok, deleted, kept, undo }`。
 - `POST /api/works/delete`：body `{ ids: string[] }`，连同作品底下的评论一起删；有客户的作品跳过不删。返回 `{ ok, deleted, comments, kept, undo }`。
 - `POST /api/trash/restore`：body `{ undo }`，把这次删掉的作品和评论原样插回。撤销凭证只存在内存里，10 分钟后失效，重启服务也会失效。
+- 前端（2026-12-12 方案 A）：评论池每页 50 条、作品库每页 50 个（走 `/api/works?limit=&offset=`）、客户库每页 20 个（接口仍一次返回全部，前端分页，「今天先发」按全部客户算）。三处工具条都吸在顶栏下面，右边放「1–50 / 513 ‹ ›」，表格底下另有完整页码；勾选后工具条原地变成「已选 N · 全选这一页 · 删除」，每行右边悬停出小垃圾桶删单条。
 
 ## 六、AI 分片并发筛选流水线规范
 

@@ -10,6 +10,10 @@ const state = {
   commentSig: null,
   commentTotal: 0,
   commentBuckets: null,
+  workPage: 0,
+  workSig: null,
+  leadPage: 0,
+  leadSig: null,
   lastWorkIdx: null,
   failedWorkIds: [],
   workSyncedFilter: "",
@@ -1507,9 +1511,21 @@ async function loadWorks() {
   const params = new URLSearchParams();
   if (state.workSyncedFilter) params.set("synced", state.workSyncedFilter);
   if (state.workQuery) params.set("keyword", state.workQuery);
+  const sig = params.toString();
+  if (sig !== state.workSig) {
+    state.workSig = sig;
+    state.workPage = 0;
+  }
+  params.set("limit", String(WORK_PAGE));
+  params.set("offset", String(state.workPage * WORK_PAGE));
   const data = await api(`/api/works?${params.toString()}`);
   state.works = data.works || [];
   state.worksTotal = data.total ?? state.works.length;
+  state.lastWorkIdx = null;
+  if (!state.works.length && state.workPage > 0) {
+    state.workPage = Math.max(0, Math.ceil(state.worksTotal / WORK_PAGE) - 1);
+    return loadWorks();
+  }
   renderWorks();
   updateStatusBar();
 }
@@ -1518,7 +1534,8 @@ function renderWorks() {
   const tbody = $("#worksTbody");
   if (!tbody) return;
   if (!state.works.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:28px;color:var(--ink-3)">还没有作品。输入行业词点「仅搜作品」，或去评论池导入外部 CSV。</td></tr>`;
+    renderPagers({ top: "#worksPagerTop", bottom: "#worksPager", page: 0, total: 0, per: WORK_PAGE, unit: "个" });
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:28px;color:var(--ink-3)">还没有作品。输入行业词点「仅搜作品」，或去评论池导入外部 CSV。</td></tr>`;
     $("#selectedWorkCount").textContent = "0";
     $("#checkAllWorks").checked = false;
     syncWorkDeleteBtn();
@@ -1543,6 +1560,7 @@ function renderWorks() {
           <td><strong>${w.stored_comments ?? 0}</strong></td>
           <td><span class="plat-tag ${synced ? "" : "pending"}">${synced ? "已采评论" : "待采集"}</span>${w.lead_count > 0 ? `<span class="row-lock" title="这个作品下有 ${w.lead_count} 个客户，删除时会跳过">${w.lead_count} 客户</span>` : ""}</td>
           <td>${fmtDate(w.collected_at)}</td>
+          <td class="row-del-cell">${w.lead_count > 0 ? "" : `<button class="row-del" type="button" data-del-work="${escapeHtml(w.id)}" title="删掉这个作品和它的评论" aria-label="删掉这个作品">${ROW_TRASH}</button>`}</td>
         </tr>`;
     })
     .join("");
@@ -1552,11 +1570,8 @@ function renderWorks() {
 }
 
 function syncWorkDeleteBtn() {
-  const btn = $("#deleteSelectedWorksBtn");
-  if (!btn) return;
-  const n = state.selectedWorkIds.size;
-  btn.disabled = n === 0;
-  btn.textContent = n ? `删除已选（${n}）` : "删除已选";
+  $("#worksToolbar")?.classList.toggle("has-sel", state.selectedWorkIds.size > 0);
+  renderPagers({ top: "#worksPagerTop", bottom: "#worksPager", page: state.workPage, total: state.worksTotal || 0, per: WORK_PAGE, unit: "个" });
 }
 
 async function startWorksSearch(event) {
@@ -1757,7 +1772,7 @@ function renderComments() {
     const tip = state.commentDays
       ? `最近 ${state.commentDays} 天没有符合条件的评论，把「评论时间」放宽一点试试。`
       : "暂无符合条件的评论。可从「作品库」勾选采集，或点右上角「导入评论表格」。";
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:28px;color:var(--ink-3)">${tip}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center;padding:28px;color:var(--ink-3)">${tip}</td></tr>`;
     return;
   }
   tbody.innerHTML = state.comments
@@ -1780,6 +1795,7 @@ function renderComments() {
           <td title="${escapeHtml(c.commented_at || "")}">${fmtCommentTime(c.commented_at)}</td>
           <td>${c.like_count ?? 0}</td>
           <td>${c.is_lead ? '<span class="plat-tag lead">挑中客户</span>' : aiStatusBadge(c.ai_status)}</td>
+          <td class="row-del-cell">${c.is_lead ? "" : `<button class="row-del" type="button" data-del-comment="${escapeHtml(c.id)}" title="删掉这条" aria-label="删掉这条评论">${ROW_TRASH}</button>`}</td>
         </tr>`;
     })
     .join("");
@@ -1788,6 +1804,9 @@ function renderComments() {
 
 /* ---------------- 评论池：分类数量、翻页、勾选删除 ---------------- */
 const COMMENT_PAGE = 50;
+const WORK_PAGE = 50;
+const LEAD_PAGE = 20;
+const ROW_TRASH = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
 
 function renderCommentBuckets() {
   const b = state.commentBuckets;
@@ -1800,33 +1819,56 @@ function renderCommentBuckets() {
   requestAnimationFrame(() => moveThumb($("#commentStatusFilters"), ".thumb", ".active", true));
 }
 
-function renderCommentPager() {
-  const box = $("#commentPager");
+/** 翻页：顶上工具条放小号「1–50 / 513 ‹ ›」，表格底下放完整页码；只有一页时顶上不显示 */
+function renderPagers({ top, bottom, page, total, per, unit = "条" }) {
+  const pages = Math.ceil(total / per);
+  const from = total ? page * per + 1 : 0;
+  const to = Math.min(total, (page + 1) * per);
+  const prev = `<button type="button" data-page="${page - 1}" ${page === 0 ? "disabled" : ""} aria-label="上一页">‹</button>`;
+  const next = `<button type="button" data-page="${page + 1}" ${page >= pages - 1 ? "disabled" : ""} aria-label="下一页">›</button>`;
+  const topEl = $(top);
+  if (topEl) topEl.innerHTML = pages > 1 ? `<span class="pg-info">${from}–${to}<span class="pg-total"> / ${total.toLocaleString()}</span></span>${prev}${next}` : "";
+  const box = $(bottom);
   if (!box) return;
-  const total = state.commentTotal || 0;
-  const pages = Math.ceil(total / COMMENT_PAGE);
   if (pages <= 1) {
-    box.innerHTML = total ? `<span class="pager-info">共 ${total.toLocaleString()} 条</span>` : "";
+    box.innerHTML = total ? `<span class="pager-info">共 ${total.toLocaleString()} ${unit}</span>` : "";
     return;
   }
-  const cur = state.commentPage;
-  const from = cur * COMMENT_PAGE + 1;
-  const to = Math.min(total, from + COMMENT_PAGE - 1);
   // 页码：首页、末页、当前页前后各 1 页，中间用省略号
-  const keep = new Set([0, pages - 1, cur - 1, cur, cur + 1].filter((p) => p >= 0 && p < pages));
+  const keep = new Set([0, pages - 1, page - 1, page, page + 1].filter((p) => p >= 0 && p < pages));
   const nums = [];
   [...keep].sort((a, b) => a - b).forEach((p, i, arr) => {
     if (i && p - arr[i - 1] > 1) nums.push('<span class="pager-gap">…</span>');
-    nums.push(`<button type="button" data-page="${p}" class="${p === cur ? "on" : ""}" ${p === cur ? 'aria-current="page"' : ""}>${p + 1}</button>`);
+    nums.push(`<button type="button" data-page="${p}" class="${p === page ? "on" : ""}" ${p === page ? 'aria-current="page"' : ""}>${p + 1}</button>`);
   });
-  box.innerHTML = `<span class="pager-info">第 ${from}–${to} 条，共 ${total.toLocaleString()} 条</span>
-    <button type="button" data-page="${cur - 1}" ${cur === 0 ? "disabled" : ""} aria-label="上一页">‹</button>${nums.join("")}<button type="button" data-page="${cur + 1}" ${cur >= pages - 1 ? "disabled" : ""} aria-label="下一页">›</button>`;
+  box.innerHTML = `<span class="pager-info">第 ${from}–${to} ${unit}，共 ${total.toLocaleString()} ${unit}</span>${prev}${nums.join("")}${next}`;
+}
+
+/** 翻页按钮点了以后：换页，再把列表顶部滚回工具条下面（只往上滚，不往下跳） */
+function bindPagers(selectors, go) {
+  selectors.forEach((sel) =>
+    $(sel)?.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-page]");
+      if (!b || b.disabled) return;
+      go(Number(b.dataset.page));
+    }),
+  );
+}
+
+function scrollToList(listEl, bar) {
+  if (!listEl) return;
+  const y = listEl.getBoundingClientRect().top + window.scrollY - (bar?.offsetHeight || 0) - 84;
+  if (y < window.scrollY) window.scrollTo({ top: Math.max(0, y), behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
+
+function renderCommentPager() {
+  renderPagers({ top: "#commentPagerTop", bottom: "#commentPager", page: state.commentPage, total: state.commentTotal || 0, per: COMMENT_PAGE });
 }
 
 function syncCommentSelection() {
   const n = state.selectedCommentIds.size;
-  $("#commentSelBar")?.classList.toggle("hidden", n === 0);
-  if ($("#commentSelText")) $("#commentSelText").textContent = `已选 ${n} 条`;
+  $("#commentToolbar")?.classList.toggle("has-sel", n > 0);
+  if ($("#commentSelText")) $("#commentSelText").textContent = String(n);
   const all = $("#checkAllComments");
   if (all) {
     const pickable = state.comments.filter((c) => !c.is_lead);
@@ -1902,17 +1944,25 @@ function bindCommentPool() {
     if (!confirm(`把 ${n.toLocaleString()} 条「不是客户」的评论全部删掉？成了客户的不动，删完 10 秒内可以撤销。`)) return;
     await deleteCommentRows({ scope: "notLead" }, "清掉了");
   });
-  $("#commentPager")?.addEventListener("click", (e) => {
-    const b = e.target.closest("button[data-page]");
-    if (!b || b.disabled) return;
-    state.commentPage = Number(b.dataset.page);
-    loadComments().then(() => $("#view-comments .toolbar")?.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "auto" : "smooth" }));
+  $("#commentSelPage")?.addEventListener("click", () => {
+    state.comments.filter((c) => !c.is_lead).forEach((c) => state.selectedCommentIds.add(c.id));
+    renderComments();
+  });
+  // 每行右边的小垃圾桶：删这一条，不用勾
+  $("#commentsTbody")?.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-del-comment]");
+    if (b) deleteCommentRows({ ids: [b.dataset.delComment] }, "删掉了");
+  });
+  bindPagers(["#commentPagerTop", "#commentPager"], (p) => {
+    state.commentPage = p;
+    loadComments().then(() => scrollToList($("#view-comments .data-table-wrap"), $("#commentToolbar")));
   });
 }
 
-async function deleteSelectedWorks() {
-  const ids = [...state.selectedWorkIds].filter((id) => !(state.works.find((w) => w.id === id)?.lead_count > 0));
-  const locked = state.selectedWorkIds.size - ids.length;
+async function deleteSelectedWorks(only = null) {
+  const pick = Array.isArray(only) ? only : [...state.selectedWorkIds];
+  const ids = pick.filter((id) => !(state.works.find((w) => w.id === id)?.lead_count > 0));
+  const locked = pick.length - ids.length;
   if (!ids.length) return toast("选中的作品都有客户，不能删（客户库回复要用）", "warn");
   const n = ids.reduce((sum, id) => sum + (state.works.find((w) => w.id === id)?.stored_comments || 0), 0);
   if (!confirm(`删掉 ${ids.length} 个作品和它们底下的 ${n} 条评论？${locked ? `另有 ${locked} 个有客户的作品不删。` : ""}删完 10 秒内可以撤销。`)) return;
@@ -2049,6 +2099,11 @@ async function loadLeads() {
     api("/api/accounts").catch(() => null),
   ]);
   state.leads = data.leads;
+  const sig = params.toString();
+  if (sig !== state.leadSig) {
+    state.leadSig = sig;
+    state.leadPage = 0;
+  }
   if (accts) state.accounts = accts;
   renderLeads();
   renderQueueBanner(qState);
@@ -2131,6 +2186,9 @@ function todayFirstIds() {
 
 function renderLeads() {
   const list = $("#leadList");
+  const pages = Math.max(1, Math.ceil(state.leads.length / LEAD_PAGE));
+  state.leadPage = Math.min(state.leadPage || 0, pages - 1);
+  renderPagers({ top: "#leadPagerTop", bottom: "#leadPager", page: state.leadPage, total: state.leads.length, per: LEAD_PAGE, unit: "个" });
   if (!state.leads.length) {
     list.innerHTML = `
       <div class="empty">
@@ -2144,6 +2202,7 @@ function renderLeads() {
   const lastFirst = [...firstIds].pop();
   const moreNew = state.leads.some((l) => l.status === "new" && !firstIds.has(l.id));
   list.innerHTML = state.leads
+    .slice(state.leadPage * LEAD_PAGE, (state.leadPage + 1) * LEAD_PAGE)
     .map((lead) => {
       const note = statusLabel(lead);
       const today = firstIds.has(lead.id);
@@ -3782,6 +3841,8 @@ function bindEvents() {
 
   $("#worksTbody").addEventListener("click", (event) => {
     if (event.target.closest("a")) return;
+    const del = event.target.closest("[data-del-work]");
+    if (del) return void deleteSelectedWorks([del.dataset.delWork]);
     const tr = event.target.closest("tr[data-work-id]");
     if (!tr) return;
     const idx = Number(tr.dataset.workIdx);
@@ -3807,7 +3868,24 @@ function bindEvents() {
 
   $("#collectSelectedBtn").addEventListener("click", () => collectSelectedComments());
   $("#retryFailedWorksBtn").addEventListener("click", () => collectSelectedComments(state.failedWorkIds));
-  $("#deleteSelectedWorksBtn")?.addEventListener("click", deleteSelectedWorks);
+  $("#deleteSelectedWorksBtn")?.addEventListener("click", () => deleteSelectedWorks());
+  $("#worksSelCancel")?.addEventListener("click", () => {
+    state.selectedWorkIds.clear();
+    renderWorks();
+  });
+  $("#worksSelPage")?.addEventListener("click", () => {
+    state.works.forEach((w) => state.selectedWorkIds.add(w.id));
+    renderWorks();
+  });
+  bindPagers(["#worksPagerTop", "#worksPager"], (p) => {
+    state.workPage = p;
+    loadWorks().then(() => scrollToList($("#view-works .data-table-wrap"), $("#worksToolbar")));
+  });
+  bindPagers(["#leadPagerTop", "#leadPager"], (p) => {
+    state.leadPage = p;
+    renderLeads();
+    scrollToList($("#leadList"), $("#leadToolbar"));
+  });
   bindCommentPool();
 
   $("#commentStatusFilters").addEventListener("click", (event) => {
