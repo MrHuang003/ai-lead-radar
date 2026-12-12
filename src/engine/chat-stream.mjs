@@ -144,11 +144,12 @@ export function ruleIntent(message) {
   if (/挑客户|打分|筛客户|挑一遍/.test(text) && !keyword) {
     return { reply: "我去让 AI 把评论池里还没判过的评论挑一遍。", actions: [{ type: "score" }] };
   }
-  if (keyword && /只搜|仅搜|先搜/.test(text)) {
-    return { reply: `我先去搜「${keyword}」的作品，搜完你挑要采哪些。`, actions: [{ type: "search_works", keyword }] };
+  // 只有明确要「一条龙 / 挑客户」才一步到底；其余一律只搜作品，搜完由用户决定下一步
+  if (keyword && /一条龙|全流程|一步到底|挑客户|筛客户|打分/.test(text)) {
+    return { reply: `好，我去搜「${keyword}」，接着采评论、挑客户，开跑前先请你确认。`, actions: [{ type: "collect", keyword }] };
   }
   if (keyword) {
-    return { reply: `好，我去搜「${keyword}」，接着采评论、挑客户，过程在左边看。`, actions: [{ type: "collect", keyword }] };
+    return { reply: `我先去搜「${keyword}」的作品，搜完你决定要不要采评论。`, actions: [{ type: "search_works", keyword }] };
   }
   const nav = [
     [/客户库|客户池|看客户/, "leads"],

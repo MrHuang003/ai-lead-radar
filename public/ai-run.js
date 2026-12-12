@@ -1216,6 +1216,18 @@ const AiChat = (() => {
     };
   }
 
+  /** 只搜作品跑完后：问要不要接着采评论 */
+  function searchDecision(limitPerWork) {
+    return (card, done) => {
+      const ids = done?.result?.workIds || [];
+      if (ids.length)
+        decide(card, [
+          ["采这些作品的评论", () => runTask("采评论", () => flowComments({ workIds: ids, limitPerWork }), commentsDecision(ids)), true],
+          ["我自己挑", () => bubble("ai", "好，在作品库里勾选后点「采评论」。")],
+        ]);
+    };
+  }
+
   /** 导入附件里的评论表格；score 为 true 时接着挑客户 */
   async function importCsv(a) {
     const name = String(a.file || "");
@@ -1252,18 +1264,26 @@ const AiChat = (() => {
           await applyAiFilters(a);
           const limit = Math.max(1, Math.min(50, Number(a.workLimit) || (a.type === "collect" ? 10 : Number($("#workSearchLimit")?.value) || 20)));
           const limitPerWork = Math.max(5, Math.min(200, Number(a.commentLimit) || Number($("#commentLimit")?.value) || 30));
-          uiPress(a.type === "collect" ? "#quickCollectBtn" : "#searchWorksBtn");
           if (a.type === "collect") {
-            await runTask(`搜「${keyword}」并挑客户`, () => flowPipeline({ keyword, limit, limitPerWork }), (card, r) => r?.ok && pipelineDecision(card));
+            // 一步到底会连着采评论、挑客户，开跑前先让用户点确认，免得 AI 理解过头把整套都跑了
+            // 篇数、条数下面单独写了，去掉面板里那两项免得数字打架
+            const desc = filterSummaryParts().filter((p) => !/^(搜|每篇) /.test(p)).join(" · ");
+            const ask = bubble("ai", `要一口气跑完「搜作品 → 采评论 → AI 挑客户」吗？\n\n关键词「${keyword}」，搜 ${limit} 篇，每篇采 ${limitPerWork} 条评论${desc ? `；筛选：${desc}` : ""}。`);
+            const go = (title, fn, after) => {
+              uiPress(fn === "pipeline" ? "#quickCollectBtn" : "#searchWorksBtn");
+              return fn === "pipeline"
+                ? runTask(title, () => flowPipeline({ keyword, limit, limitPerWork }), after)
+                : runTask(title, () => flowSearch({ keyword, adapterId: searchAdapterId(), limit, filters: readWorkFilters() }), after);
+            };
+            decide(ask, [
+              ["确认，全部跑完", () => go(`搜「${keyword}」并挑客户`, "pipeline", (card, r) => r?.ok && pipelineDecision(card)), true],
+              ["只搜作品", () => go(`搜「${keyword}」的作品`, "search", searchDecision(limitPerWork))],
+              ["先不跑", () => bubble("ai", "好，没开跑。关键词和筛选已经填在作品采集页，想跑时跟我说或自己点按钮。")],
+            ]);
+            return;
           } else {
-            await runTask(`搜「${keyword}」的作品`, () => flowSearch({ keyword, adapterId: searchAdapterId(), limit, filters: readWorkFilters() }), (card, done) => {
-              const ids = done?.result?.workIds || [];
-              if (ids.length)
-                decide(card, [
-                  ["采这些作品的评论", () => runTask("采评论", () => flowComments({ workIds: ids, limitPerWork }), commentsDecision(ids)), true],
-                  ["我自己挑", () => bubble("ai", "好，在作品库里勾选后点「采评论」。")],
-                ]);
-            });
+            uiPress("#searchWorksBtn");
+            await runTask(`搜「${keyword}」的作品`, () => flowSearch({ keyword, adapterId: searchAdapterId(), limit, filters: readWorkFilters() }), searchDecision(limitPerWork));
           }
         } else if (a.type === "collect_comments") {
           const data = await api("/api/works?synced=no&limit=20");

@@ -390,6 +390,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 请求体 `{ message, history?: [{ role: user|ai, text }], attachments?: [...], mode?: "chat", model? }`。`history` 只取最后 8 条；`mode: "chat"` 时不返回动作（前端已不再传）。`attachments` 最多 6 个：`{ name, kind: "csv"|"text", text, rows }`（text 只取前 6000 字写进提示词）或 `{ name, kind: "image", dataUrl }`（png/jpeg/webp/gif 的 base64，最多 3 张、每张 < 3 MB）。有图片时用多段内容（text + image_url）发给接口，失败就去掉图片再试一次，`done.note` 会说明。
 - 返回 SSE：`event: provider`（`{ provider }`）→ 多个 `event: delta`（`{ text }`）→ `event: done`（`{ provider, reply, actions[], stopped, note }`）；出错发 `event: error`（`{ message }`）。前端断开连接即中止上游请求。
 - 模型回复格式：先写给用户看的话，需要操作时最后单独一行 `<<<ACTIONS>>>` 后跟 JSON 数组。标记后的内容不发给前端。兼容旧的 `{"reply","actions"}` 整段 JSON。
+- 做事边界（2026-12-12）：用户点名做到哪一步就只做那一步；「搜/采 N 篇视频」只出 `search_works`，明确要一条龙或挑客户才出 `collect`；拿不准选步骤最少的动作；keyword 照抄用户原话。前端收到 `collect` 先弹确认（确认全部跑完 / 只搜作品 / 先不跑），不点不跑。关键词兜底 `ruleIntent` 同样默认 `search_works`。
 - 动作 `type`：`collect`（keyword、workLimit、commentLimit + 筛选键）、`search_works`、`collect_comments`、`score`、`set_filters`、`set_sources`（douyin、xhs）、`nav`（tab）、`export_leads`、`theme`（mode）、`prepare_send`、`import_csv`（file 附件名、score 是否接着挑客户；前端用本地留着的整份表格调 `/api/import/csv`）。私信、关注、评论只能用 `prepare_send`，只带用户去客户库。
 - 降级顺序：`aiMode` 为 `api` 或（`auto` 且填了 `apiBase`）时先走流式接口；接口不通且还没吐字时退回 `codex` → `claude` 命令（一次回完）；都不行用关键词规则（`ruleIntent`）。`lib/ai.mjs` 的 `runChat` 新增内部模式 `auto-cli`，只试两个命令行。
 - 旧接口 `POST /api/chat` 保留，前端不再调用。
