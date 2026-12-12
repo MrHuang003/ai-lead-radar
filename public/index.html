@@ -99,20 +99,11 @@
                       <option value="off">不搜</option>
                     </select>
                   </label>
-                  <label>搜作品数
-                    <select id="workSearchLimit" class="seg-select">
-                      <option value="10">10 篇</option>
-                      <option value="20" selected>20 篇</option>
-                      <option value="50">50 篇</option>
-                      <option value="100">100 篇</option>
-                    </select>
+                  <label title="一次最多 150 篇；走 TikHub 时篇数越多扣费越多">搜作品数
+                    <input class="mini-search filter-num" id="workSearchLimit" type="number" min="1" max="150" step="1" value="20" />篇
                   </label>
-                  <label>每篇评论
-                    <select id="commentLimit" class="seg-select">
-                      <option value="30" selected>30 条</option>
-                      <option value="50">50 条</option>
-                      <option value="100">100 条</option>
-                    </select>
+                  <label title="每篇 5–500 条；走 TikHub 时条数越多翻页越多、扣费越多">每篇评论
+                    <input class="mini-search filter-num" id="commentLimit" type="number" min="5" max="500" step="1" value="30" />条
                   </label>
                 </div>
               </div>

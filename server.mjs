@@ -916,7 +916,7 @@ const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助�
 {"reply":"用一句话告诉用户你要做什么","actions":[{"type":"动作类型","keyword":"关键词"}]}
 
 可用的动作类型（type）和参数：
-- collect：一步快扫。按关键词搜作品、采评论、AI 挑客户。参数 keyword（必填）、commentLimit（可选，30/50/100，默认 30）。
+- collect：一步快扫。按关键词搜作品、采评论、AI 挑客户。参数 keyword（必填）、commentLimit（可选，5–500，默认 30）。
 - search_works：只搜作品入库，不采评论。参数 keyword（必填）。
 - collect 和 search_works 都可以带筛选参数（可选，用户提到才带，没提到就不带，沿用工作台当前筛选）：
   publishDays（只要近 N 天发布的作品，0 不限）、sortType（"0" 综合 / "1" 最多点赞 / "2" 最新发布）、contentType（"0" 不限 / "1" 视频 / "2" 图文）、minComments（作品评论至少多少条）、
@@ -1019,9 +1019,9 @@ const CHAT_STREAM_SYSTEM = `你是「AI 获客雷达」工作台里的操作助�
 - keyword 照抄用户这句话里的关键词，不要换成工作台状态里的行业或之前对话里的词。
 
 可用动作（type 和参数）：
-- search_works：只搜作品入库。参数 keyword（必填）、workLimit（搜几篇，默认按工作台设置，最多 50）、only（用户明确说「只搜这个词 / 不要扩展」才写 true）。
+- search_works：只搜作品入库。参数 keyword（必填）、workLimit（搜几篇，默认按工作台设置，最多 150）、only（用户明确说「只搜这个词 / 不要扩展」才写 true）。
   工作台会按「搜索词库」自动把用户说的词排第一、再接这项业务的近义词挨个搜并去重，你不要自己把近义词拆成多个动作，一个 keyword 就够。
-- collect：一步到底，搜作品 → 采评论 → AI 挑客户（前端会先让用户点确认才开跑）。参数 keyword（必填）、workLimit（搜几篇，默认 10，最多 50）、commentLimit（每篇采几条，默认 30）。
+- collect：一步到底，搜作品 → 采评论 → AI 挑客户（前端会先让用户点确认才开跑）。参数 keyword（必填）、workLimit（搜几篇，默认 10，最多 150）、commentLimit（每篇采几条，默认 30，5–500）。
 - collect_comments：给作品库里还没采过评论的作品采评论。参数 commentLimit。
 - score：让 AI 把评论池里还没判过的评论挑一遍客户。无参数。
 - 上面 collect / search_works 可带筛选（用户提到才带）：publishDays（近 N 天发布，0 不限）、sortType（"0" 综合 / "1" 最多点赞 / "2" 最新）、contentType（"0" 不限 / "1" 视频 / "2" 图文）、minComments（作品至少多少评论）、sinceDays（近 N 天的评论）、locations（评论归属地，如 "安徽"）、includeWords、excludeWords（逗号分隔）。

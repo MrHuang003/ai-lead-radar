@@ -234,12 +234,7 @@ function readCommentFilters() {
 function filterSummaryParts() {
   const w = readWorkFilters();
   const c = readCommentFilters();
-  const optText = (id) => {
-    const el = $(`#${id}`);
-    const opt = el?.options[el.selectedIndex];
-    return opt ? opt.dataset.short || opt.textContent : "";
-  };
-  const parts = [sourcesLabel(panelSources()), `搜 ${optText("workSearchLimit")}`, `每篇 ${optText("commentLimit")}`];
+  const parts = [sourcesLabel(panelSources()), `搜 ${panelWorkLimit()} 篇`, `每篇 ${panelCommentLimit()} 条`];
   if (w.publishDays) parts.push(`作品近 ${w.publishDays} 天`);
   if (w.sortType === "1") parts.push("按点赞");
   if (w.sortType === "2") parts.push("按最新");
@@ -339,16 +334,15 @@ function initCollectFilters() {
     el.addEventListener("change", () => saveCollectFilters());
     el.addEventListener("input", () => saveCollectFilters());
   }
-  // 搜作品数、每篇评论：选了就记在本机，下次打开照旧
+  // 搜作品数、每篇评论：自己填数，超出范围自动拉回；填了就记在本机，下次打开照旧
   for (const id of ["workSearchLimit", "commentLimit"]) {
     const el = $(`#${id}`);
     if (!el) continue;
-    const saved = uiStore.get(`aiLead.${id}`);
-    if (saved && [...el.options].some((o) => o.value === saved)) {
-      el.value = saved;
-      syncSelectLabel(el);
-    }
+    const saved = Number(uiStore.get(`aiLead.${id}`));
+    if (saved > 0) el.value = String(clampLimit(el, saved));
+    el.addEventListener("input", debounce(renderFilterSummary, 250));
     el.addEventListener("change", () => {
+      el.value = String(clampLimit(el, el.value));
       uiStore.set(`aiLead.${id}`, el.value);
       renderFilterSummary();
     });
@@ -387,6 +381,25 @@ function initCollectFilters() {
     requestAnimationFrame(() => $$("#collectFilters .seg[data-for]").forEach((seg) => moveThumb(seg, ".thumb", ".on", true)));
   });
   renderFilterSummary();
+}
+
+/** 数字框按自己的 min / max 取整拉回范围，空的或乱填就用默认值 */
+function clampLimit(el, raw) {
+  const min = Number(el.min) || 1;
+  const max = Number(el.max) || 500;
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n) || n <= 0) return Number(el.defaultValue) || min;
+  return Math.max(min, Math.min(max, n));
+}
+
+function panelWorkLimit() {
+  const el = $("#workSearchLimit");
+  return el ? clampLimit(el, el.value) : 20;
+}
+
+function panelCommentLimit() {
+  const el = $("#commentLimit");
+  return el ? clampLimit(el, el.value) : 30;
 }
 
 const uiStore = {
@@ -1493,7 +1506,7 @@ async function startCollect(event) {
   button.disabled = true;
   try {
     // 搜 3 篇 → 采评论 → AI 挑客户，过程在搜索框下面的过程面板里一条条看
-    await flowPipeline({ keyword, limit: 3, limitPerWork: Number($("#commentLimit").value) || 30 });
+    await flowPipeline({ keyword, limit: 3, limitPerWork: panelCommentLimit() });
   } catch (error) {
     toast(error.message, "error");
   } finally {
@@ -1512,7 +1525,7 @@ async function quickRun() {
   const quickCh = $("#quickAdapter")?.value;
   setPanelSources(quickCh ? { douyin: quickCh, xhs: quickCh } : defaultSources());
   $("#commentLimit").value = $("#quickCommentLimit").value;
-  syncSelectLabel($("#commentLimit"));
+  uiStore.set("aiLead.commentLimit", $("#commentLimit").value);
   const button = $("#quickRunBtn");
   const idleLabel = button.textContent;
   button.disabled = true;
@@ -1667,7 +1680,7 @@ async function startWorksSearch(event) {
     const done = await flowSearch({
       keyword,
       adapterId: searchAdapterId(),
-      limit: Number($("#workSearchLimit").value) || 20,
+      limit: panelWorkLimit(),
       filters: readWorkFilters(),
     });
     if (done?.status === "error") toast(done.error || "搜作品失败", "error");

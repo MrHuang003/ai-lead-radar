@@ -421,7 +421,7 @@ async function flowSearch(opts) {
 /** 给指定作品采评论 */
 async function flowComments({ workIds, adapterId = searchAdapterId(), limitPerWork, filters } = {}) {
   RunPanel.start({ title: `给 ${workIds.length} 篇作品采评论`, steps: [1] });
-  const done = await flowCommentsStep({ workIds, adapterId, limitPerWork: limitPerWork || Number($("#commentLimit")?.value) || 30, filters: filters || readCommentFilters() });
+  const done = await flowCommentsStep({ workIds, adapterId, limitPerWork: limitPerWork || (typeof panelCommentLimit === "function" ? panelCommentLimit() : 30), filters: filters || readCommentFilters() });
   if (!done) return RunPanel.finish({ line: "已停止，已采到的评论都保存了。" }), null;
   const r = done.result || {};
   if (done.status === "error") {
@@ -479,7 +479,7 @@ async function flowPipeline({ keyword, adapterId = searchAdapterId(), limit = 10
   loadWorks();
   const workIds = s.result?.workIds || [];
   if (!workIds.length) return end(true, "没搜到符合条件的作品，后面两步没跑。");
-  const c = await flowCommentsStep({ workIds, adapterId, limitPerWork: limitPerWork || Number($("#commentLimit")?.value) || 30, filters: commentFilters || readCommentFilters() });
+  const c = await flowCommentsStep({ workIds, adapterId, limitPerWork: limitPerWork || (typeof panelCommentLimit === "function" ? panelCommentLimit() : 30), filters: commentFilters || readCommentFilters() });
   if (!c) return end(true, `已停止：入库 ${sum.works} 篇作品，评论没采完。`);
   if (c.status === "error") return end(false, c.error || "采评论失败");
   sum.comments = c.result?.totalInserted || 0;
@@ -1282,8 +1282,8 @@ const AiChat = (() => {
           switchTab("works");
           await uiFill("#keywordInput", keyword);
           await applyAiFilters(a);
-          const limit = Math.max(1, Math.min(50, Number(a.workLimit) || (a.type === "collect" ? 10 : Number($("#workSearchLimit")?.value) || 20)));
-          const limitPerWork = Math.max(5, Math.min(200, Number(a.commentLimit) || Number($("#commentLimit")?.value) || 30));
+          const limit = Math.max(1, Math.min(150, Number(a.workLimit) || (a.type === "collect" ? 10 : (typeof panelWorkLimit === "function" ? panelWorkLimit() : 20))));
+          const limitPerWork = Math.max(5, Math.min(500, Number(a.commentLimit) || (typeof panelCommentLimit === "function" ? panelCommentLimit() : 30)));
           // 用户说了「只搜这个词」：这一次不扩展近义词，不改面板上存的默认
           const workFilters = () => ({ ...readWorkFilters(), ...(a.only ? { expand: false } : {}) });
           if (a.type === "collect") {
