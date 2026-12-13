@@ -1265,11 +1265,14 @@ function updateStatusBar() {
   const ai = state.providers || {};
   const mode = settings.aiMode || "auto";
   let text = "关键词规则";
-  if (mode === "claude") text = "claude";
+  if (mode === "codebuddy") text = "CodeBuddy";
+  else if (mode === "ollama") text = "Ollama";
+  else if (mode === "claude") text = "claude";
   else if (mode === "codex") text = "codex";
   else if (mode === "api") text = "API";
   else if (mode === "rules") text = "关键词规则";
   else if (String(settings.apiBase || "").trim() && ai.api) text = "API 可用";
+  else if (ai.codebuddy) text = "CodeBuddy 可用";
   else if (ai.codex) text = "codex 可用";
   else if (ai.claude) text = "claude 可用";
   else if (ai.api) text = "API 可用";
@@ -3466,6 +3469,174 @@ function startAliasEdit(id) {
   });
 }
 
+/* ---------------- 双向智能体一键互联中心（方案 A） ---------------- */
+
+async function loadAgentsOverview({ manual = false } = {}) {
+  const mcpGrid = $("#mcpClientsGrid");
+  const brainGrid = $("#localBrainsGrid");
+  if (!mcpGrid && !brainGrid) return;
+  try {
+    const data = await api("/api/agents/overview");
+    state.agentsOverview = data;
+    renderAgentsOverview();
+    if (manual) toast("已重新扫描本机智能体与可用大脑");
+  } catch (error) {
+    if (mcpGrid) mcpGrid.innerHTML = `<div class="panel-note" style="margin:0">读取本机智能体失败：${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function renderAgentsOverview() {
+  const data = state.agentsOverview;
+  if (!data) return;
+  const promptBox = $("#unifiedMcpPromptBox");
+  if (promptBox) promptBox.textContent = data.unifiedPrompt || "";
+
+  const clients = Array.isArray(data.clients) ? data.clients : [];
+  const installedCount = clients.filter((c) => c.installed).length;
+  const cap = $("#mcpClientsCap");
+  if (cap) {
+    cap.textContent = `或者点下面直接「一键自动写入」（本机已扫出 ${installedCount} 个客户端，写入前自动备份原配置）`;
+  }
+  const mcpGrid = $("#mcpClientsGrid");
+  if (mcpGrid) {
+    mcpGrid.innerHTML = clients
+      .map((c) => {
+        const dotCls = c.connected ? "ok" : c.installed ? "ready" : "";
+        const btnText = c.connected ? "已接入 ✓" : c.installed ? "一键接入" : "写入配置";
+        const tag = c.connected ? '<span class="ag-tag">已接入</span>' : c.installed ? "" : '<span class="ag-tag mute">未装</span>';
+        return `<div class="ag-card${c.connected ? " connected" : ""}" data-mcp-client="${escapeHtml(c.id)}">
+          <span class="ag-ico ${escapeHtml(c.icoClass || "ag")}" aria-hidden="true">${escapeHtml(c.ico || "AI")}</span>
+          <div class="ag-info">
+            <div class="ag-name"><i class="ag-dot ${dotCls}"></i>${escapeHtml(c.name)}${tag}</div>
+            <div class="ag-sub" title="${escapeHtml(c.configPath || "")}">${escapeHtml(c.shortSub || c.tip || "")}</div>
+          </div>
+          <button class="ghost-btn small ag-btn" type="button" data-auto-connect="${escapeHtml(c.id)}">${btnText}</button>
+        </div>`;
+      })
+      .join("");
+  }
+
+  const brains = Array.isArray(data.brains) ? data.brains : [];
+  const brainGrid = $("#localBrainsGrid");
+  if (brainGrid) {
+    brainGrid.innerHTML = brains
+      .map((b) => {
+        const dotCls = b.ready ? "ok" : "";
+        const tag = b.active
+          ? '<span class="ag-tag">正在用</span>'
+          : b.ready
+            ? '<span class="ag-tag">已就绪</span>'
+            : '<span class="ag-tag mute">未装</span>';
+        let btnHtml = "";
+        if (b.id === "magpie") {
+          btnHtml = b.ready
+            ? `<button class="ghost-btn small ag-btn" type="button" data-brain-use="magpie">${b.active ? "展开选模型" : "一键启用"}</button>`
+            : `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测</button>`;
+        } else if (b.ready) {
+          btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "正在使用" : "设为默认"}</button>`;
+        } else {
+          btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
+        }
+        return `<div class="ag-card${b.active ? " connected" : ""}" data-brain-card="${escapeHtml(b.id)}">
+          <span class="ag-ico ${escapeHtml(b.icoClass || "ag")}" aria-hidden="true">${escapeHtml(b.ico || "AI")}</span>
+          <div class="ag-info">
+            <div class="ag-name"><i class="ag-dot ${dotCls}"></i>${escapeHtml(b.name)}${tag}</div>
+            <div class="ag-sub" title="${escapeHtml(b.sub || "")}">${escapeHtml(b.sub || "")}</div>
+          </div>
+          ${btnHtml}
+        </div>`;
+      })
+      .join("");
+  }
+}
+
+async function copyTextWithFeedback(text, label) {
+  if (!text) return toast("内容为空", "error");
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`已复制${label}，直接粘给智能体发出去就行`);
+  } catch {
+    const box = $("#unifiedMcpPromptBox");
+    if (box) {
+      box.textContent = text;
+      box.classList.remove("hidden");
+    }
+    toast(`浏览器限制了自动复制，已在下方展开${label}，请手动 Ctrl+C`, "warn");
+  }
+}
+
+function bindAgentsHub() {
+  $("#refreshAgentsBtn")?.addEventListener("click", () => loadAgentsOverview({ manual: true }));
+  $("#copyUnifiedMcpBtn")?.addEventListener("click", async () => {
+    if (!state.agentsOverview) await loadAgentsOverview();
+    await copyTextWithFeedback(state.agentsOverview?.unifiedPrompt || "", "「一键接入指令」");
+  });
+  $("#toggleUnifiedPromptBtn")?.addEventListener("click", async () => {
+    if (!state.agentsOverview) await loadAgentsOverview();
+    const box = $("#unifiedMcpPromptBox");
+    if (!box) return;
+    const hidden = box.classList.toggle("hidden");
+    $("#toggleUnifiedPromptBtn").textContent = hidden ? "看口令内容" : "收起口令";
+  });
+  $("#mcpClientsGrid")?.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-auto-connect]");
+    if (!btn || btn.disabled) return;
+    const clientId = btn.dataset.autoConnect;
+    const oldText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "写入中…";
+    try {
+      const res = await api("/api/agents/mcp/connect", { method: "POST", body: { clientId } });
+      if (state.agentsOverview && Array.isArray(res.clients)) {
+        state.agentsOverview.clients = res.clients;
+        renderAgentsOverview();
+      } else {
+        await loadAgentsOverview();
+      }
+      toast(`${res.name} 已一键接入（原配置已自动备份）：${res.tip}`);
+    } catch (error) {
+      btn.disabled = false;
+      btn.textContent = oldText;
+      toast(`接入失败：${error.message}`, "error");
+    }
+  });
+  $("#localBrainsGrid")?.addEventListener("click", async (event) => {
+    const probeBtn = event.target.closest("[data-brain-probe]");
+    if (probeBtn) {
+      await probeMagpie({ manual: true });
+      await loadAgentsOverview();
+      return;
+    }
+    const instBtn = event.target.closest("[data-brain-install]");
+    if (instBtn) {
+      const id = instBtn.dataset.brainInstall;
+      const brain = (state.agentsOverview?.brains || []).find((b) => b.id === id);
+      await copyTextWithFeedback(brain?.installPrompt || "", `「${brain?.name || id} 安装口令」`);
+      return;
+    }
+    const useBtn = event.target.closest("[data-brain-use]");
+    if (!useBtn) return;
+    const id = useBtn.dataset.brainUse;
+    if (id === "magpie") {
+      const adv = $("#aiAdvancedDetails");
+      if (adv) adv.open = true;
+      await applyMagpie();
+      await loadAgentsOverview();
+      return;
+    }
+    const sel = $("#setAiMode");
+    if (sel) {
+      sel.value = id;
+      syncSelectLabel(sel);
+    }
+    const ok = await saveSettings({ silent: true });
+    if (ok) {
+      toast(`已切换工作台默认 AI 为：${id === "codebuddy" ? "腾讯 CodeBuddy" : id === "ollama" ? "本地 Ollama" : id}`);
+      await loadAgentsOverview();
+    }
+  });
+}
+
 function bindQrCards() {
   const box = $("#accountMgr");
   if (box) {
@@ -4204,6 +4375,7 @@ function bindEvents() {
       });
       if (panel === "platform") showQrIdle();
       else stopAllQr();
+      if (panel === "ai") loadAgentsOverview();
     });
   }
 
@@ -4368,6 +4540,7 @@ function bindEvents() {
   $("#csvSubmitBtn").addEventListener("click", submitCsvImport);
   $("#runChunkScoreBtn").addEventListener("click", runChunkScore);
   $("#liveCollectScoreBtn")?.addEventListener("click", runChunkScore);
+  bindAgentsHub();
   // MCP 接入：按本机路径取配置后复制
   $("#mcpCopyList")?.addEventListener("click", async (event) => {
     const btn = event.target.closest("[data-mcp-copy]");

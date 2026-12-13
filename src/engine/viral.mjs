@@ -1,5 +1,5 @@
 import { getDb, getSettings } from "../db/index.mjs";
-import { extractJson } from "../../lib/ai.mjs";
+import { extractJson, resolveOllamaConfig } from "../../lib/ai.mjs";
 import { which, runCliSafe } from "../../lib/exec-safe.mjs";
 
 const PLATFORM_NAMES = {
@@ -99,10 +99,10 @@ export async function generateOriginalRewrite({
   const prompt = buildRewritePrompt({ settings, templateName, structure, targetPlatform, extraContext });
 
   const chain = [];
-  if (["claude", "codex", "api", "rules"].includes(settings.aiMode)) chain.push(settings.aiMode);
+  if (["codebuddy", "claude", "codex", "ollama", "api", "rules"].includes(settings.aiMode)) chain.push(settings.aiMode);
   // 自动：填了接口地址（默认本机 Magpie）就先走接口
-  else if (String(settings.apiBase || "").trim()) chain.push("api", "codex", "claude", "rules");
-  else chain.push("codex", "claude", "api", "rules");
+  else if (String(settings.apiBase || "").trim()) chain.push("api", "codebuddy", "codex", "claude", "ollama", "rules");
+  else chain.push("codebuddy", "codex", "claude", "ollama", "api", "rules");
 
   // 记录每个 AI 渠道失败的原因；最后落到规则模板时一并告诉前端
   const failures = [];
@@ -115,6 +115,11 @@ export async function generateOriginalRewrite({
 
   for (const provider of chain) {
     try {
+      if (provider === "codebuddy" && which("codebuddy")) {
+        const out = await runCli("codebuddy", ["-p", "--output-format", "text"], prompt);
+        const data = extractJson(out);
+        if (Array.isArray(data.titles) && data.body) return { provider, data };
+      }
       if (provider === "codex" && which("codex")) {
         const out = await runCli("codex", ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "-C", cwd, "-"], prompt);
         const data = extractJson(out);
@@ -124,6 +129,11 @@ export async function generateOriginalRewrite({
         const out = await runCli("claude", ["-p", "--output-format", "text"], prompt);
         const data = extractJson(out);
         if (Array.isArray(data.titles) && data.body) return { provider, data };
+      }
+      if (provider === "ollama") {
+        const cfg = await resolveOllamaConfig(settings);
+        const data = await callRewriteApi(prompt, { ...settings, ...cfg });
+        if (data && Array.isArray(data.titles) && data.body) return { provider, data };
       }
       if (provider === "api" && settings.apiBase) {
         const data = await callRewriteApi(prompt, settings);

@@ -362,6 +362,11 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 按当前代码所在目录生成路径，别人克隆后生成的是他们自己的路径。默认命令用 `node`，另给 `jsonFullPath`（node 完整路径）兜底。
 - `deployPrompt`：给新电脑的一段话，克隆 `package.json` 里 `repository` 的地址、`npm install`、接 MCP、调 `radar_get_status` 确认。fork 后自动换成 fork 的地址。
 
+- `GET /api/agents/overview`（2026-12-13）：扫描本机 6 大客户端（WorkBuddy、Codex、Antigravity、Trae、Claude Code、Cursor）安装与接入态、扫描本机免密钥可用大脑（Magpie、腾讯 CodeBuddy CLI、Codex、Claude Code、Ollama），并生成统一傻瓜接入口令 `unifiedPrompt`。
+- `POST /api/agents/mcp/connect`（2026-12-13）：`{ clientId }` 自动备份原配置文件（`.bak-时间戳`）后，原子合并写入对应 JSON（`mcpServers["ai-lead-radar"]`）或 Codex TOML（`[mcp_servers.ai_lead_radar]`），不覆盖其他已有服务。
+- MCP Server 新增 2 个零 Key 挑客闭环工具（总数升至 9 个）：`radar_fetch_pending_comments`（黑名单预过滤后拉待筛评论与业务设定交由外部智能体自判）和 `radar_save_scored_leads`（按 `commentId` 精准回填作品/作者信息并将客户与草稿写入「待你确认」，同步标记已阅评论 `scored`）。
+- 正向 AI 链路（`lib/ai.mjs`、`chat-stream.mjs`、`viral.mjs`）新增 `codebuddy`（腾讯 CodeBuddy CLI，微信扫码）和 `ollama`（`127.0.0.1:11434/v1` 本地免费模型，支持流式对话）。
+
 ### 5.2e 登录状态、小红书工具路径、发送规则范围
 
 - `GET /api/login/status?force=1`：顶栏实时登录状态，返回 `{ dy, xhs }`。抖音看后台浏览器 `sessionid` cookie（缓存 10 秒，带 `verificationRequired` 表示页面卡在验证码），小红书调工具 `check_login_status`（缓存 60 秒）。前端首次打开、切回页面或点刷新时按需查询（不挂高频定时轮询），服务端带并发去重锁。

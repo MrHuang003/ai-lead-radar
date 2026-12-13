@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   apiBase: "https://api.openai.com/v1",
   apiKey: "",
   apiModel: "gpt-4o-mini",
+  ollamaModel: "",
   scoreModels: [], // 挑客户一起打分的模型（2–3 个，走接口）；空 = 只用 apiModel 一个
   // 业务情况分栏：卖什么、卖给谁、在哪做、优势、不承诺、价格门槛；前端拼成一段存进 business 给 AI 看
   businessFields: null,

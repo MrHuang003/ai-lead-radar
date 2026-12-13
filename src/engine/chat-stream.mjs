@@ -2,7 +2,7 @@
 // 回复格式：先写给用户看的话，最后单独一行 <<<ACTIONS>>> 后跟动作 JSON 数组；标记前的文字流式发给前端，标记后的解析成动作。
 // 接口不可用时退回 codex / claude 命令（不流式，一次回完），再不行用关键词规则兜底。
 
-import { runChat } from "../../lib/ai.mjs";
+import { runChat, resolveOllamaConfig } from "../../lib/ai.mjs";
 
 export const ACTION_MARK = "<<<ACTIONS>>>";
 const STREAM_TIMEOUT = 120_000;
@@ -175,7 +175,18 @@ export async function runChatTurn({ settings, system, prompt, cwd, signal, onTex
   const mode = settings.aiMode || "auto";
   const errors = [];
   let note = "";
-  const tryApi = mode === "api" || (mode === "auto" && settings.apiBase);
+  let streamSettings = settings;
+  let streamProvider = "api";
+  if (mode === "ollama") {
+    try {
+      const cfg = await resolveOllamaConfig(settings);
+      streamSettings = { ...settings, ...cfg };
+      streamProvider = "ollama";
+    } catch (error) {
+      throw error;
+    }
+  }
+  const tryApi = mode === "api" || mode === "ollama" || (mode === "auto" && settings.apiBase);
   if (tryApi) {
     // 带图片时用多段内容（文字 + 图片）；模型看不了图片就去掉图片再试一次
     const attempts = images.length
@@ -188,9 +199,9 @@ export async function runChatTurn({ settings, system, prompt, cwd, signal, onTex
       const splitter = createSplitter(onText);
       let got = false;
       try {
-        onProvider?.("api");
+        onProvider?.(streamProvider);
         await streamCompletion({
-          settings,
+          settings: streamSettings,
           signal,
           messages: [
             { role: "system", content: system },
@@ -202,14 +213,14 @@ export async function runChatTurn({ settings, system, prompt, cwd, signal, onTex
           },
         });
         if (i > 0) note = "这个模型看不了图片，只按文字回答了";
-        return { provider: "api", note, ...splitter.finish() };
+        return { provider: streamProvider, note, ...splitter.finish() };
       } catch (error) {
-        if (signal?.aborted) return { provider: "api", stopped: true, ...splitter.finish() };
+        if (signal?.aborted) return { provider: streamProvider, stopped: true, ...splitter.finish() };
         // 已经吐了一半字就不换路，免得前端出现两段重复回复
-        if (got) return { provider: "api", ...splitter.finish(), error: error.message };
-        errors.push(`api：${error.message}`);
+        if (got) return { provider: streamProvider, ...splitter.finish(), error: error.message };
+        errors.push(`${streamProvider}：${error.message}`);
         if (i < attempts.length - 1) continue;
-        if (mode === "api") throw new Error(errors.join("；"));
+        if (mode === "api" || mode === "ollama") throw new Error(errors.join("；"));
       }
     }
   }

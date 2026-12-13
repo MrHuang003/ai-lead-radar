@@ -1178,7 +1178,7 @@ const AiChat = (() => {
       .join(" ");
   }
   const modelChannel = (id) => (String(id).includes("/") ? String(id).split("/")[0] : "");
-  const apiMode = (s) => !["codex", "claude", "rules"].includes(s?.aiMode || "auto");
+  const apiMode = (s) => !["codebuddy", "codex", "claude", "ollama", "rules"].includes(s?.aiMode || "auto");
   let modelList = null;
 
   function syncModelName() {
@@ -1186,7 +1186,18 @@ const AiChat = (() => {
     const el = $("#aiModelName");
     if (!el || !s) return;
     const mode = s.aiMode || "auto";
-    const name = mode === "codex" ? "Codex" : mode === "claude" ? "Claude" : mode === "rules" ? "关键词规则" : prettyModel(s.apiModel) || "没选模型";
+    const name =
+      mode === "codebuddy"
+        ? "CodeBuddy"
+        : mode === "ollama"
+          ? prettyModel(s.ollamaModel) || "Ollama"
+          : mode === "codex"
+            ? "Codex"
+            : mode === "claude"
+              ? "Claude"
+              : mode === "rules"
+                ? "关键词规则"
+                : prettyModel(s.apiModel) || "没选模型";
     if (el.textContent !== name) el.textContent = name;
     const vd = $("#aiModelVd");
     if (vd && typeof modelVendor === "function") {

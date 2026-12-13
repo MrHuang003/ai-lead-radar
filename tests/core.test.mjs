@@ -10,6 +10,11 @@ import { isMonitorDue, isValidCronExpr } from "../src/engine/monitor-scheduler.m
 import { isValidXhsExePath } from "../lib/qr-login.mjs";
 import { runCliSafe } from "../lib/exec-safe.mjs";
 import { extractJson } from "../lib/ai.mjs";
+import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt } from "../src/engine/agent-connect.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawn } from "node:child_process";
 
 function resetMemoryDb() {
   closeDb();
@@ -183,4 +188,132 @@ test("Security helpers: isValidXhsExePath, extractJson, and runCliSafe without s
   const res = await runCliSafe(process.execPath, ["-e", "console.log(process.argv[1])", "a&b|c"], { timeout: 5000 });
   assert.equal(res.code, 0);
   assert.equal(res.stdout.trim(), "a&b|c");
+});
+
+test("agent-connect merges JSON and TOML MCP configs safely with backup and idempotency", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "radar-mcp-merge-"));
+  try {
+    // 1. JSON merge preserves existing servers + creates backup
+    const jsonPath = path.join(dir, "mcp.json");
+    fs.writeFileSync(jsonPath, JSON.stringify({ theme: "light", mcpServers: { existing: { command: "npx", args: ["-y", "foo"] } } }, null, 2));
+    const r1 = mergeJsonMcpConfig(jsonPath, "E:\\proj\\src\\mcp\\server.mjs");
+    assert.ok(r1.backupPath && fs.existsSync(r1.backupPath));
+    const afterJson = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+    assert.equal(afterJson.theme, "light");
+    assert.ok(afterJson.mcpServers.existing);
+    assert.equal(afterJson.mcpServers["ai-lead-radar"].command, "node");
+    assert.equal(afterJson.mcpServers["ai-lead-radar"].args[0], "E:/proj/src/mcp/server.mjs");
+
+    // 2. Codex TOML merge preserves existing sections and replaces idempotently
+    const tomlPath = path.join(dir, "config.toml");
+    fs.writeFileSync(tomlPath, 'model = "gpt-5"\n\n[mcp_servers.other]\ncommand = "python"\n');
+    const t1 = mergeTomlMcpConfig(tomlPath, "E:\\proj\\src\\mcp\\server.mjs");
+    assert.ok(t1.backupPath && fs.existsSync(t1.backupPath));
+    mergeTomlMcpConfig(tomlPath, "E:\\proj2\\src\\mcp\\server.mjs");
+    const afterToml = fs.readFileSync(tomlPath, "utf8");
+    assert.match(afterToml, /\[mcp_servers\.other\]/);
+    assert.equal((afterToml.match(/\[mcp_servers\.ai_lead_radar\]/g) || []).length, 1);
+    assert.match(afterToml, /E:\/proj2\/src\/mcp\/server\.mjs/);
+
+    const prompt = buildUnifiedMcpPrompt({ rootDir: "E:\\proj" });
+    assert.match(prompt, /ai-lead-radar/);
+    assert.match(prompt, /radar_get_status/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("MCP server exposes 9 tools and completes zero-key fetch_pending -> save_scored_leads loop", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "radar-mcp-e2e-"));
+  const tmpDb = path.join(tmpDir, "test.sqlite");
+  try {
+    // 先往临时 SQLite 写入 1 篇作品 + 2 条待筛评论
+    closeDb();
+    process.env.RADAR_DB_PATH = tmpDb;
+    getDb(tmpDb);
+    upsertWorks([{ id: "douyin:w99", platform: "douyin", platformWorkId: "w99", keyword: "合肥贷款", title: "合肥房抵攻略", workUrl: "https://www.douyin.com/video/w99" }]);
+    upsertComments([
+      { id: "douyin:c_hit", workId: "douyin:w99", platform: "douyin", platformCommentId: "c_hit", authorName: "王先生", authorUid: "sec_wang", content: "我在合肥包河有套房想抵押，怎么联系？" },
+      { id: "douyin:c_pass", workId: "douyin:w99", platform: "douyin", platformCommentId: "c_pass", authorName: "路人甲", content: "哈哈哈哈太真实了" },
+    ]);
+    closeDb();
+
+    const child = spawn(process.execPath, ["src/mcp/server.mjs"], {
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+      env: { ...process.env, RADAR_DB_PATH: tmpDb },
+    });
+    const responses = new Map();
+    let buf = "";
+    child.stdout.on("data", (d) => {
+      buf += d.toString("utf8");
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (!line.startsWith("{")) continue;
+        const msg = JSON.parse(line);
+        if (msg.id !== undefined) responses.set(msg.id, msg);
+      }
+    });
+    const rpc = (id, method, params = {}) =>
+      new Promise((resolve, reject) => {
+        child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+        const start = Date.now();
+        const t = setInterval(() => {
+          if (responses.has(id)) {
+            clearInterval(t);
+            resolve(responses.get(id));
+          } else if (Date.now() - start > 5000) {
+            clearInterval(t);
+            reject(new Error(`MCP timeout for ${method}`));
+          }
+        }, 25);
+      });
+
+    try {
+      await rpc(1, "initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "test", version: "1.0" } });
+      const listRes = await rpc(2, "tools/list", {});
+      const names = listRes.result.tools.map((t) => t.name);
+      assert.equal(names.length, 9);
+      assert.ok(names.includes("radar_fetch_pending_comments"));
+      assert.ok(names.includes("radar_save_scored_leads"));
+
+      const fetchRes = await rpc(3, "tools/call", { name: "radar_fetch_pending_comments", arguments: { limit: 10 } });
+      const fetched = JSON.parse(fetchRes.result.content[0].text);
+      assert.equal(fetched.returned, 2);
+
+      const saveRes = await rpc(4, "tools/call", {
+        name: "radar_save_scored_leads",
+        arguments: {
+          agentName: "WorkBuddy",
+          scannedCommentIds: fetched.comments.map((c) => c.commentId),
+          leads: [
+            {
+              commentId: "douyin:c_hit",
+              score: 92,
+              intent: "报名",
+              reason: "明确合肥有房想做抵押并问联系方式",
+              draft: "您好，我在合肥做银行房抵，方便问下包河这套是全款还是按揭？",
+            },
+          ],
+        },
+      });
+      const saved = JSON.parse(saveRes.result.content[0].text);
+      assert.equal(saved.ok, true);
+      assert.equal(saved.addedLeads, 1);
+      assert.equal(saved.markedScored, 2);
+      assert.equal(saved.leads[0].status, "review");
+    } finally {
+      await new Promise((resolve) => {
+        child.once("close", resolve);
+        child.kill();
+        setTimeout(resolve, 1000);
+      });
+    }
+  } finally {
+    process.env.RADAR_DB_PATH = ":memory:";
+    closeDb();
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
 });

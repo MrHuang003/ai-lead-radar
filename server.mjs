@@ -76,6 +76,7 @@ import {
   describeCommentFilters,
 } from "./src/engine/collect-filters.mjs";
 import { normalizeProfiles, profilesFromSettings, profileDraft, placesFor } from "./src/engine/search-plan.mjs";
+import { detectMcpClients, installMcpClient, buildUnifiedMcpPrompt, detectLocalBrains } from "./src/engine/agent-connect.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -895,6 +896,31 @@ app.get("/api/mcp/config", (_req, res) => {
   res.json({ serverPath, nodePath, repo, json, jsonFullPath, toml, claudeCmd, prompt, deployPrompt });
 });
 
+/* ---------------- 双向智能体一键接入（WorkBuddy / Codex / Antigravity / Trae / Claude / Cursor + 本机免密钥大脑） ---------------- */
+
+app.get("/api/agents/overview", async (_req, res) => {
+  const settings = getSettings();
+  const slash = (p) => p.replace(/\\/g, "/");
+  const serverPath = slash(path.join(root, "src", "mcp", "server.mjs"));
+  const nodePath = slash(process.execPath);
+  const clients = detectMcpClients({ rootDir: root });
+  const brains = await detectLocalBrains(settings);
+  const unifiedPrompt = buildUnifiedMcpPrompt({ rootDir: root, serverPath, nodePath });
+  res.json({ ok: true, clients, brains, unifiedPrompt, serverPath, nodePath });
+});
+
+app.post("/api/agents/mcp/connect", (req, res) => {
+  const clientId = String(req.body?.clientId || "").trim();
+  const useFullNodePath = Boolean(req.body?.useFullNodePath);
+  if (!clientId) return res.status(400).json({ error: "请指定要接入的智能体客户端。" });
+  try {
+    const result = installMcpClient(clientId, { rootDir: root, useFullNodePath });
+    res.json({ ...result, clients: detectMcpClients({ rootDir: root }) });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
 app.post("/api/settings", (req, res) => {
   const body = req.body || {};
   const curSettings = getSettings();
@@ -906,6 +932,7 @@ app.post("/api/settings", (req, res) => {
     "apiBase",
     "apiKey",
     "apiModel",
+    "ollamaModel",
     "webhookUrl",
     "webhookType",
     "feishuAppId",
@@ -934,7 +961,7 @@ app.post("/api/settings", (req, res) => {
   if (patch.webhookType && !["auto", "feishu", "wecom", "dingtalk"].includes(patch.webhookType)) {
     return res.status(400).json({ error: "群机器人类型不对。" });
   }
-  if (body.aiMode && !["auto", "claude", "codex", "api", "rules"].includes(body.aiMode)) {
+  if (body.aiMode && !["auto", "codebuddy", "claude", "codex", "ollama", "api", "rules"].includes(body.aiMode)) {
     return res.status(400).json({ error: "AI 模式不对。" });
   }
   const DEFAULT_SEND_NUMS = { dailyLimit: 20, delayMin: 30, delayMax: 90 };

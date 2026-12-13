@@ -8,9 +8,9 @@
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { getDb, getDbStats, getSettings, listLeads, upsertWorks, upsertComments, getLead, updateLead } from "../db/index.mjs";
+import { getDb, getDbStats, getSettings, listLeads, addLeads, upsertWorks, upsertComments, getLead, updateLead } from "../db/index.mjs";
 import { initDefaultAdapters, getAdapter, listAdapters } from "../adapters/registry.mjs";
-import { runChunkedScoringPipeline } from "../engine/ai-pipeline.mjs";
+import { runChunkedScoringPipeline, prefilterPendingComments } from "../engine/ai-pipeline.mjs";
 import {
   resolveWorkFilters,
   resolveCommentFilters,
@@ -76,6 +76,55 @@ const TOOLS = [
         excludeWords: { type: "string", description: "可选：含这些词的评论不要，逗号分隔" },
       },
       required: ["workIds"],
+    },
+  },
+  {
+    name: "radar_fetch_pending_comments",
+    description:
+      "零 API Key 挑客第 1 步：先用本地黑名单滤掉明显广告/同行，再拉取一批尚未筛选的待筛评论（带作品标题和工作台业务介绍），交由当前智能体（如 WorkBuddy/Codex/Antigravity）用自己的大模型阅读并判断谁是意向客户。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        workIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "可选，仅拉取指定作品下的待筛评论；留空则从全部待筛评论中拉取",
+        },
+        limit: { type: "number", description: "本次拉取条数（5-80），默认 50", default: 50 },
+      },
+    },
+  },
+  {
+    name: "radar_save_scored_leads",
+    description:
+      "零 API Key 挑客第 2 步：把当前智能体挑出的高意向客户和拟好的首条私信/回复草稿写回工作台客户库（默认进「待你确认」列表），同时把本批已阅评论标记为已筛选。本工具绝不发送任何消息。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        leads: {
+          type: "array",
+          description: "挑出的高意向客户列表（只放真正有意向的人）",
+          items: {
+            type: "object",
+            properties: {
+              commentId: { type: "string", description: "原评论 ID（来自 radar_fetch_pending_comments）" },
+              score: { type: "number", description: "意向分（0-100），建议 >= 60 才入库" },
+              intent: { type: "string", description: "意向标签：价格 / 选择 / 地址 / 报名 / 其他" },
+              reason: { type: "string", description: "判定理由（20 字以内）" },
+              draft: { type: "string", description: "拟好的首条私信/回复草稿（40-120 字，像真人说话）" },
+              status: { type: "string", description: "可选：review（默认，进待你确认）或 new（进待联系）", default: "review" },
+            },
+            required: ["commentId", "score", "draft"],
+          },
+        },
+        scannedCommentIds: {
+          type: "array",
+          items: { type: "string" },
+          description: "本次已经看过的全部 commentId（含未选中的），写回后会自动标为 scored 避免重复拉取",
+        },
+        agentName: { type: "string", description: "可选，当前智能体名字（如 WorkBuddy / Codex / Antigravity），记入来源备注" },
+      },
+      required: ["leads"],
     },
   },
   {
@@ -257,6 +306,124 @@ async function executeTool(name, args = {}) {
       totalFetched,
       totalInserted,
       failed,
+    };
+  }
+
+  if (name === "radar_fetch_pending_comments") {
+    const workIds = Array.isArray(args.workIds) ? args.workIds.map(String).filter(Boolean) : [];
+    const limit = Math.max(5, Math.min(80, Number(args.limit) || 50));
+    const pre = prefilterPendingComments({ workIds });
+    const db = getDb();
+    const where = ["c.ai_status = 'pending'"];
+    const params = [];
+    if (workIds.length) {
+      where.push(`c.work_id IN (${workIds.map(() => "?").join(",")})`);
+      params.push(...workIds);
+    }
+    const rows = db
+      .prepare(
+        `SELECT c.id AS commentId, c.work_id AS workId, c.platform, c.author_name AS authorName,
+                c.author_uid AS authorUid, c.author_url AS authorUrl, c.ip_location AS ipLocation,
+                c.content, c.like_count AS likeCount, c.commented_at AS commentedAt,
+                w.title AS workTitle, w.keyword AS workKeyword, w.work_url AS workUrl
+           FROM comments c
+           LEFT JOIN works w ON w.id = c.work_id
+          WHERE ${where.join(" AND ")}
+          ORDER BY c.rowid ASC
+          LIMIT ?`,
+      )
+      .all(...params, limit);
+    const remain = db.prepare(`SELECT COUNT(*) AS n FROM comments c WHERE ${where.join(" AND ")}`).get(...params)?.n || 0;
+    const settings = getSettings();
+    return {
+      business: { industry: settings.industry, business: settings.business },
+      prefilteredNoise: pre.filteredNoise,
+      returned: rows.length,
+      remainingPending: remain,
+      comments: rows,
+      guide:
+        "请阅读 comments 并结合 business 选出真正有意向的潜在客户、为每人拟一条自然真诚的短草稿，然后调用 radar_save_scored_leads 写回工作台「待你确认」（把本次全部 commentId 传入 scannedCommentIds）。",
+    };
+  }
+
+  if (name === "radar_save_scored_leads") {
+    const rawLeads = Array.isArray(args.leads) ? args.leads.slice(0, 100) : [];
+    const scannedIds = new Set(Array.isArray(args.scannedCommentIds) ? args.scannedCommentIds.map(String).filter(Boolean) : []);
+    const agentName = String(args.agentName || "外部智能体").trim().slice(0, 40) || "外部智能体";
+    const db = getDb();
+    const batchRunId = `mcp_agent_${Date.now()}`;
+    const toInsert = [];
+    const skipped = [];
+
+    for (const item of rawLeads) {
+      const commentId = String(item?.commentId || "").trim();
+      if (!commentId) {
+        skipped.push({ reason: "缺少 commentId" });
+        continue;
+      }
+      scannedIds.add(commentId);
+      const row = db
+        .prepare(
+          `SELECT c.*, w.platform_work_id, w.title AS work_title, w.work_url, w.keyword AS work_keyword
+             FROM comments c
+             LEFT JOIN works w ON w.id = c.work_id
+            WHERE c.id = ?`,
+        )
+        .get(commentId);
+      if (!row) {
+        skipped.push({ commentId, reason: "评论不存在" });
+        continue;
+      }
+      const score = Math.max(0, Math.min(100, Math.round(Number(item.score) || 0)));
+      const draft = String(item.draft || "").trim().slice(0, 500);
+      if (!draft) {
+        skipped.push({ commentId, reason: "草稿为空" });
+        continue;
+      }
+      const status = item.status === "new" ? "new" : "review";
+      toInsert.push({
+        platform: row.platform || "douyin",
+        batchId: batchRunId,
+        keyword: row.work_keyword || "",
+        nickname: row.author_name || "匿名",
+        secUid: row.author_uid || "",
+        profileUrl: row.author_url || "",
+        ipLocation: row.ip_location || "",
+        commentId: row.id,
+        videoId: row.platform_work_id || "",
+        videoTitle: row.work_title || "",
+        videoUrl: row.work_url || "",
+        comment: row.content || "",
+        intent: String(item.intent || "其他").slice(0, 20),
+        score,
+        reason: String(item.reason || "").trim().slice(0, 120),
+        draft,
+        aiProvider: `MCP:${agentName}`,
+        status,
+      });
+    }
+
+    const inserted = toInsert.length ? addLeads(toInsert) : [];
+    const allScanned = [...scannedIds];
+    if (allScanned.length) {
+      const stmt = db.prepare("UPDATE comments SET ai_status = 'scored', ai_batch_id = ? WHERE id = ?");
+      db.exec("BEGIN");
+      try {
+        for (const cid of allScanned) stmt.run(batchRunId, cid);
+        db.exec("COMMIT");
+      } catch (err) {
+        db.exec("ROLLBACK");
+        throw err;
+      }
+    }
+    return {
+      ok: true,
+      batchRunId,
+      addedLeads: inserted.length,
+      markedScored: allScanned.length,
+      skipped,
+      leads: inserted.map((l) => ({ id: l.id, nickname: l.nickname, platform: l.platform, score: l.score, status: l.status })),
+      next: "已将客户与草稿写入工作台「客户库 → 待你确认」，请用户在工作台界面核对草稿并人工点「确认发送」。",
     };
   }
 
