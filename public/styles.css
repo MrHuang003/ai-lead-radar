@@ -4659,22 +4659,22 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 .login-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .login-card-foot {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 10px;
   min-width: 0;
   padding-top: 8px;
   border-top: .5px solid var(--m-line);
 }
-.login-card .ag-btn { width: auto; flex: none; white-space: nowrap; }
+.login-card .ag-btn { width: auto; flex: none; white-space: nowrap; margin-left: auto; align-self: flex-end; }
 .login-models-mini {
   display: flex;
   align-items: center;
   gap: 5px;
   flex-wrap: wrap;
   min-width: 0;
-  flex: 1 1 auto;
+  flex: 1 1 0;
 }
 .login-foot-tip {
   font-size: 11.5px;

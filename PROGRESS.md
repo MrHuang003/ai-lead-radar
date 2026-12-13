@@ -23,7 +23,7 @@
 
 ## 2. 最近改动与提交号
 
-- 2026-12-14：「账号与设置 → AI 与模型」改版为 2×2 四主卡扫码/网页登录布局（方案 A）：① 首屏仅留腾讯 WorkBuddy（微信扫码）、通义千问 Qwen、月之暗面 Kimi、Magpie 本机网关 4 张主卡，已登录卡片直接展示内置模型胶囊可一键切换；Codex / Claude Code / Ollama / 自定义接口密钥与多模型打分折叠进「更多高级接入」，② MCP 接入默认折叠；② 后端新增 `/api/agents/login/start|status|cancel`（后台无黑框静默安装官方组件并唤起官方浏览器扫码/授权登录）及 `cliModel` + `qwen` / `kimi` 链路支持，右侧 AI 助手左下角同步支持切换账号内置模型；③ 清理临时预览页与测试脚本，9/9 单元测试与 Playwright 1440/960/430 三宽肉眼看图验收全过。
+- `1abe67f` 2026-12-14：「账号与设置 → AI 与模型」改版为 2×2 四主卡扫码/网页登录布局（方案 A），并随后续微调将卡片底行操作按钮（微信扫码登录 / 网页扫码登录 / 网页授权登录 / 已启用）固定在右下角对齐，三宽（1440/960/430）看图验收全过。
 - `fd74e57` 2026-12-14：修复右侧 AI 助手输入框左下角模型切换弹层（`#aiModelMenu`）点不开/被裁切及首屏模型名偶发空白的问题——移除 `.ai-composer-left` 上的 `overflow: hidden` 并将 `#aiModelMenu` 锚定到 `.ai-composer`（保留 `.ai-model-btn` 自身 `overflow: hidden` 与右侧发送键防挤出保护），同时在 `loadState()` 补齐 `window.onSettingsChanged?.()`；经 Playwright 全矩阵实测（1440×300/350/480px、960px、430px × compact/standard/xlarge、真切模型持久化与恢复）并逐张肉眼看图验收通过。
 - `43306cb` 2026-12-13：同步 `docs/SPEC.md`、`docs/MCP接入指南.md` 与中英文 `README`，补齐 9 工具 MCP、苹果 1:1 外观体系与右侧 AI 抽屉文档。
 - `0d6fed8` 2026-12-13：彻底修复自定义拖宽 AI 栏（`aiLeadChatW`）叠加大字号导致右侧发送键与顶栏图标消失的真根因——`--chat-slot-w` 此前定义在 `:root`，未继承 `.app` 上的动态 `--chat-w`，导致拖宽后外栏锁死 350px 而内容撑成 480px 裁掉发送键；已将 `--chat-slot-w` 迁至 `.app` 并在展开静息态取消 `min-width`、仅在收展动画期锁宽，同时修复设置弹窗切换页签未回顶的问题；经 Playwright 实测并逐张肉眼核查截图（300/350/480px 栏宽 × 紧凑/大号/特大字号 × 长模型名 × 多条消息）全部通过。
