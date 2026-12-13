@@ -3495,14 +3495,14 @@ function renderAgentsOverview() {
   const installedCount = clients.filter((c) => c.installed).length;
   const cap = $("#mcpClientsCap");
   if (cap) {
-    cap.textContent = `或者点下面直接「一键自动写入」（本机已扫出 ${installedCount} 个客户端，写入前自动备份原配置）`;
+    cap.textContent = `或直接点下方「一键写 MCP」（本机已扫出 ${installedCount} 个 MCP 客户端，写入前自动备份原配置）`;
   }
   const mcpGrid = $("#mcpClientsGrid");
   if (mcpGrid) {
     mcpGrid.innerHTML = clients
       .map((c) => {
         const dotCls = c.connected ? "ok" : c.installed ? "ready" : "";
-        const btnText = c.connected ? "已接入 ✓" : c.installed ? "一键接入" : "写入配置";
+        const btnText = c.connected ? "已接入" : c.installed ? "一键写 MCP" : "写入 MCP";
         const tag = c.connected ? '<span class="ag-tag">已接入</span>' : c.installed ? "" : '<span class="ag-tag mute">未装</span>';
         return `<div class="ag-card${c.connected ? " connected" : ""}" data-mcp-client="${escapeHtml(c.id)}">
           <span class="ag-ico ${escapeHtml(c.icoClass || "ag")}" aria-hidden="true">${escapeHtml(c.ico || "AI")}</span>
@@ -3569,14 +3569,14 @@ function bindAgentsHub() {
   $("#refreshAgentsBtn")?.addEventListener("click", () => loadAgentsOverview({ manual: true }));
   $("#copyUnifiedMcpBtn")?.addEventListener("click", async () => {
     if (!state.agentsOverview) await loadAgentsOverview();
-    await copyTextWithFeedback(state.agentsOverview?.unifiedPrompt || "", "「一键接入指令」");
+    await copyTextWithFeedback(state.agentsOverview?.unifiedPrompt || "", "「MCP 接入指令」");
   });
   $("#toggleUnifiedPromptBtn")?.addEventListener("click", async () => {
     if (!state.agentsOverview) await loadAgentsOverview();
     const box = $("#unifiedMcpPromptBox");
     if (!box) return;
     const hidden = box.classList.toggle("hidden");
-    $("#toggleUnifiedPromptBtn").textContent = hidden ? "看口令内容" : "收起口令";
+    $("#toggleUnifiedPromptBtn").textContent = hidden ? "看 MCP 指令" : "收起 MCP 指令";
   });
   $("#mcpClientsGrid")?.addEventListener("click", async (event) => {
     const btn = event.target.closest("[data-auto-connect]");
@@ -3593,7 +3593,7 @@ function bindAgentsHub() {
       } else {
         await loadAgentsOverview();
       }
-      toast(`${res.name} 已一键接入（原配置已自动备份）：${res.tip}`);
+      toast(`${res.name} 已写入 MCP 配置（原配置已自动备份）：${res.tip}`);
     } catch (error) {
       btn.disabled = false;
       btn.textContent = oldText;

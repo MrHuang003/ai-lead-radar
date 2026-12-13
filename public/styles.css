@@ -4749,11 +4749,12 @@ html.theme-dark .undo-toast button { color: var(--accent); }
     opacity: 0;
     pointer-events: none;
   }
-  /* 内部维持展开宽度，收展时像 macOS 抽屉一样被平滑裁切，不挤成一团 */
+  /* 内部维持展开宽度并按 --ui-zoom 折算，避免放大/缩小字号把发送键裁出右边界 */
   .ai-panel .ai-head,
   .ai-panel .ai-body,
   .ai-panel .ai-foot {
-    min-width: var(--chat-w, 350px);
+    min-width: calc(var(--chat-w, 350px) / var(--ui-zoom, 1));
+    width: 100%;
     box-sizing: border-box;
   }
   .ai-panel .ai-head-title,
@@ -4819,6 +4820,14 @@ html.theme-dark .undo-toast button { color: var(--accent); }
   .app.ai-collapsed .ai-panel .ai-foot {
     opacity: 1;
     pointer-events: auto;
+  }
+  /* 浮层模式宽度固定且靠 translate3d 滑动，取消 min-width 避免放大字号撑出右边界 */
+  .ai-panel .ai-head,
+  .ai-panel .ai-body,
+  .ai-panel .ai-foot {
+    min-width: 0 !important;
+    width: 100%;
+    box-sizing: border-box;
   }
 }
 
@@ -5075,6 +5084,12 @@ html[data-font-size] .ai-head,
 html[data-font-size] .ai-body,
 html[data-font-size] .ai-foot,
 html[data-font-size] .settings-panels { zoom: var(--ui-zoom); }
+/* AI 输入栏底行保护：左侧模型名可收缩省略，右侧发送/停止键永不被挤出视野 */
+.ai-composer-foot { min-width: 0; }
+.ai-composer-left { min-width: 0; flex: 1 1 auto; overflow: hidden; }
+.ai-model { min-width: 0; max-width: 100%; }
+.ai-model-btn { max-width: 100%; }
+.ai-composer-right { flex: none; }
 
 /* ---------- 6. 设置 → 界面外观 专页样式 ---------- */
 .look-section-title { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 16px 0 8px; }
