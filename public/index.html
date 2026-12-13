@@ -4,7 +4,35 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>
-      try { if (localStorage.getItem("aiLeadTheme") === "dark") document.documentElement.classList.add("theme-dark"); } catch (e) {}
+      try {
+        var r = document.documentElement;
+        var ap = JSON.parse(localStorage.getItem("aiLeadAppearance") || "null");
+        if (ap && typeof ap === "object") {
+          if (ap.dark) r.classList.add("theme-dark");
+          r.dataset.theme = ap.theme || (ap.dark ? "dark" : "cloud");
+          r.dataset.lightTone = ap.lightTone || "eye";
+          r.dataset.glass = ap.glass || "standard";
+          r.dataset.capAnim = ap.capAnim || "rim";
+          r.dataset.fontSize = ap.fontSize || "standard";
+          var v = ap.vars || {};
+          if (v.bg) r.style.setProperty("--bg", v.bg);
+          if (v.card) r.style.setProperty("--card", v.card);
+          if (v.inner) { r.style.setProperty("--inner", v.inner); r.style.setProperty("--cream", v.inner); }
+          if (v.ink) { r.style.setProperty("--ink", v.ink); r.style.setProperty("--t1", v.ink); }
+          if (v.muted) { r.style.setProperty("--muted", v.muted); r.style.setProperty("--t2", v.muted); }
+          if (v.accent) r.style.setProperty("--accent", v.accent);
+          if (v.accentTint) r.style.setProperty("--accent-tint", v.accentTint);
+          if (v.mLine) r.style.setProperty("--m-line", v.mLine);
+        } else {
+          var dk = localStorage.getItem("aiLeadTheme") === "dark";
+          if (dk) r.classList.add("theme-dark");
+          r.dataset.theme = dk ? "dark" : "cloud";
+          r.dataset.lightTone = "eye";
+          r.dataset.glass = "standard";
+          r.dataset.capAnim = "rim";
+          r.dataset.fontSize = "standard";
+        }
+      } catch (e) {}
     </script>
     <title>AI 获客雷达</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -566,6 +594,7 @@
                 <button class="settings-nav-item" data-panel="send">发送红线</button>
                 <button class="settings-nav-item" data-panel="platform">平台接入</button>
                 <button class="settings-nav-item" data-panel="notify">通知同步</button>
+                <button class="settings-nav-item" data-panel="look">界面外观</button>
                 <button class="settings-nav-item" data-panel="help">使用说明</button>
               </nav>
               <div class="settings-panels">
@@ -873,6 +902,9 @@
                     </div>
                   </section>
                 </section>
+                <section class="settings-panel" data-panel="look">
+                  <section class="panel" id="lookPanelBody"></section>
+                </section>
                 <section class="settings-panel" data-panel="help">
                   <section class="panel">
                     <h2>使用说明</h2>
@@ -1074,6 +1106,7 @@
 
     <div class="toast hidden" id="toast"></div>
     <div class="undo-toast hidden" id="undoToast" role="status"><span id="undoText"></span><button type="button" id="undoBtn">撤销</button></div>
+    <script src="/appearance.js"></script>
     <script src="/app.js"></script>
     <script src="/search-profiles.js"></script>
     <script src="/ai-run.js"></script>

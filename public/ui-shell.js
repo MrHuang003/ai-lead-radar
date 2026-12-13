@@ -75,6 +75,12 @@
     resizer.addEventListener("pointerup", up, { once: true });
     resizer.addEventListener("pointercancel", up, { once: true });
   });
+  resizer?.addEventListener("dblclick", () => {
+    if (panel.classList.contains("collapsed")) return;
+    app.style.setProperty("--chat-w", "350px");
+    store.set("aiLeadChatW", "350");
+    setTimeout(syncNavThumb, 340);
+  });
 
   /* ---------- AI 输入框自动长高 ---------- */
   const aiInput = q("#aiInput");
@@ -106,6 +112,7 @@
     ["新增评论监控", "操作", () => { switchTab("monitor"); later(() => q("#monTarget")?.focus()); }],
     ["发送规则", "设置", () => openSettingsModal("send")],
     ["AI 与模型", "设置", () => openSettingsModal("ai")],
+    ["界面外观", "设置", () => openSettingsModal("look")],
     ["切换深浅色", "操作", () => q("#themeToggle")?.click()],
     ["刷新数据", "操作", () => q("#refreshBtn")?.click()],
   ];
@@ -247,6 +254,12 @@
     new MutationObserver(syncCollect).observe(selCount, { childList: true, characterData: true, subtree: true });
     syncCollect();
   }
+
+  /* ---------- 窗口失焦柔和退灰（macOS 激活态，延时防误闪） ---------- */
+  window.addEventListener("blur", () => {
+    setTimeout(() => { if (!document.hasFocus()) document.body.classList.add("win-inactive"); }, 60);
+  });
+  window.addEventListener("focus", () => document.body.classList.remove("win-inactive"));
 
   /* ---------- 宽度变化后滑块重新对位 ---------- */
   new ResizeObserver(() => syncNavThumb()).observe(q(".main"));

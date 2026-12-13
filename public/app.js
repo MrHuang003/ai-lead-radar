@@ -4265,38 +4265,14 @@ function bindEvents() {
   const themeToggle = $("#themeToggle");
   if (themeToggle) {
     themeToggle.addEventListener("click", (event) => {
+      if (window.RadarAppearance?.toggleLightDark) {
+        window.RadarAppearance.toggleLightDark(event);
+        return;
+      }
       const root = document.documentElement;
       const toDark = !root.classList.contains("theme-dark");
-      const apply = () => {
-        root.classList.toggle("theme-dark", toDark);
-        try {
-          localStorage.setItem("aiLeadTheme", toDark ? "dark" : "light");
-        } catch {}
-      };
-      if (!prefersReducedMotion() && document.startViewTransition) {
-        try {
-          const transition = document.startViewTransition(apply);
-          transition.ready
-            .then(() => {
-              const endR = Math.hypot(
-                Math.max(event.clientX, window.innerWidth - event.clientX),
-                Math.max(event.clientY, window.innerHeight - event.clientY),
-              );
-              root.animate(
-                [
-                  { clipPath: `circle(0px at ${event.clientX}px ${event.clientY}px)` },
-                  { clipPath: `circle(${endR}px at ${event.clientX}px ${event.clientY}px)` },
-                ],
-                { duration: 480, easing: "ease-out", pseudoElement: "::view-transition-new(root)" },
-              );
-            })
-            .catch(() => apply());
-        } catch {
-          apply();
-        }
-      } else {
-        apply();
-      }
+      root.classList.toggle("theme-dark", toDark);
+      try { localStorage.setItem("aiLeadTheme", toDark ? "dark" : "light"); } catch {}
     });
   }
 
@@ -4376,6 +4352,7 @@ function bindEvents() {
       if (panel === "platform") showQrIdle();
       else stopAllQr();
       if (panel === "ai") loadAgentsOverview();
+      if (panel === "look") setTimeout(() => window.RadarAppearance?.syncThumbs(true), 40);
     });
   }
 
@@ -4952,12 +4929,32 @@ function bindAiPanel() {
   const compactMq = window.matchMedia("(max-width: 1280px)");
   const keyFor = () => (compactMq.matches ? "aiLeadPanelCollapsedCompact" : "aiLeadPanelCollapsed");
   const appShell = document.querySelector(".app");
-  const applyCollapsed = (collapsed, persist = true) => {
+  let aiMoveTimer = 0;
+  const applyCollapsed = (collapsed, persist = true, animate = true) => {
+    clearTimeout(aiMoveTimer);
+    if (appShell) {
+      if (!animate) {
+        appShell.classList.add("ai-instant");
+      } else {
+        appShell.classList.remove("ai-instant");
+        appShell.classList.add("ai-moving");
+      }
+    }
     panel.classList.toggle("collapsed", collapsed);
     if (appShell) appShell.classList.toggle("ai-collapsed", collapsed);
     const label = collapsed ? "打开 AI 助手" : "收起面板";
     collapseBtn.title = label;
     collapseBtn.setAttribute("aria-label", label);
+    if (appShell) {
+      if (!animate) {
+        requestAnimationFrame(() => appShell.classList.remove("ai-instant"));
+      } else {
+        aiMoveTimer = setTimeout(() => {
+          appShell.classList.remove("ai-moving");
+          if (typeof refreshAllThumbs === "function") refreshAllThumbs();
+        }, 340);
+      }
+    }
     if (!persist) return;
     try {
       localStorage.setItem(keyFor(), collapsed ? "1" : "0");
@@ -4968,7 +4965,7 @@ function bindAiPanel() {
     try {
       saved = localStorage.getItem(keyFor());
     } catch {}
-    applyCollapsed(saved === null ? compactMq.matches : saved === "1", false);
+    applyCollapsed(saved === null ? compactMq.matches : saved === "1", false, false);
   };
   restore();
   compactMq.addEventListener?.("change", restore);
