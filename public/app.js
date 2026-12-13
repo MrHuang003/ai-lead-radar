@@ -1422,6 +1422,7 @@ async function loadState() {
   }
   renderBatches();
   updateStatusBar();
+  window.onSettingsChanged?.();
   if (data.queueAuthAlert) handleSendAuthAlert(data.queueAuthAlert);
   else clearSendAuthWarnBar();
   if (state.activeTab === "settings") fillSettings();

@@ -5093,11 +5093,13 @@ html[data-font-size] .ai-head,
 html[data-font-size] .ai-body,
 html[data-font-size] .ai-foot,
 html[data-font-size] .settings-panels { zoom: var(--ui-zoom); }
-/* AI 输入栏底行保护：左侧模型名可收缩省略，右侧发送/停止键永不被挤出视野 */
+/* AI 输入栏底行保护：左侧模型名可收缩省略，右侧发送/停止键永不被挤出视野，同时绝不裁掉模型弹层 */
 .ai-composer-foot { min-width: 0; }
-.ai-composer-left { min-width: 0; flex: 1 1 auto; overflow: hidden; }
-.ai-model { min-width: 0; max-width: 100%; }
-.ai-model-btn { max-width: 100%; }
+.ai-composer-left { min-width: 0; flex: 1 1 auto; overflow: visible; }
+.ai-attach { flex: none; }
+.ai-model { position: static; min-width: 0; flex: 0 1 auto; max-width: calc(100% - 34px); }
+.ai-model-btn { max-width: 100%; overflow: hidden; }
+.ai-model-menu { left: 0; width: min(260px, 100%); max-width: 100%; bottom: calc(100% + 8px); }
 .ai-composer-right { flex: none; }
 
 /* ---------- 6. 设置 → 界面外观 专页样式 ---------- */
