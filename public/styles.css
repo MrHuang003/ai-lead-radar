@@ -446,7 +446,7 @@ input, textarea { caret-color: var(--accent); }
 }
 .icon-btn:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--ink); }
 .icon-btn:active { transform: scale(.96); }
-.icon-btn svg { display: block; }
+.icon-btn svg { display: block; pointer-events: none; }
 
 /* 主题切换按钮图标显隐 */
 .theme-toggle .icon-sun { display: none; }
@@ -3651,6 +3651,10 @@ html.theme-dark .pl-ico.dy { background: #3a3a3c; }
 .app.side-mini .side-collapse { margin: 0; }
 @media (max-width: 720px) {
   .side-collapse { display: grid; }
+  .app.side-mini .brand { justify-content: flex-start; padding: 0 2px 6px 6px; }
+  .app.side-mini .brand-mark,
+  .app.side-mini .brand-name { display: inline-flex; }
+  .app.side-mini .side-collapse { margin: 0 0 0 auto; }
 }
 
 /* ---------- 顶栏：抖音、小红书、AI 三个状态合成一颗胶囊 ---------- */
@@ -3705,7 +3709,7 @@ html.theme-dark .pl-ico.dy { background: #3a3a3c; }
 @media (max-width: 960px) {
   .topbar-ai em { display: none; }
 }
-@media (max-width: 430px) {
+@media (max-width: 520px) {
   .st-group > button { padding: 0 8px; gap: 5px; }
   .st-group > button span { display: none; }
   .st-group > .topbar-ai span { display: inline; }
@@ -4426,6 +4430,8 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 @media (hover: none) { .row-del { opacity: .7; } }
 @media (prefers-reduced-motion: reduce) { .list-bar.has-sel > .sel-strip { animation: none; } }
 /* 屏幕不够宽时：分类和按钮各排成一行、左右滑，工具条不再折成好几行把屏幕占掉；翻页钉在这一行最右边 */
+.batch-menu { position: fixed; z-index: 90; }
+.toolbar-primary-slot { flex: none; display: inline-flex; align-items: center; }
 @media (max-width: 1100px) {
   .list-bar { gap: 8px; }
   .list-bar > .chips { flex: 1 1 100%; }
@@ -4541,4 +4547,11 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 @keyframes dropFade {
   from { opacity: 0; transform: translateX(10px); }
   to { opacity: 1; transform: translateX(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .run .cm.scan::after,
+  .run .cm.hit,
+  .run .cm.drop .badge {
+    animation: none !important;
+  }
 }

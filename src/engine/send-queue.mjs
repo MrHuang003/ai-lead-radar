@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { getSettings, getLead, updateLead, addSend, sendsToday, getDb, updateAccount, getLeadReplyTarget, lastRealSend } from "../db/index.mjs";
 import { listChats, followUser, openProfile, openProfileDm, sendChat, replyComment } from "../../lib/dy.mjs";
 import { ensureHiddenDyBrowser, stopDyBrowser } from "../../lib/qr-login.mjs";
-import { pickAccount, accountRuntime, xhsReplyComment, xhsFollowUser, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
+import { pickAccount, accountRuntime, xhsReplyComment, xhsFollowUser, dailyLimitOf, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
 
 const BROWSER_TRANSIENT_CODES = new Set(["browser_not_running", "browser_unavailable", "chrome_not_found", "busy", "timeout"]);
 const BROWSER_LOST_CODES = new Set(["browser_not_running", "browser_unavailable"]);
@@ -137,6 +137,11 @@ export class SendQueueEngine {
     if (!(PLATFORM_ACTIONS[platform] || []).includes(action)) {
       throw new Error(`${PLATFORM_NAMES[platform] || platform}不支持${ACTION_NAMES[action] || action}。`);
     }
+    // 防竞态重复入队：同一位客户同一动作已在排队/等待中，直接复用不再叠加
+    const dup =
+      this.queue.find((q) => q.leadId === leadId && q.action === action && ["queued", "running"].includes(q.status)) ||
+      this.waiting.find((q) => q.leadId === leadId && q.action === action);
+    if (dup && Boolean(dup.dryRun) === Boolean(dryRun)) return dup;
     const item = {
       id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       leadId,
@@ -267,27 +272,44 @@ export class SendQueueEngine {
               item.phase = "已暂停";
               break;
             }
-            const sendOutcome = await this.sendReal(item, lead, account);
+            // 等待期结束后重读最新客户资料，感知改稿 / 改不联系 / 已被其他途径发过
+            const freshLead = this.deps.getLead(item.leadId);
+            if (!freshLead || freshLead.status === "ignored" || !String(freshLead.draft || "").trim()) {
+              item.status = "done";
+              item.phase = !freshLead ? "客户已删除，已跳过" : freshLead.status === "ignored" ? "已标记不联系，已跳过" : "草稿已清空，已跳过";
+              this.queue.shift();
+              this.archive(item);
+              continue;
+            }
+            const alreadySent = this.deps.lastRealSend?.(freshLead.id, item.action);
+            if (alreadySent) {
+              item.status = "done";
+              item.phase = `之前已${actionName}过，已防重跳过`;
+              this.queue.shift();
+              this.archive(item);
+              continue;
+            }
+            const sendOutcome = await this.sendReal(item, freshLead, account);
             const result = typeof sendOutcome === "string" ? sendOutcome : sendOutcome.result;
             const actualAction = typeof sendOutcome === "object" && sendOutcome?.actualAction ? sendOutcome.actualAction : item.action;
             const actualActionName = ACTION_NAMES[actualAction] || actionName;
             this.lastSendAt = Date.now();
             this.deps.addSend({
-              id: `send_${Date.now()}`,
-              leadId: lead.id,
+              id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              leadId: freshLead.id,
               platform: item.platform,
               accountAlias: account.id,
               action: actualAction,
-              nickname: lead.nickname,
+              nickname: freshLead.nickname,
               at: new Date().toISOString(),
               mode: "real",
-              text: lead.draft,
+              text: freshLead.draft,
               result,
               error: typeof sendOutcome === "object" && sendOutcome?.note ? sendOutcome.note : "",
             });
             // 已回复 / 已成交的客户再发一条，状态保持不变，不降回「已联系」
-            const keep = ["replied", "won"].includes(lead.status);
-            this.deps.updateLead(lead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: keep ? lead.status : "contacted" });
+            const keep = ["replied", "won"].includes(freshLead.status);
+            this.deps.updateLead(freshLead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: keep ? freshLead.status : "contacted" });
             item.status = "done";
             item.actualAction = actualAction;
             if (typeof sendOutcome === "object" && sendOutcome?.note) {
@@ -299,12 +321,9 @@ export class SendQueueEngine {
           this.queue.shift();
           this.archive(item);
         } catch (error) {
-          item.status = "error";
-          item.error = error.message;
-          item.code = error.code || null;
           const breaker = !item.dryRun && isCircuitBreakerError(error);
           this.deps.addSend({
-            id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+            id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             leadId: lead.id,
             platform: item.platform,
             accountAlias: account?.id || "default",
@@ -317,11 +336,13 @@ export class SendQueueEngine {
             error: error.message,
           });
           this.deps.updateLead(lead.id, { sendStatus: `error: ${error.message}` });
-          this.queue.shift();
-          this.archive(item);
 
           if (breaker) {
-            // 这个号今天不再轮到它；恢复队列后自动换下一个号
+            // 触发熔断时把当前未发出的客户留在队头，重登/换号解除熔断后自动续发不丢单
+            item.status = "queued";
+            item.error = error.message;
+            item.code = error.code || null;
+            item.phase = "已熔断暂停，重登或解除后自动续发";
             const loginLost = isLoginExpiredError(error);
             if (account) {
               this.deps.updateAccount(
@@ -352,6 +373,11 @@ export class SendQueueEngine {
             }
             break;
           }
+          item.status = "error";
+          item.error = error.message;
+          item.code = error.code || null;
+          this.queue.shift();
+          this.archive(item);
         }
       }
     } finally {
@@ -376,7 +402,7 @@ export class SendQueueEngine {
             ]
           : [`1. 打开来源视频「${lead.videoTitle || lead.videoId}」`, `2. 找到「${lead.nickname}」的评论「${lead.comment}」`, `3. 回复：${lead.draft}`];
     this.deps.addSend({
-      id: `send_${Date.now()}`,
+      id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       leadId: lead.id,
       platform: item.platform,
       action: item.action,
@@ -405,16 +431,16 @@ export class SendQueueEngine {
 
   findChatForLead(chats, lead) {
     const secKey = lead.secUid ? `secuid:${lead.secUid}` : "";
+    const nick = String(lead.nickname || "").trim();
     return (
       (secKey && chats.find((c) => c.id === secKey)) ||
-      chats.find((c) => c.name && lead.nickname && c.name === lead.nickname) ||
-      chats.find((c) => c.name && lead.nickname && c.name.includes(lead.nickname)) ||
+      (nick && nick !== "匿名" && chats.find((c) => c.name && c.name === nick)) ||
       null
     );
   }
 
-  /** 对方不接受私信时，自动兜底到原评论区回复 */
-  async fallbackReplyComment(item, lead, rt, reason) {
+  /** 对方不接受私信时，自动兜底到原评论区回复（严守单号每日回评上限） */
+  async fallbackReplyComment(item, lead, rt, reason, account) {
     const target = this.deps.getReplyTarget(lead.id) || {};
     if (!target.workId) {
       throw new Error(`${reason || "对方不接受私信"}，且这条客户没有来源视频可以自动回复评论。`);
@@ -422,6 +448,13 @@ export class SendQueueEngine {
     const alreadyReplied = this.deps.lastRealSend?.(lead.id, "reply");
     if (alreadyReplied) {
       throw new Error(`${reason || "对方不接受私信"}，且之前已经在评论区回复过这位客户了。`);
+    }
+    if (account) {
+      const limit = dailyLimitOf(this.deps.getSettings());
+      const usedReply = this.deps.sendsToday?.(account.id, "reply") || 0;
+      if (usedReply >= limit) {
+        throw new Error(`${reason || "对方不接受私信"}，且当前号今天的评论回复额度已满（${usedReply}/${limit}），为防风控已停止兜底。`);
+      }
     }
     item.phase = "对方不接私信，自动改回评论";
     const data = await this.runDyStep(rt, () =>
@@ -511,7 +544,7 @@ export class SendQueueEngine {
         await this.runDyStep(rt, () => this.deps.openProfileDm(lead.secUid, rt.home));
       } catch (error) {
         if (isDmNotAllowedError(error)) {
-          return this.fallbackReplyComment(item, lead, rt, error.message);
+          return this.fallbackReplyComment(item, lead, rt, error.message, account);
         }
         throw error;
       }
@@ -519,7 +552,7 @@ export class SendQueueEngine {
       chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
       chat = this.findChatForLead(chats, lead);
       if (!chat) {
-        return this.fallbackReplyComment(item, lead, rt, "对方暂无法建立私信会话");
+        return this.fallbackReplyComment(item, lead, rt, "对方暂无法建立私信会话", account);
       }
     }
     item.phase = "发私信";
@@ -528,7 +561,7 @@ export class SendQueueEngine {
       return "sent";
     } catch (error) {
       if (isDmNotAllowedError(error)) {
-        return this.fallbackReplyComment(item, lead, rt, error.message);
+        return this.fallbackReplyComment(item, lead, rt, error.message, account);
       }
       throw error;
     }
@@ -536,7 +569,9 @@ export class SendQueueEngine {
 }
 
 function csvCell(value) {
-  const text = String(value ?? "").replace(/\r?\n/g, " ");
+  let text = String(value ?? "").replace(/\r?\n/g, " ");
+  // 防 Excel / 表格公式注入
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (/[",]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

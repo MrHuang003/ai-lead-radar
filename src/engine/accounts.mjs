@@ -19,15 +19,19 @@ import {
   sendsToday,
 } from "../db/index.mjs";
 import { dyStatus } from "../../lib/dy.mjs";
+import { stopProcessOnPort } from "../../lib/exec-safe.mjs";
 import {
   DY_HOME,
   dyQrState,
   xhsQrState,
   ensureXhsService,
+  ensureHiddenDyBrowser,
+  dyLoginByCookie,
   xhsCall,
   stopDyBrowser,
   startXhsBrowserLogin,
   xhsBrowserLoginState,
+  clearXhsBrowserLogin,
   xhsDefaultCookiesPath,
   xhsFollowUserBrowser,
 } from "../../lib/qr-login.mjs";
@@ -77,13 +81,12 @@ export async function loginQr(platform, slot, { refresh = false } = {}) {
     const account = upsertAccount({ platform, slot: n, uid: st.userId || "", loginStatus: "ok" });
     return { loggedIn: true, account };
   }
-  // 用浏览器登录成功的：直接登记，不再去工具那里取码
+  // 用浏览器登录成功的：消费一次后立刻清掉缓存，避免以后 Cookie 过期再扫码时被旧成功态死锁
   const viaBrowser = xhsBrowserLoginState(xhsCookiesFile(n));
-  if (viaBrowser && viaBrowser.state === "ok" && !refresh) {
-    if (!viaBrowser.registered) {
-      viaBrowser.registered = true;
-      await restartXhsService(rt);
-    }
+  if (viaBrowser && viaBrowser.state === "ok" && !viaBrowser.registered && !refresh) {
+    viaBrowser.registered = true;
+    await restartXhsService(rt);
+    clearXhsBrowserLogin(xhsCookiesFile(n));
     const account = upsertAccount({ platform, slot: n, loginStatus: "ok" });
     return { loggedIn: true, account };
   }
@@ -97,19 +100,11 @@ function xhsCookiesFile(slot) {
   return slot === 1 ? xhsDefaultCookiesPath(getSettings()) : accountRuntime("xhs", slot).cookiesPath;
 }
 
-/** 工具启动时才读登录文件：换了文件要重启这个号的小红书服务 */
+/** 工具启动时才读登录文件：换了文件要重启这个号的小红书服务（跨平台 Windows/macOS/Linux） */
 async function restartXhsService(rt) {
   try {
     const port = new URL(rt.endpoint).port || "18060";
-    const { execFileSync } = await import("node:child_process");
-    if (process.platform === "win32") {
-      const out = execFileSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8", windowsHide: true });
-      const pid = out
-        .split(/\r?\n/)
-        .map((l) => l.trim().split(/\s+/))
-        .find((c) => c[1] && c[1].endsWith(`:${port}`) && c[3] === "LISTENING")?.[4];
-      if (pid) execFileSync("taskkill", ["/PID", pid, "/T", "/F"], { windowsHide: true, stdio: "ignore" });
-    }
+    stopProcessOnPort(port);
   } catch {
     /* 没在跑 */
   }
@@ -132,6 +127,7 @@ export async function xhsLoginBrowserStatus(slot) {
     run.registered = true;
     await restartXhsService(accountRuntime("xhs", n));
     upsertAccount({ platform: "xhs", slot: n, loginStatus: "ok" });
+    clearXhsBrowserLogin(xhsCookiesFile(n));
   }
   return { state: run.state, message: run.message };
 }
@@ -143,8 +139,21 @@ export async function checkAccountLogin(id) {
   const rt = accountRuntime(account.platform, account.slot);
   let ok = false;
   if (account.platform === "douyin") {
-    const st = await dyStatus(rt.stateDir);
-    ok = Boolean(st.ok && st.authenticated);
+    // 优先按后台浏览器登录 Cookie 判断（不受滑块/验证码页干扰），避免把好号误判成 expired
+    let byCookie = await dyLoginByCookie(rt.home).catch(() => null);
+    if (!byCookie) {
+      await ensureHiddenDyBrowser(rt.home).catch(() => {});
+      byCookie = await dyLoginByCookie(rt.home).catch(() => null);
+    }
+    if (byCookie) {
+      ok = Boolean(byCookie.authenticated);
+    } else {
+      const st = await dyStatus(rt.stateDir);
+      if (!st.ok && ["browser_not_running", "browser_unavailable", "busy", "timeout"].includes(st.code)) {
+        throw new Error(st.error || "抖音后台浏览器暂时连不上，未修改账号状态，请稍后重试。");
+      }
+      ok = Boolean(st.ok && st.authenticated);
+    }
   } else {
     const endpoint = await ensureXhsService(getSettings(), rt);
     const text = (await xhsCall(endpoint, "check_login_status", {}, 30_000)).map((c) => c.text || "").join("\n");
@@ -164,6 +173,12 @@ export async function removeAccount(id) {
     await stopDyBrowser(rt.home);
     fs.rmSync(rt.home, { recursive: true, force: true });
   } else {
+    try {
+      const port = new URL(rt.endpoint).port;
+      if (port) stopProcessOnPort(port);
+    } catch {
+      /* ignore */
+    }
     fs.rmSync(path.dirname(rt.cookiesPath), { recursive: true, force: true });
   }
 }

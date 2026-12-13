@@ -65,10 +65,18 @@ export function createConversationsRouter({ rootDir }) {
     const title = String(req.body?.title || old?.title || firstUser || "新对话").replace(/\s+/g, " ").trim().slice(0, 40) || "新对话";
     const conv = { id, title, createdAt: old?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(), messages };
     ensureDir();
-    fs.writeFileSync(fileOf(id), JSON.stringify(conv, null, 2));
-    // 只留最近 MAX_KEEP 段
-    const all = list();
-    for (const extra of all.slice(MAX_KEEP)) fs.rmSync(fileOf(extra.id), { force: true });
+    const target = fileOf(id);
+    const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(conv, null, 2));
+    fs.renameSync(tmp, target);
+    // 只在超过上限时再按修改时间淘汰最旧文件，避免每次保存都解析全部历史 JSON
+    const files = fs.readdirSync(dir).filter((f) => f.endsWith(".json") && ID_RE.test(f.slice(0, -5)));
+    if (files.length > MAX_KEEP) {
+      const sorted = files
+        .map((f) => ({ f, mtime: fs.statSync(path.join(dir, f)).mtimeMs }))
+        .sort((a, b) => b.mtime - a.mtime);
+      for (const extra of sorted.slice(MAX_KEEP)) fs.rmSync(path.join(dir, extra.f), { force: true });
+    }
     res.json({ conversation: { id, title, updatedAt: conv.updatedAt, count: messages.length } });
   });
 

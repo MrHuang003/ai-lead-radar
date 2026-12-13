@@ -11,6 +11,7 @@ import {
   addBatch,
   updateBatch,
   listLeads,
+  getLeadCounts,
   addLeads,
   getLead,
   updateLead,
@@ -31,7 +32,7 @@ import {
   openProfile,
   sendChat,
 } from "./lib/dy.mjs";
-import { ensureHiddenDyBrowser, showDyWindow, dyLoginByCookie } from "./lib/qr-login.mjs";
+import { ensureHiddenDyBrowser, showDyWindow, dyLoginByCookie, isValidXhsExePath } from "./lib/qr-login.mjs";
 import { runAi, runChat, detectProviders, buildPrompt, extractJson } from "./lib/ai.mjs";
 import { createHealthRouter } from "./src/routes/health.mjs";
 import { createAdaptersRouter } from "./src/routes/adapters.mjs";
@@ -83,6 +84,9 @@ const jobs = new Map();
 const sendEngine = new SendQueueEngine();
 const monitorScheduler = new MonitorScheduler({
   cwd: root,
+  onTick: () => {
+    if (sendEngine.waiting.length) sendEngine.retryWaitingIfNewDay();
+  },
   onNewLeads: async (newLeads, monitor) => {
     const s = getSettings();
     if (!s.autoNotifyOnMonitor || !newLeads.length) return;
@@ -117,11 +121,10 @@ const monitorScheduler = new MonitorScheduler({
 const MAGPIE_BASE = "http://127.0.0.1:3425";
 
 async function probeMagpie() {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
     const response = await fetch(`${MAGPIE_BASE}/v1/models`, { signal: controller.signal });
-    clearTimeout(timer);
     if (!response.ok) return { ok: false, error: `Magpie 返回 ${response.status}` };
     const json = await response.json();
     const models = (json.data || [])
@@ -131,11 +134,56 @@ async function probeMagpie() {
     return { ok: true, base: MAGPIE_BASE, models };
   } catch (error) {
     return { ok: false, error: error.name === "AbortError" ? "本机没有 Magpie 在跑（127.0.0.1:3425 连不上）" : error.message };
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+const SECRET_FIELDS = ["apiKey", "tikhubApiKey", "feishuAppSecret"];
+const MASK_PREFIX = "••••••••";
+
+function maskSecret(val) {
+  const s = String(val || "").trim();
+  if (!s) return "";
+  return `${MASK_PREFIX}${s.slice(-4)}`;
+}
+
+function isMaskedSecret(val) {
+  return typeof val === "string" && val.trim().startsWith(MASK_PREFIX);
+}
+
+function publicSettings(s) {
+  const out = { ...s, searchProfiles: profilesFromSettings(s) };
+  for (const k of SECRET_FIELDS) out[k] = maskSecret(s[k]);
+  return out;
+}
+
 let statusCache = { at: 0, value: null };
+let dyStatusInFlight = null;
+let xhsStatusInFlight = null;
 
 initDefaultAdapters();
+// 本机服务防护：阻断外部恶意网页跨站写接口或 DNS Rebinding
+app.use("/api", (req, res, next) => {
+  const host = String(req.headers.host || "").split(":")[0].toLowerCase();
+  if (host && !["127.0.0.1", "localhost", "::1"].includes(host)) {
+    return res.status(403).json({ error: "仅允许通过本机地址访问工作台接口。" });
+  }
+  if (!["GET", "HEAD", "OPTIONS"].includes(req.method)) {
+    const origin = String(req.headers.origin || "").trim();
+    if (origin) {
+      try {
+        const u = new URL(origin);
+        if (!["127.0.0.1", "localhost", "::1"].includes(u.hostname.toLowerCase())) {
+          return res.status(403).json({ error: "拒绝跨站来源写入请求。" });
+        }
+      } catch {
+        return res.status(403).json({ error: "无效的请求来源。" });
+      }
+    }
+  }
+  next();
+});
 app.use(express.json({ limit: "10mb" }));
 app.use(express.static(path.join(root, "public")));
 app.use(
@@ -373,28 +421,33 @@ app.get("/api/state", async (_req, res) => {
   const settings = getSettings();
   const now = Date.now();
   if (!statusCache.value || now - statusCache.at > 20_000) {
-    statusCache = { at: now, value: await dyStatusHidden() };
+    if (!dyStatusInFlight) {
+      dyStatusInFlight = dyStatusHidden()
+        .then((value) => {
+          statusCache = { at: Date.now(), value };
+          return value;
+        })
+        .finally(() => {
+          dyStatusInFlight = null;
+        });
+    }
+    await dyStatusInFlight;
   }
-  const leads = listLeads();
+  const counts = getLeadCounts();
+  const qState = sendEngine.getState();
   res.json({
-    settings: { ...settings, searchProfiles: profilesFromSettings(settings) },
+    settings: publicSettings(settings),
     batches: listBatches(),
     counts: {
-      leads: leads.length,
-      new: leads.filter((l) => l.status === "new").length,
-      contacted: leads.filter((l) => l.status === "contacted").length,
-      review: leads.filter((l) => l.status === "review").length,
-      replied: leads.filter((l) => l.status === "replied").length,
-      won: leads.filter((l) => l.status === "won").length,
-      ignored: leads.filter((l) => l.status === "ignored").length,
+      ...counts,
       sentToday: sendsToday(),
     },
     providers: detectProviders(settings),
     dy: statusCache.value,
-    queue: sendEngine.getState().queue,
-    queuePaused: sendEngine.getState().paused,
-    queuePauseReason: sendEngine.getState().pauseReason,
-    queueAuthAlert: sendEngine.getState().authAlert,
+    queue: qState.queue,
+    queuePaused: qState.paused,
+    queuePauseReason: qState.pauseReason,
+    queueAuthAlert: qState.authAlert,
   });
   // 过了 0 点额度恢复：等额度的条目放回队列
   if (sendEngine.waiting.length) sendEngine.retryWaitingIfNewDay();
@@ -539,6 +592,7 @@ app.post("/api/accounts/slots", (req, res) => {
   const platform = String(req.body?.platform || "");
   if (!PLATFORMS.includes(platform)) return res.status(400).json({ error: "只支持 douyin / xhs" });
   setAccountSlots(platform, req.body?.count);
+  sendEngine.retryWaiting();
   res.json(accountsOverview());
 });
 
@@ -550,7 +604,9 @@ app.patch("/api/accounts/:id", (req, res) => {
 
 app.post("/api/accounts/:id/check", async (req, res) => {
   try {
-    res.json({ account: await checkAccountLogin(req.params.id) });
+    const account = await checkAccountLogin(req.params.id);
+    if (account?.loginStatus === "ok") sendEngine.retryWaiting();
+    res.json({ account });
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -588,6 +644,16 @@ app.get("/api/queue/report.csv", (_req, res) => {
 app.post("/api/leads/:id/open-profile", async (req, res) => {
   const lead = getLead(req.params.id);
   if (!lead) return res.status(404).json({ error: "客户不存在" });
+  const platform = lead.platform || "douyin";
+  if (platform !== "douyin") {
+    const url = /^https?:\/\/\S+/i.test(String(lead.profileUrl || "").trim())
+      ? String(lead.profileUrl).trim()
+      : platform === "xhs" && lead.secUid
+        ? `https://www.xiaohongshu.com/user/profile/${encodeURIComponent(lead.secUid)}`
+        : "";
+    if (!url) return res.status(400).json({ error: "这条记录没有可打开的主页链接。" });
+    return res.json({ ok: true, externalUrl: url });
+  }
   const target = lead.secUid || lead.profileUrl;
   if (!target) return res.status(400).json({ error: "这条记录没有主页信息。" });
   try {
@@ -636,14 +702,34 @@ app.get("/api/login/status", async (req, res) => {
   const [dy, xhs] = await Promise.all([
     (async () => {
       if (force || !statusCache.value || now - statusCache.at > 10_000) {
-        statusCache = { at: now, value: await dyStatusHidden() };
+        if (!dyStatusInFlight) {
+          dyStatusInFlight = dyStatusHidden()
+            .then((value) => {
+              statusCache = { at: Date.now(), value };
+              return value;
+            })
+            .finally(() => {
+              dyStatusInFlight = null;
+            });
+        }
+        return dyStatusInFlight;
       }
       return statusCache.value;
     })(),
     (async () => {
       if (force || !xhsStatusCache.value || now - xhsStatusCache.at > 60_000) {
-        const adapter = getAdapter("xhs-mcp");
-        xhsStatusCache = { at: now, value: adapter ? await adapter.healthCheck() : { ok: false, authenticated: false } };
+        if (!xhsStatusInFlight) {
+          const adapter = getAdapter("xhs-mcp");
+          xhsStatusInFlight = (adapter ? adapter.healthCheck() : Promise.resolve({ ok: false, authenticated: false }))
+            .then((value) => {
+              xhsStatusCache = { at: Date.now(), value };
+              return value;
+            })
+            .finally(() => {
+              xhsStatusInFlight = null;
+            });
+        }
+        return xhsStatusInFlight;
       }
       return xhsStatusCache.value;
     })(),
@@ -666,6 +752,7 @@ app.get("/api/login/qr/:platform", async (req, res) => {
     const state = await loginQr(platform, slot, { refresh: req.query.refresh === "1" });
     if (state.loggedIn) {
       if (platform === "douyin" && slot === 1) statusCache = { at: Date.now(), value: await dyStatusHidden() };
+      if (platform === "xhs" && slot === 1) xhsStatusCache = { at: Date.now(), value: { ok: true, authenticated: true } };
       sendEngine.retryWaiting(); // 新号登上了，等额度的条目接着发
     }
     return res.json({ ok: true, ...state });
@@ -685,8 +772,12 @@ app.post("/api/login/xhs-browser", async (req, res) => {
 
 app.get("/api/login/xhs-browser", async (req, res) => {
   try {
-    const st = await xhsLoginBrowserStatus(Number(req.query.slot) || 1);
-    if (st.state === "ok") sendEngine.retryWaiting();
+    const slot = Number(req.query.slot) || 1;
+    const st = await xhsLoginBrowserStatus(slot);
+    if (st.state === "ok") {
+      if (slot === 1) xhsStatusCache = { at: Date.now(), value: { ok: true, authenticated: true } };
+      sendEngine.retryWaiting();
+    }
     res.json({ ok: true, ...st });
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -714,7 +805,7 @@ app.post("/api/dy/login", async (_req, res) => {
 
 app.get("/api/settings", (_req, res) => {
   const settings = getSettings();
-  res.json({ settings: { ...settings, searchProfiles: profilesFromSettings(settings) }, providers: detectProviders(settings) });
+  res.json({ settings: publicSettings(settings), providers: detectProviders(settings) });
 });
 
 app.get("/api/magpie/probe", async (_req, res) => {
@@ -726,7 +817,22 @@ app.get("/api/magpie/probe", async (_req, res) => {
 app.post("/api/ai/models", async (req, res) => {
   const base = String(req.body?.base || "").trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[^\s]+$/i.test(base)) return res.status(400).json({ error: "API 地址要以 http:// 或 https:// 开头。" });
-  const key = String(req.body?.key || "").trim() || String(getSettings().apiKey || "").trim();
+  const rawKey = String(req.body?.key || "").trim();
+  const savedSettings = getSettings();
+  let key = "";
+  if (rawKey && !isMaskedSecret(rawKey)) {
+    key = rawKey;
+  } else {
+    // 防 SSRF 窃取：仅当目标地址与已保存 apiBase 同源时，才允许复用服务端已存 apiKey
+    try {
+      const savedBase = String(savedSettings.apiBase || "").trim();
+      if (savedBase && new URL(base).origin === new URL(savedBase).origin) {
+        key = String(savedSettings.apiKey || "").trim();
+      }
+    } catch {
+      key = "";
+    }
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
@@ -791,6 +897,7 @@ app.get("/api/mcp/config", (_req, res) => {
 
 app.post("/api/settings", (req, res) => {
   const body = req.body || {};
+  const curSettings = getSettings();
   const patch = {};
   for (const key of [
     "industry",
@@ -810,28 +917,53 @@ app.post("/api/settings", (req, res) => {
     "tikhubApiKey",
     "tikhubApiBase",
   ]) {
-    if (typeof body[key] === "string") patch[key] = body[key].trim();
+    if (typeof body[key] !== "string") continue;
+    const val = body[key].trim();
+    // 脱敏占位串不覆盖服务端原密钥
+    if (SECRET_FIELDS.includes(key) && isMaskedSecret(val)) continue;
+    patch[key] = val;
+  }
+  if (patch.xhsMcpExe && !isValidXhsExePath(patch.xhsMcpExe)) {
+    return res.status(400).json({ error: "小红书工具路径文件名必须包含 xiaohongshu-mcp。" });
+  }
+  for (const urlKey of ["apiBase", "webhookUrl", "xhsMcpUrl", "tikhubApiBase"]) {
+    if (patch[urlKey] && !/^https?:\/\/\S+/i.test(patch[urlKey])) {
+      return res.status(400).json({ error: `${urlKey} 必须以 http:// 或 https:// 开头。` });
+    }
+  }
+  if (patch.webhookType && !["auto", "feishu", "wecom", "dingtalk"].includes(patch.webhookType)) {
+    return res.status(400).json({ error: "群机器人类型不对。" });
   }
   if (body.aiMode && !["auto", "claude", "codex", "api", "rules"].includes(body.aiMode)) {
     return res.status(400).json({ error: "AI 模式不对。" });
   }
+  const DEFAULT_SEND_NUMS = { dailyLimit: 20, delayMin: 30, delayMax: 90 };
   for (const key of ["dailyLimit", "delayMin", "delayMax", "commentLimit", "tikhubConcurrency"]) {
     if (body[key] !== undefined) {
+      if ((body[key] === "" || body[key] === null || body[key] === 0) && key in DEFAULT_SEND_NUMS) {
+        patch[key] = DEFAULT_SEND_NUMS[key];
+        continue;
+      }
       const value = Number(body[key]);
       if (!Number.isFinite(value) || value < 0) return res.status(400).json({ error: `${key} 不是有效数字。` });
       patch[key] = Math.round(value);
     }
   }
-  const RANGES = { dailyLimit: [1, 50, "每天最多"], delayMin: [20, 300, "最短等待"], delayMax: [20, 600, "最长等待"] };
+  const RANGES = {
+    dailyLimit: [1, 50, "每天最多"],
+    delayMin: [20, 300, "最短等待"],
+    delayMax: [20, 600, "最长等待"],
+    commentLimit: [5, 500, "每篇评论数"],
+    tikhubConcurrency: [1, 10, "评论采集并发"],
+  };
   for (const [key, [lo, hi, name]] of Object.entries(RANGES)) {
     if (patch[key] !== undefined && (patch[key] < lo || patch[key] > hi)) {
       return res.status(400).json({ error: `${name}要填 ${lo}–${hi}。` });
     }
   }
   if (patch.delayMax !== undefined || patch.delayMin !== undefined) {
-    const cur = getSettings();
-    const dMin = patch.delayMin ?? (Number(cur.delayMin) || 30);
-    const dMax = patch.delayMax ?? (Number(cur.delayMax) || 90);
+    const dMin = patch.delayMin ?? (Number(curSettings.delayMin) || 30);
+    const dMax = patch.delayMax ?? (Number(curSettings.delayMax) || 90);
     if (dMax < dMin) return res.status(400).json({ error: "最长等待不能小于最短等待。" });
   }
   if (body.defaultSearchAdapter !== undefined) {
@@ -861,14 +993,19 @@ app.post("/api/settings", (req, res) => {
   }
   if (body.businessFields !== undefined) {
     const src = body.businessFields;
-    if (src !== null && (typeof src !== "object" || Array.isArray(src))) return res.status(400).json({ error: "业务情况分栏格式不对。" });
-    const out = {};
-    for (const key of BUSINESS_FIELD_KEYS) {
-      const v = String(src?.[key] ?? "").trim();
-      if (v.length > 300) return res.status(400).json({ error: "业务情况每一栏最多 300 个字。" });
-      out[key] = v;
+    if (src === null) {
+      patch.businessFields = null;
+    } else if (typeof src !== "object" || Array.isArray(src)) {
+      return res.status(400).json({ error: "业务情况分栏格式不对。" });
+    } else {
+      const out = {};
+      for (const key of BUSINESS_FIELD_KEYS) {
+        const v = String(src[key] ?? "").trim();
+        if (v.length > 300) return res.status(400).json({ error: "业务情况每一栏最多 300 个字。" });
+        out[key] = v;
+      }
+      patch.businessFields = out;
     }
-    patch.businessFields = out;
   }
   if (body.scoreModels !== undefined) {
     if (!Array.isArray(body.scoreModels)) return res.status(400).json({ error: "打分模型要传一个列表。" });
@@ -880,7 +1017,11 @@ app.post("/api/settings", (req, res) => {
   if (typeof body.dryRun === "boolean") patch.dryRun = body.dryRun;
   if (typeof body.autoNotifyOnMonitor === "boolean") patch.autoNotifyOnMonitor = body.autoNotifyOnMonitor;
   const saved = setSettings(patch);
-  res.json({ settings: { ...saved, searchProfiles: profilesFromSettings(saved) }, providers: detectProviders(getSettings()) });
+  // 若调高了单号每日上限，立刻唤醒因满额等待的发送队列
+  if (patch.dailyLimit !== undefined && Number(saved.dailyLimit) > Number(curSettings.dailyLimit || 20)) {
+    sendEngine.retryWaiting();
+  }
+  res.json({ settings: publicSettings(saved), providers: detectProviders(saved) });
 });
 
 // 搜索词库：新建一项业务时带出默认三组词（地区从内置地名表、行业从出厂近义词），只回给前端，用户确认后随设置一起存
@@ -954,12 +1095,14 @@ app.post("/api/chat", async (req, res) => {
     const settings = getSettings();
     const overrideModel = String(req.body?.model || "").trim();
     if (overrideModel) {
-      settings.apiBase = "http://127.0.0.1:3425/v1";
+      const isMagpieModel = /^(trae-cn|codearts|workbuddy|codex|group)\//.test(overrideModel);
+      if (isMagpieModel || !String(settings.apiBase || "").trim()) settings.apiBase = `${MAGPIE_BASE}/v1`;
       settings.apiModel = overrideModel;
       settings.aiMode = "api";
     }
-    const leads = listLeads();
+    const counts = getLeadCounts();
     const stats = getDbStats();
+    const qState = sendEngine.getState();
     const snapshot = {
       settings: {
         industry: settings.industry,
@@ -970,16 +1113,11 @@ app.post("/api/chat", async (req, res) => {
       counts: {
         works: stats.works || 0,
         comments: stats.comments || 0,
-        leads: leads.length,
-        new: leads.filter((l) => l.status === "new").length,
-        contacted: leads.filter((l) => l.status === "contacted").length,
-      review: leads.filter((l) => l.status === "review").length,
-      replied: leads.filter((l) => l.status === "replied").length,
-      won: leads.filter((l) => l.status === "won").length,
+        ...counts,
         sentToday: sendsToday(),
       },
-      queue: sendEngine.getState().queue.length,
-      queuePaused: sendEngine.getState().paused,
+      queue: qState.queue.length,
+      queuePaused: qState.paused,
     };
     const prompt = `${CHAT_SYSTEM_PROMPT}\n\n【当前工作台状态】\n${JSON.stringify(snapshot)}\n\n【用户说的话】\n${message}`;
     const result = await runChat({ settings, prompt, cwd: root });
@@ -1058,23 +1196,19 @@ ${ACTION_MARK}
 
 function chatSnapshot() {
   const settings = getSettings();
-  const leads = listLeads();
+  const counts = getLeadCounts();
   const stats = getDbStats();
+  const qState = sendEngine.getState();
   return {
     settings: { industry: settings.industry, business: settings.business, aiMode: settings.aiMode, collectFilters: settings.collectFilters, searchSources: settings.searchSources },
     counts: {
       works: stats.works || 0,
       comments: stats.comments || 0,
-      leads: leads.length,
-      new: leads.filter((l) => l.status === "new").length,
-      review: leads.filter((l) => l.status === "review").length,
-      contacted: leads.filter((l) => l.status === "contacted").length,
-      replied: leads.filter((l) => l.status === "replied").length,
-      won: leads.filter((l) => l.status === "won").length,
+      ...counts,
       sentToday: sendsToday(),
     },
-    queue: sendEngine.getState().queue.length,
-    queuePaused: sendEngine.getState().paused,
+    queue: qState.queue.length,
+    queuePaused: qState.paused,
   };
 }
 
@@ -1118,7 +1252,14 @@ app.post("/api/chat/stream", async (req, res) => {
   try {
     const settings = getSettings();
     const overrideModel = String(req.body?.model || "").trim();
-    if (overrideModel) Object.assign(settings, { apiBase: "http://127.0.0.1:3425/v1", apiModel: overrideModel, aiMode: "api" });
+    if (overrideModel) {
+      const isMagpieModel = /^(trae-cn|codearts|workbuddy|codex|group)\//.test(overrideModel);
+      Object.assign(settings, {
+        ...(isMagpieModel || !String(settings.apiBase || "").trim() ? { apiBase: `${MAGPIE_BASE}/v1` } : {}),
+        apiModel: overrideModel,
+        aiMode: "api",
+      });
+    }
     const past = history
       .map((h) => `${h?.role === "user" ? "用户" : "助手"}：${String(h?.text || "").slice(0, 500)}`)
       .join("\n");
@@ -1176,6 +1317,17 @@ app.use((req, res, next) => {
     return res.sendFile(path.join(root, "public", "index.html"));
   }
   next();
+});
+
+// 统一兜底非法 JSON 请求体或路由未捕获异常，始终返回结构化 JSON
+app.use((err, req, res, _next) => {
+  if (res.headersSent) return;
+  const status = err?.status || err?.statusCode || (err?.type === "entity.parse.failed" ? 400 : 500);
+  const message = err?.type === "entity.parse.failed" ? "请求体 JSON 格式有误。" : err?.message || "服务内部错误";
+  if (req.path.startsWith("/api")) {
+    return res.status(status).json({ error: message });
+  }
+  res.status(status).send(message);
 });
 
 app.listen(PORT, "127.0.0.1", () => {

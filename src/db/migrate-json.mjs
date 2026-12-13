@@ -238,6 +238,9 @@ if (isMain) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
   db.exec(fs.readFileSync(schemaPath, "utf8"));
+  const hasCol = (table, col) => db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === col);
+  if (!hasCol("send_logs", "action")) db.exec("ALTER TABLE send_logs ADD COLUMN action TEXT NOT NULL DEFAULT 'dm'");
+  if (!hasCol("monitors", "channel")) db.exec("ALTER TABLE monitors ADD COLUMN channel TEXT NOT NULL DEFAULT 'local'");
   const result = migrateJsonToSqlite(db, jsonPath);
   db.close();
   console.log(JSON.stringify({ dbPath, jsonPath, ...result }, null, 2));

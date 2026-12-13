@@ -104,6 +104,7 @@ const RunPanel = (() => {
 
   function start({ title, steps, slot = "works" }) {
     if (cur && cur.status === "running") throw new Error("上一轮还在跑，等它跑完或先点「停止」");
+    if (cur?.drip) clearTimeout(cur.drip);
     mount(slot);
     cur = {
       title,
@@ -288,27 +289,35 @@ const RunPanel = (() => {
     cur.limit = limit;
     $("#runFeedTitle").textContent = ["搜到的作品", "刚采到的评论", "AI 正在看的评论"][step];
     renderSteps();
-    const { job } = await startFn();
-    cur.jobId = job.id;
-    let since = 0;
-    let last = job;
-    while (true) {
-      const { job: j } = await api(`/api/jobs/${job.id}?since=${since}`);
-      last = j;
-      if (Array.isArray(j.feed) && j.feed.length) {
-        since = j.feed[j.feed.length - 1].seq;
-        enqueue(j.feed);
+    try {
+      const { job } = await startFn();
+      cur.jobId = job.id;
+      let since = 0;
+      let last = job;
+      while (true) {
+        const { job: j } = await api(`/api/jobs/${job.id}?since=${since}`);
+        last = j;
+        if (Array.isArray(j.feed) && j.feed.length) {
+          since = j.feed[j.feed.length - 1].seq;
+          enqueue(j.feed);
+        }
+        render(j, step);
+        if (onTick) await onTick(j);
+        if (j.status !== "running") break;
+        await new Promise((r) => setTimeout(r, 900));
       }
-      render(j, step);
-      if (onTick) await onTick(j);
-      if (j.status !== "running") break;
-      await new Promise((r) => setTimeout(r, 900));
+      cur.jobId = null;
+      cur.stepState[step] = last.status === "error" ? "err" : "ok";
+      renderSteps();
+      emit();
+      return last;
+    } catch (error) {
+      cur.jobId = null;
+      cur.stepState[step] = "err";
+      renderSteps();
+      finish({ ok: false, line: error?.message || "启动任务失败" });
+      return { status: "error", error: error?.message || "启动任务失败" };
     }
-    cur.jobId = null;
-    cur.stepState[step] = last.status === "error" ? "err" : "ok";
-    renderSteps();
-    emit();
-    return last;
   }
 
   function finish({ ok = true, line = "", next = null, mini = "" } = {}) {
@@ -340,7 +349,11 @@ const RunPanel = (() => {
     cur.stopped = true;
     $("#runStopBtn").disabled = true;
     setFoot("正在停：当前这一小步跑完就停，已拿到的数据照常保存");
-    if (cur.jobId) await api(`/api/jobs/${cur.jobId}/cancel`, { method: "POST" }).catch(() => {});
+    if (cur.jobId) {
+      await api(`/api/jobs/${cur.jobId}/cancel`, { method: "POST" }).catch(() => {});
+    } else {
+      finish({ ok: true, line: "已停止。" });
+    }
     emit();
   }
 
@@ -1097,7 +1110,8 @@ const AiChat = (() => {
           node.innerHTML = md(shown);
           node.classList.add("ai-cut");
           node.insertAdjacentHTML("afterbegin", `<span class="ai-cut-tag">${me.interrupted ? "已打断，合并你补充的话重新回答" : "已打断，保留了前面这段"}</span>`);
-          remember("ai", shown, { note: "已打断" });
+          // 打断并重发时新用户消息已记入历史，不再把截断旧文本倒序塞到新消息之后
+          if (!me.interrupted) remember("ai", shown, { note: "已打断" });
         }
         return;
       }
@@ -1493,7 +1507,10 @@ const AiChat = (() => {
     if (!input) return;
     restore();
     syncModelName();
-    setInterval(syncModelName, 3000);
+    window.onSettingsChanged = () => {
+      modelList = null;
+      syncModelName();
+    };
     bindModelMenu();
     $("#aiSendBtn").addEventListener("click", onSend);
     $("#aiStopBtn").addEventListener("click", stopNow);

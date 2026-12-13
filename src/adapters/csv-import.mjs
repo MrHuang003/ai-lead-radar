@@ -97,6 +97,11 @@ function pickField(row, key, columnMap = {}) {
   return "";
 }
 
+function sanitizeHttpUrl(raw) {
+  const s = String(raw || "").trim();
+  return /^https?:\/\/\S+/i.test(s) ? s : "";
+}
+
 /**
  * 通用表格导入适配器：不依赖任何平台登录态，支持导入任意社媒（抖音/小红书/快手/B站等）评论 CSV。
  */
@@ -131,7 +136,7 @@ export class CsvImportAdapter extends BaseSourceAdapter {
 
       const platform = (pickField(rec, "platform", columnMap) || defaultPlatform || "csv").toLowerCase();
       const workTitle = pickField(rec, "workTitle", columnMap) || `${keyword}（导入作品）`;
-      const workUrl = pickField(rec, "workUrl", columnMap);
+      const workUrl = sanitizeHttpUrl(pickField(rec, "workUrl", columnMap));
       const rawWorkId = pickField(rec, "platformWorkId", columnMap) || stableHash(`${platform}|${workUrl || workTitle}`);
       const workId = `${platform}:${rawWorkId}`;
 
@@ -151,7 +156,7 @@ export class CsvImportAdapter extends BaseSourceAdapter {
       worksMap.get(workId).commentCount += 1;
 
       const authorName = pickField(rec, "authorName", columnMap) || "匿名";
-      const authorUrl = pickField(rec, "authorUrl", columnMap);
+      const authorUrl = sanitizeHttpUrl(pickField(rec, "authorUrl", columnMap));
       const authorUid = pickField(rec, "authorUid", columnMap);
       const ipLocation = pickField(rec, "ipLocation", columnMap);
       const likeCount = Number(pickField(rec, "likeCount", columnMap)) || 0;

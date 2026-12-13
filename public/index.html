@@ -228,12 +228,12 @@
               <button class="chip active" data-synced="">全部作品</button>
               <button class="chip" data-synced="no">待采评论</button>
               <button class="chip" data-synced="yes">已采评论</button>
-              <div class="batch-drop" id="batchDrop">
-                <button class="chip batch-drop-btn" type="button" id="batchDropBtn" aria-haspopup="true" aria-expanded="false">最近批次 <span id="batchDropCount">0</span><svg class="filter-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                <div class="batch-menu" id="batchMenu">
-                  <div class="batch-menu-head">点一批，继续让 AI 挑客户或拆爆款</div>
-                  <div class="batch-list" id="batchList"></div>
-                </div>
+            </div>
+            <div class="batch-drop" id="batchDrop">
+              <button class="chip batch-drop-btn" type="button" id="batchDropBtn" aria-haspopup="true" aria-expanded="false">最近批次 <span id="batchDropCount">0</span><svg class="filter-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+              <div class="batch-menu" id="batchMenu">
+                <div class="batch-menu-head">点一批，继续让 AI 挑客户或拆爆款</div>
+                <div class="batch-list" id="batchList"></div>
               </div>
             </div>
             <div class="works-actions">
@@ -284,12 +284,6 @@
               <div><strong id="commentStatScored">0</strong><span>已筛选</span></div>
             </div>
           </div>
-          <div class="queue-banner hidden" id="queueBanner">
-            <div class="queue-banner-text" id="queueBannerText"></div>
-            <div class="works-actions">
-              <button class="primary-btn small hidden" id="resumeQueueBtn">解除熔断并继续</button>
-            </div>
-          </div>
           <div class="toolbar list-bar" id="commentToolbar">
             <div class="chips" id="commentStatusFilters">
               <button class="chip active" data-ai-status="">全部 <span class="chip-n" data-n="total"></span></button>
@@ -318,8 +312,10 @@
               <select class="mini-select" id="commentLocFilter" aria-label="属地">
                 <option value="">全部属地</option>
               </select>
-              <button class="ghost-btn small" id="cleanNotLeadBtn" type="button" title="把 AI 判过、不是客户的评论一次删掉；成了客户的不动，删完 10 分钟内可撤销">清掉不是客户</button>
+              <button class="ghost-btn small" id="cleanNotLeadBtn" type="button" title="把 AI 判过、不是客户的评论一次删掉；成了客户的不动，删完后可即时撤销">清掉不是客户</button>
               <button class="ghost-btn small" id="openCsvModalBtn" title="把别处导出的评论表格（CSV 文件）导进来，跟采集来的评论一样让 AI 挑客户，不用登录平台">导入评论表格</button>
+            </div>
+            <div class="toolbar-primary-slot">
               <button class="primary-btn small" id="runChunkScoreBtn">AI 分片挑客户</button>
             </div>
             <div class="tb-pager" id="commentPagerTop"></div>
@@ -394,6 +390,12 @@
               <div><strong id="statNew">0</strong><span>待联系</span></div>
               <div><strong id="statContacted">0</strong><span>已联系</span></div>
               <div><strong id="statWon">0</strong><span>已成交</span></div>
+            </div>
+          </div>
+          <div class="queue-banner hidden" id="queueBanner">
+            <div class="queue-banner-text" id="queueBannerText"></div>
+            <div class="works-actions">
+              <button class="primary-btn small hidden" id="resumeQueueBtn">解除熔断并继续</button>
             </div>
           </div>
           <div class="toolbar list-bar" id="leadToolbar">
@@ -483,7 +485,7 @@
           <div id="quickResult"></div>
         </section>
 
-        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与每个号的今日额度。默认演练，确认后才会真发；一个号发满自动换下一个。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><p class="dm-note" id="dmDryRunNote"></p><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><div class="section-head"><h2>发信账号</h2><span class="section-note">今天每个号还剩多少额度</span></div><div id="dmAccountBoard" class="acct-board"></div><div class="section-head"><h2>发送队列</h2><span class="section-note">按 30–90 秒随机间隔一条条发</span></div><div id="dmQueueList" class="dm-queue"></div></section>
+        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与每个号的今日额度。默认演练，确认后才会真发；一个号发满自动换下一个。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><p class="dm-note" id="dmDryRunNote"></p><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><div class="section-head"><h2>发信账号</h2><span class="section-note">今天每个号还剩多少额度</span></div><div id="dmAccountBoard" class="acct-board"></div><div class="section-head"><h2>发送队列</h2><span class="section-note" id="dmDelayNote">按 30–90 秒随机间隔一条条发</span></div><div id="dmQueueList" class="dm-queue"></div></section>
         <section class="view hidden" id="view-script"><div class="page-head"><div><h1>评论话术</h1><p>只生成话术，你手动去发（不做无人值守自动发评论）。</p></div></div><div class="panel quick-bar"><input id="scriptTopic" placeholder="比如：合肥驾校招学员" /><button class="primary-btn" id="scriptGenBtn">生成话术</button></div><div id="scriptList"></div></section>
         <section class="view hidden" id="view-monitor">
           <div class="page-head"><div><h1>评论监控</h1><p>盯住关键词或作品，定时把新评论采进评论池并自动挑客。默认走本地通道，不花钱。</p></div></div>
@@ -656,7 +658,7 @@
                               <div class="sb-list" id="scoreModelList"></div>
                             </div>
                           </div>
-                          <p class="sm-rule">每批评论同时发给勾选的模型，<em>过半数给到 55 分以上才算客户</em>，分数取它们的平均；理由和私信稿用给分最高那个的。最多勾 3 个，勾了几个就多用几倍订阅额度。</p>
+                          <p class="sm-rule">每批评论同时发给勾选的模型，按<em>综合分（平均分 × 一致系数 × 新鲜系数）≥ 50 分进库</em>；理由和私信稿取给分最高的模型。最多勾 3 个，勾几个就多用几倍额度。</p>
                         </div>
                       </div>
                       <p class="sm-rule" id="scoreModelNote"></p>
@@ -840,7 +842,7 @@
                       <li><b>作品采集</b>：输入行业关键词搜同行作品入库，支持 Shift 连选。</li>
                       <li><b>评论采集</b>：勾选作品批量采评论，或免登录直接导入外部 CSV 表格。</li>
                       <li><b>AI 分片挑客户</b>：在评论池点「AI 分片挑客户」，自动过滤同行广告并挑出高意向客户。</li>
-                      <li><b>客户库与私信队列</b>：人工审阅并改好私信草稿，演练确认后按 30–90 秒拟人化节奏发送。</li>
+                      <li><b>客户库与私信队列</b>：人工审阅并改好私信草稿，演练确认后按设定的随机间隔（默认 30–90 秒）拟人化发送。</li>
                       <li><b>爆款与话术</b>：拆解同行标题钩子，一键生成原创仿写稿保存到本地内容库。</li>
                     </ol>
                   </section>

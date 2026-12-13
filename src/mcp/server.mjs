@@ -191,13 +191,36 @@ async function executeTool(name, args = {}) {
     let totalInserted = 0;
     const failed = [];
 
+    const settings = getSettings();
+    const hasTikHub = Boolean(String(settings.tikhubApiKey || process.env.TIKHUB_API_KEY || "").trim());
+    const resolveCommentAdapterId = (platform) => {
+      if (platform === "douyin") {
+        const pref = settings.searchSources?.douyin;
+        if (pref === "local") return "douyin-dy";
+        return hasTikHub ? "tikhub-douyin" : "douyin-dy";
+      }
+      if (platform === "xhs") {
+        const pref = settings.searchSources?.xhs;
+        if (pref === "local") return "xhs-mcp";
+        return hasTikHub ? "tikhub-xhs" : "xhs-mcp";
+      }
+      return platform;
+    };
+    const extractXsecToken = (url) => {
+      try {
+        return new URL(url || "").searchParams.get("xsec_token") || "";
+      } catch {
+        return "";
+      }
+    };
+
     for (const workId of workIds) {
       const work = db.prepare("SELECT * FROM works WHERE id = ?").get(workId);
       if (!work) {
         failed.push({ workId, error: "作品不存在" });
         continue;
       }
-      const adapterId = work.platform === "douyin" ? "douyin-dy" : work.platform;
+      const adapterId = resolveCommentAdapterId(work.platform);
       const adapter = getAdapter(adapterId);
       if (!adapter || !adapter.capabilities.fetchComments) {
         failed.push({ workId, error: `适配器 ${adapterId} 不支持采评论` });
@@ -208,6 +231,7 @@ async function executeTool(name, args = {}) {
         const raw = await adapter.fetchComments({
           platformWorkId: work.platform_work_id,
           limit: limitPerWork,
+          xsecToken: extractXsecToken(work.work_url),
           accept: acceptStrict,
         });
         // 这条通道一条归属地都没有时，不按归属地丢，免得全丢光
@@ -293,7 +317,8 @@ async function executeTool(name, args = {}) {
   if (name === "radar_notify_leads") {
     const channel = String(args.channel || "webhook");
     const ids = Array.isArray(args.leadIds) && args.leadIds.length ? new Set(args.leadIds.map(String)) : null;
-    const all = listLeads({ status: "new" });
+    // 指定 leadIds 时不限状态（review/contacted 等也可推送），未指定时默认取最新待联系线索
+    const all = ids ? listLeads() : listLeads({ status: "new" });
     const targetLeads = ids ? all.filter((l) => ids.has(l.id)) : all.slice(0, 10);
     const settings = getSettings();
 

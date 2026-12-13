@@ -312,7 +312,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 | 接口 | 说明 | 返回 |
 | --- | --- | --- |
 | `GET /api/login/qr/douyin?refresh=1` | 复用 `~/.dy/chrome` 资料目录，Chrome 放屏幕外静默运行，CDP 读登录面板二维码；以 `sessionid` Cookie 判定已登录；`refresh=1` 重开抖音首页换新码 | `{ ok, loggedIn }` / `{ ok, qr, scanned }` / `{ ok, verify }` / `{ ok, loading }` / `{ ok:false, error }` |
-| `GET /api/login/qr/xhs?refresh=1` | 本机 `xiaohongshu-mcp` 未运行时后台静默拉起（默认 `D:\软件安装点\小红书MCP\xiaohongshu-mcp.exe`，可用 `XHS_MCP_EXE` 覆盖），调用其 `check_login_status` / `get_login_qrcode` | `{ ok, loggedIn }` / `{ ok, qr, expiresAt }` / `{ ok:false, error }` |
+| `GET /api/login/qr/xhs?refresh=1` | 本机 `xiaohongshu-mcp` 未运行时后台静默拉起（路径优先级：设置 `xhsMcpExe` > 环境变量 `XHS_MCP_EXE` > 常见默认位置），调用其 `check_login_status` / `get_login_qrcode` | `{ ok, loggedIn }` / `{ ok, qr, expiresAt }` / `{ ok:false, error }` |
 | `POST /api/dy/show-window` | 抖音要求滑块验证时把后台窗口临时挪回屏幕，由人手动拖动 | `{ ok }` |
 
 - 不绕过验证码：遇到验证只提示人工处理。
@@ -364,9 +364,9 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 ### 5.2e 登录状态、小红书工具路径、发送规则范围
 
-- `GET /api/login/status?force=1`：顶栏实时登录状态，返回 `{ dy, xhs }`。抖音看后台浏览器 `sessionid` cookie（缓存 10 秒，带 `verificationRequired` 表示页面卡在验证码），小红书调工具 `check_login_status`（缓存 60 秒）。前端每 30 秒、切回页面时调用。
-- 设置 `xhsMcpExe`：小红书工具 xiaohongshu-mcp 的位置；优先级 设置 > 环境变量 `XHS_MCP_EXE` > 默认位置；找不到时报错并提示去「平台接入 → 高级设置」填。
-- `POST /api/settings` 校验发送规则范围：`dailyLimit` 1–50、`delayMin` 20–300、`delayMax` 20–600，且最长不小于最短；超范围返回 400。存 0 或空时按 20 条、30–90 秒执行。
+- `GET /api/login/status?force=1`：顶栏实时登录状态，返回 `{ dy, xhs }`。抖音看后台浏览器 `sessionid` cookie（缓存 10 秒，带 `verificationRequired` 表示页面卡在验证码），小红书调工具 `check_login_status`（缓存 60 秒）。前端首次打开、切回页面或点刷新时按需查询（不挂高频定时轮询），服务端带并发去重锁。
+- 设置 `xhsMcpExe`：小红书工具 xiaohongshu-mcp 的位置；优先级 设置 > 环境变量 `XHS_MCP_EXE` > 默认位置；文件名必须包含 `xiaohongshu-mcp`，找不到时报错并提示去「平台接入 → 高级设置」填。
+- `POST /api/settings` 校验发送规则范围：`dailyLimit` 1–50、`delayMin` 20–300、`delayMax` 20–600、`commentLimit` 5–500、`tikhubConcurrency` 1–10，且最长不小于最短；超范围返回 400。传 `0` 或空时恢复建议值（20 条、30–90 秒）；调高 `dailyLimit` 自动唤醒等待队列。敏感密钥在 GET 接口中脱敏返回，POST 传脱敏占位串不覆盖原密钥。
 
 ### 5.3 评论监控通道
 
@@ -435,7 +435,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
    - 默认并发度 `2`（OpenAI 兼容 API 可调至 `3–5`，本机 `codex`/`claude` CLI 保持 `1–2`）。
    - 每完成一个分片立刻写入 `leads` 表并更新该片评论为 `scored`；若中途报错或用户暂停，下次重跑只处理剩余 `pending` 分片。
 4. **Provider 兜底顺序**：
-   - 保留原有四级链路：`codex` CLI → `claude` CLI → OpenAI 兼容 API → 本地关键词规则兜底；支持用户在设置页锁定单一模式，并展示每次任务预估分片数与实际消耗统计。
+   - `aiMode=auto` 且已填 `apiBase` 时先走 OpenAI 兼容接口（如本机 Magpie），不通再降级 `codex` CLI → `claude` CLI → 本地关键词规则；未填 `apiBase` 时先试 `codex` → `claude` → 规则。支持在设置页锁定单一模式。
 
 ---
 

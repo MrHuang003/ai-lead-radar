@@ -1,8 +1,6 @@
 import { getDb, getSettings } from "../db/index.mjs";
 import { extractJson } from "../../lib/ai.mjs";
-import { spawn } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
+import { which, runCliSafe } from "../../lib/exec-safe.mjs";
 
 const PLATFORM_NAMES = {
   douyin: "抖音短视频口播稿",
@@ -13,53 +11,10 @@ const PLATFORM_NAMES = {
 // 与 lib/ai.mjs 的 API_TIMEOUT 保持一致
 const API_TIMEOUT = 120_000;
 
-function which(command) {
-  const pathEnv = process.env.PATH || "";
-  const exts = process.platform === "win32" ? ["", ".cmd", ".exe", ".bat"] : [""];
-  for (const dir of pathEnv.split(path.delimiter)) {
-    if (!dir) continue;
-    for (const ext of exts) {
-      const candidate = path.join(dir, command + ext);
-      try {
-        if (fs.existsSync(candidate)) return candidate;
-      } catch {
-        /* ignore */
-      }
-    }
-  }
-  return null;
-}
-
-function runCli(command, args, input, timeout = 180_000) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { shell: true, windowsHide: true, env: process.env });
-    let stdout = "";
-    let stderr = "";
-    let done = false;
-    const timer = setTimeout(() => {
-      if (done) return;
-      done = true;
-      child.kill();
-      reject(new Error(`${command} 超时`));
-    }, timeout);
-    child.stdout.on("data", (d) => (stdout += d.toString("utf8")));
-    child.stderr.on("data", (d) => (stderr += d.toString("utf8")));
-    child.on("error", (err) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      reject(err);
-    });
-    child.on("close", (code) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (code !== 0 && !stdout.trim()) return reject(new Error(stderr.trim() || `${command} 退出码 ${code}`));
-      resolve(stdout);
-    });
-    if (input) child.stdin.write(input);
-    child.stdin.end();
-  });
+async function runCli(command, args, input, timeout = 180_000) {
+  const { code, stdout, stderr } = await runCliSafe(command, args, { input, timeout });
+  if (code !== 0 && !stdout.trim()) throw new Error(stderr.trim() || `${command} 退出码 ${code}`);
+  return stdout;
 }
 
 export function buildRewritePrompt({ settings, templateName, structure, targetPlatform = "douyin", extraContext = "" }) {

@@ -92,6 +92,8 @@ export function getDb(customPath) {
   db.exec(fs.readFileSync(schemaPath, "utf8"));
   ensureColumn(db, "send_logs", "action", "TEXT NOT NULL DEFAULT 'dm'"); // dm 私信 / reply 回复评论
   ensureColumn(db, "monitors", "channel", "TEXT NOT NULL DEFAULT 'local'"); // 监控走哪条通道：local 本地 / tikhub
+  db.exec("CREATE INDEX IF NOT EXISTS idx_send_logs_lead_action ON send_logs(lead_id, mode, result, action)");
+  db.exec("CREATE INDEX IF NOT EXISTS idx_send_logs_acct_action ON send_logs(account_alias, action, mode, result, created_at DESC)");
   dbInstance = db;
   currentDbPath = targetPath;
 
@@ -205,6 +207,11 @@ export function upsertWorks(works) {
       title = CASE WHEN excluded.title != '' THEN excluded.title ELSE works.title END,
       author_name = CASE WHEN excluded.author_name != '' THEN excluded.author_name ELSE works.author_name END,
       author_url = CASE WHEN excluded.author_url != '' THEN excluded.author_url ELSE works.author_url END,
+      work_url = CASE
+        WHEN excluded.work_url LIKE '%xsec_token=%' THEN excluded.work_url
+        WHEN excluded.work_url != '' AND works.work_url NOT LIKE '%xsec_token=%' THEN excluded.work_url
+        ELSE works.work_url
+      END,
       like_count = MAX(works.like_count, excluded.like_count),
       comment_count = MAX(works.comment_count, excluded.comment_count),
       published_at = CASE WHEN excluded.published_at != '' THEN excluded.published_at ELSE works.published_at END,
@@ -647,6 +654,18 @@ function rowToLead(row) {
   };
 }
 
+export function getLeadCounts() {
+  const db = getDb();
+  const rows = db.prepare("SELECT status, COUNT(*) AS n FROM leads GROUP BY status").all();
+  const byStatus = { new: 0, review: 0, contacted: 0, replied: 0, won: 0, ignored: 0 };
+  let total = 0;
+  for (const r of rows) {
+    total += r.n;
+    if (r.status in byStatus) byStatus[r.status] = r.n;
+  }
+  return { leads: total, ...byStatus };
+}
+
 export function listLeads({ status = "", intentLevel = "", platform = "", q = "" } = {}) {
   const db = getDb();
   const where = [];
@@ -684,6 +703,9 @@ export function addLeads(leads) {
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
+  const dupNoUidStmt = db.prepare(
+    "SELECT 1 FROM leads WHERE platform = ? AND author_uid = '' AND ((comment_id IS NOT NULL AND comment_id = ?) OR (author_name = ? AND comment_text = ?)) LIMIT 1",
+  );
   const inserted = [];
   db.exec("BEGIN");
   try {
@@ -692,20 +714,27 @@ export function addLeads(leads) {
       const id = lead.id || `lead_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const workId = lead.videoId ? `${platform}:${lead.videoId}` : null;
       const workExists = workId ? db.prepare("SELECT 1 FROM works WHERE id = ?").get(workId) : null;
+      const authorUid = String(lead.secUid || extractUid(lead.profileUrl) || "");
+      const authorName = String(lead.nickname || "匿名");
+      const commentText = String(lead.comment || "");
+      const commentId = lead.commentId || null;
+      if (!authorUid && dupNoUidStmt.get(platform, commentId || "", authorName, commentText)) {
+        continue;
+      }
       const res = stmt.run(
         id,
         platform,
-        String(lead.secUid || extractUid(lead.profileUrl) || ""),
-        String(lead.nickname || "匿名"),
+        authorUid,
+        authorName,
         String(lead.profileUrl || ""),
         String(lead.ipLocation || ""),
-        lead.commentId || null,
+        commentId,
         workExists ? workId : null,
         String(lead.batchId || ""),
         String(lead.keyword || ""),
         String(lead.videoTitle || ""),
         String(lead.videoUrl || ""),
-        String(lead.comment || ""),
+        commentText,
         lead.intentLevel || intentLevelFromScore(lead.score),
         String(lead.intent || "其他"),
         Number(lead.score) || 0,

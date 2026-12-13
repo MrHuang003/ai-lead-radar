@@ -345,12 +345,22 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
           }
           try {
             let paged = false;
+            let xsecToken = "";
+            if (work.work_url) {
+              try {
+                xsecToken = new URL(work.work_url).searchParams.get("xsec_token") || "";
+              } catch {
+                /* ignore */
+              }
+            }
             const rawItems = await adapter.fetchComments({
               platformWorkId: work.platform_work_id,
               platform: work.platform,
               limit: limitPerWork,
+              xsecToken,
               accept,
               onPage: ({ page, got, kept, dropped }) => {
+                if (job.cancelRequested) throw new Error("已停止");
                 paged = true;
                 bump(job, "pages");
                 bump(job, "seen", got);
@@ -490,11 +500,19 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     });
   });
 
-  /* ---------------- 删除评论 / 作品，10 分钟内可撤销 ---------------- */
+  /* ---------------- 删除评论 / 作品，10 分钟内可撤销（限容防内存膨胀） ---------------- */
   const trash = new Map();
+  const MAX_TRASH_SNAPSHOTS = 5;
+  const MAX_TRASH_ROWS = 5000;
   function keepForUndo(data) {
+    const totalRows = (data.works?.length || 0) + (data.comments?.length || 0);
+    if (totalRows > MAX_TRASH_ROWS) return "";
     const token = `del_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
     trash.set(token, data);
+    while (trash.size > MAX_TRASH_SNAPSHOTS) {
+      const oldest = trash.keys().next().value;
+      trash.delete(oldest);
+    }
     setTimeout(() => trash.delete(token), 10 * 60 * 1000).unref?.();
     return token;
   }

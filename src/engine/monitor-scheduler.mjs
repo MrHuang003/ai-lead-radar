@@ -58,6 +58,35 @@ export function parseWorkTarget(target, platform = "douyin") {
  * - "every:60m" / "every:2h"（间隔模式）
  * - "0 9,20 * * *"（标准 5 段 cron 中的 分钟/小时 匹配）
  */
+function matchCronField(field, val, minVal, maxVal) {
+  if (field === "*") return true;
+  for (const part of String(field).split(",")) {
+    const p = part.trim();
+    if (!p) continue;
+    if (p.startsWith("*/")) {
+      const step = Number(p.slice(2));
+      if (Number.isInteger(step) && step > 0 && val % step === 0) return true;
+      continue;
+    }
+    if (p.includes("-")) {
+      const [a, b] = p.split("-").map(Number);
+      if (Number.isInteger(a) && Number.isInteger(b) && val >= a && val <= b) return true;
+      continue;
+    }
+    const n = Number(p);
+    if (Number.isInteger(n) && n >= minVal && n <= maxVal && n === val) return true;
+  }
+  return false;
+}
+
+export function isValidCronExpr(expr) {
+  const clean = String(expr || "").trim();
+  if (/^every:(\d+)(m|h)$/i.test(clean)) return true;
+  const parts = clean.split(/\s+/);
+  if (parts.length !== 5) return false;
+  return parts.every((p) => /^(\*|\*\/\d+|\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)$/.test(p));
+}
+
 export function isMonitorDue(monitor, now = new Date()) {
   if (!monitor || !monitor.enabled) return false;
   const expr = String(monitor.cron_expr || "").trim();
@@ -73,18 +102,21 @@ export function isMonitorDue(monitor, now = new Date()) {
 
   const parts = expr.split(/\s+/);
   if (parts.length === 5) {
-    const [minExpr, hourExpr] = parts;
+    const [minExpr, hourExpr, domExpr, monExpr, dowExpr] = parts;
     const curMin = now.getMinutes();
     const curHour = now.getHours();
-    const matchField = (field, val) => {
-      if (field === "*") return true;
-      if (field.startsWith("*/")) {
-        const step = Number(field.slice(2));
-        return step > 0 && val % step === 0;
-      }
-      return field.split(",").some((p) => Number(p) === val);
-    };
-    if (!matchField(minExpr, curMin) || !matchField(hourExpr, curHour)) return false;
+    const curDom = now.getDate();
+    const curMon = now.getMonth() + 1;
+    const curDow = now.getDay(); // 0=周日 .. 6=周六
+    if (
+      !matchCronField(minExpr, curMin, 0, 59) ||
+      !matchCronField(hourExpr, curHour, 0, 23) ||
+      !matchCronField(domExpr, curDom, 1, 31) ||
+      !matchCronField(monExpr, curMon, 1, 12) ||
+      !(matchCronField(dowExpr, curDow, 0, 7) || (curDow === 0 && matchCronField(dowExpr, 7, 0, 7)))
+    ) {
+      return false;
+    }
     if (lastAt && !Number.isNaN(lastAt.getTime())) {
       // 同一分钟内不重复触发
       if (now.getTime() - lastAt.getTime() < 55_000) return false;
@@ -99,6 +131,7 @@ export class MonitorScheduler {
   constructor(options = {}) {
     this.adapterResolver = options.getAdapter || getAdapter;
     this.onNewLeads = options.onNewLeads || null;
+    this.onTick = options.onTick || null;
     this.runningIds = new Set();
     this.timer = null;
     this.cwd = options.cwd || process.cwd();
@@ -127,19 +160,23 @@ export class MonitorScheduler {
     }
     if (!MONITOR_ADAPTERS[platform]) throw new Error("平台只支持抖音或小红书。");
     if (!["local", "tikhub"].includes(channel)) throw new Error("通道只支持本地浏览器或 TikHub。");
+    const cleanCron = String(cronExpr || "every:60m").trim();
+    if (!isValidCronExpr(cleanCron)) throw new Error("周期格式不对，请用 every:60m 或标准 5 段定时格式。");
 
     const db = getDb();
     const id = `mon_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     db.prepare(
       `INSERT INTO monitors (id, type, platform, channel, target, cron_expr, enabled, last_run_at, last_status)
        VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 'ready')`,
-    ).run(id, type, platform, channel, cleanTarget, String(cronExpr || "every:60m"), enabled ? 1 : 0);
+    ).run(id, type, platform, channel, cleanTarget, cleanCron, enabled ? 1 : 0);
     return this.getMonitor(id);
   }
 
   updateMonitor(id, patch) {
     const current = this.getMonitor(id);
     if (!current) return null;
+    const nextCron = patch.cronExpr !== undefined ? String(patch.cronExpr).trim() : current.cron_expr;
+    if (!isValidCronExpr(nextCron)) throw new Error("周期格式不对，请用 every:60m 或标准 5 段定时格式。");
     const db = getDb();
     db.prepare(
       `UPDATE monitors SET
@@ -149,7 +186,7 @@ export class MonitorScheduler {
        WHERE id = ?`,
     ).run(
       patch.target !== undefined ? String(patch.target).trim() : current.target,
-      patch.cronExpr !== undefined ? String(patch.cronExpr).trim() : current.cron_expr,
+      nextCron,
       patch.enabled !== undefined ? (patch.enabled ? 1 : 0) : current.enabled,
       id,
     );
@@ -180,7 +217,7 @@ export class MonitorScheduler {
       const adapterId = MONITOR_ADAPTERS[platform][channel];
       const adapter = this.adapterResolver(adapterId);
       if (!adapter) throw new Error(`找不到平台适配器：${adapterId}`);
-      if (channel === "tikhub" && !String(getSettings().tikhubApiKey || "").trim()) {
+      if (channel === "tikhub" && !String(getSettings().tikhubApiKey || process.env.TIKHUB_API_KEY || "").trim()) {
         throw new Error("这个监控选的是 TikHub，但设置里还没填 TikHub Key。");
       }
 
@@ -219,7 +256,15 @@ export class MonitorScheduler {
         const ids = upsertWorks(works);
         for (const w of works) {
           if (!adapter.capabilities?.fetchComments) continue;
-          const comments = await fetchFiltered(w.platformWorkId, 30);
+          let token = w.xsecToken || "";
+          if (!token && w.workUrl) {
+            try {
+              token = new URL(w.workUrl).searchParams.get("xsec_token") || "";
+            } catch {
+              /* ignore */
+            }
+          }
+          const comments = await fetchFiltered(w.platformWorkId, 30, token);
           const stat = upsertComments(comments);
           fetchedComments += stat.total;
           insertedComments += stat.inserted;
@@ -232,13 +277,15 @@ export class MonitorScheduler {
         if (!adapter.capabilities?.fetchComments) throw new Error(`适配器 ${adapterId} 不支持评论采集。`);
         const parsed = parseWorkTarget(monitor.target, monitor.platform);
         if (!parsed) throw new Error("无法解析作品链接或作品 ID。");
+        // 若作品库里已有真实标题与关键词，不要用监控占位符覆盖
+        const existingWork = db.prepare("SELECT title, keyword FROM works WHERE id = ?").get(parsed.workId);
         upsertWorks([
           {
             id: parsed.workId,
             platform: parsed.platform,
             platformWorkId: parsed.platformWorkId,
-            keyword: `监控:${parsed.platformWorkId}`,
-            title: parsed.workUrl || parsed.platformWorkId,
+            keyword: existingWork?.keyword ? "" : `监控:${parsed.platformWorkId}`,
+            title: existingWork?.title ? "" : parsed.workUrl || parsed.platformWorkId,
             workUrl: parsed.workUrl,
           },
         ]);
@@ -256,7 +303,6 @@ export class MonitorScheduler {
       let addedLeads = 0;
       let newLeads = [];
       if (insertedComments > 0 && workIdsToScore.length) {
-        const beforeIds = new Set(listLeads().map((l) => l.id));
         onProgress({ phase: "增量挑客", message: `发现 ${insertedComments} 条新评论，触发 AI 挑客`, percent: 60 });
         const scoreRes = await runChunkedScoringPipeline({
           workIds: workIdsToScore,
@@ -265,8 +311,8 @@ export class MonitorScheduler {
           cwd: this.cwd,
         });
         addedLeads = scoreRes.addedLeads;
-        if (addedLeads > 0) {
-          newLeads = listLeads().filter((l) => !beforeIds.has(l.id));
+        if (addedLeads > 0 && scoreRes.batchRunId) {
+          newLeads = listLeads().filter((l) => l.batchId === scoreRes.batchRunId);
           if (typeof this.onNewLeads === "function" && newLeads.length) {
             await this.onNewLeads(newLeads, monitor);
           }
@@ -301,12 +347,19 @@ export class MonitorScheduler {
   start(intervalMs = 60_000) {
     if (this.timer) return;
     this.timer = setInterval(async () => {
+      try {
+        this.onTick?.();
+      } catch {
+        /* ignore */
+      }
       const now = new Date();
       for (const m of this.listMonitors()) {
         if (!isMonitorDue(m, now) || this.runningIds.has(m.id)) continue;
-        this.runMonitor(m.id).catch(() => {
+        try {
+          await this.runMonitor(m.id);
+        } catch {
           /* 状态已记入 monitors.last_status */
-        });
+        }
       }
     }, intervalMs);
     this.timer.unref?.();

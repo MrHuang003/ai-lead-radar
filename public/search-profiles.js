@@ -16,10 +16,11 @@
   let saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
+    const snapshot = JSON.parse(JSON.stringify(list()));
     saveTimer = setTimeout(async () => {
       try {
         setAutoSaveHint?.("保存中…", "saving");
-        const { settings } = await api("/api/settings", { method: "POST", body: { searchProfiles: list() } });
+        const { settings } = await api("/api/settings", { method: "POST", body: { searchProfiles: snapshot } });
         state.settings.searchProfiles = settings.searchProfiles;
         setAutoSaveHint?.("已自动保存", "saved");
         window.renderFilterSummary?.();
@@ -144,6 +145,7 @@
       if (!window.confirm(`删掉「${b.city} · ${b.industry}」这项业务和它的词？`)) return;
       B.splice(Number(d.delbiz), 1);
       ui.pick = 0;
+      ui.sug = {};
       save();
     }
     render();

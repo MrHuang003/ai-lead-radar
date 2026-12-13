@@ -26,7 +26,7 @@ npm install
 
 ## 1. 最省事：让 AI 帮你接
 
-- **已经装好的电脑**：打开工作台「账号与设置 → AI 与模型 → 外部 AI 接工具（MCP）」，点「复制给 AI 的一段话」，粘给你的 AI。里面的路径是这台电脑自动生成的，不用改。
+- **已经装好的电脑**：打开工作台「账号与设置 → AI 与模型 → 高级：接入你自己的 AI（MCP）」，点「复制给 AI 的一段话」，粘给你的 AI。里面的路径是这台电脑自动生成的，不用改。
 - **新电脑还没装**：在已经装好的电脑上点「新电脑从 GitHub 部署」，把那段话粘给新电脑上的 AI，它会克隆仓库、装依赖、接好 MCP。
 
 也可以照下面第 2～4 节手动配。
@@ -93,8 +93,8 @@ args = ["<克隆目录>/src/mcp/server.mjs"]
 | 工具 | 做什么 | 主要参数 | 示例说法 |
 |---|---|---|---|
 | `radar_get_status` | 看数据统计、已注册的采集方式、业务设定 | 无 | “看看获客工作台现在的状态。” |
-| `radar_search_works` | 按关键词搜同行作品并入库 | `keyword`、`platform`（默认 `douyin-dy`，填 TikHub Key 后可用 `tikhub-douyin`）、`limit` | “用 tikhub-douyin 搜 20 篇「合肥驾校」作品入库。” |
-| `radar_collect_comments` | 按作品 ID 采评论，自动去重 | `workIds`、`limitPerWork` | “把刚搜到的作品每篇采 50 条评论。” |
+| `radar_search_works` | 按关键词搜同行作品并入库 | `keyword`、`platform`（`douyin-dy` / `tikhub-douyin` / `xhs-mcp` / `tikhub-xhs` / `tikhub` / `local`）、`limit`、`publishDays`、`sortType`、`contentType`、`minComments` | “用 tikhub-douyin 搜 20 篇「合肥驾校」作品入库。” |
+| `radar_collect_comments` | 按作品 ID 采评论，自动去重 | `workIds`、`limitPerWork`、`sinceDays`、`locations`、`includeWords`、`excludeWords` | “把刚搜到的作品每篇采 50 条评论。” |
 | `radar_score_comments` | AI 分片挑意向客户，支持断点续跑 | `workIds`（可选）、`chunkSize`、`aiMode` | “把评论池里待筛的评论挑一遍。” |
 | `radar_list_leads` | 查客户库 | `intentLevel`、`status`、`keyword`、`limit` | “列出所有高意向、还没联系的客户。” |
 | `radar_prepare_outreach` | 把挑好的客户和草稿送进工作台「待你确认」，不发送 | `leadIds`、`drafts`（可选，按线索 ID 改草稿） | “把这 5 个高意向客户的私信稿改得口语一点，送去待确认。” |

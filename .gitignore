@@ -30,3 +30,7 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+.claude/
+
+# Local UI preview pages
+public/preview-*.html

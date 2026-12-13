@@ -100,7 +100,7 @@
   const pages = qa(".nav-item[data-tab]").map((n) => [n.querySelector("span")?.textContent.trim(), "页面", () => switchTab(n.dataset.tab)]);
   const ACTIONS = [
     ["搜作品", "操作", () => { switchTab("works"); later(() => q("#keywordInput")?.focus()); }],
-    ["一步快扫", "操作", () => { switchTab("home"); later(() => q("#quickKeyword")?.focus()); }],
+    ["一步快扫", "操作", () => { switchTab("works"); later(() => q("#keywordInput")?.focus()); }],
     ["AI 分片挑客户", "操作", () => { switchTab("comments"); later(() => clickIf("#runChunkScoreBtn")); }],
     ["导出线索 CSV", "操作", () => { switchTab("leads"); later(() => clickIf("#exportLeadsBtn")); }],
     ["新增评论监控", "操作", () => { switchTab("monitor"); later(() => q("#monTarget")?.focus()); }],

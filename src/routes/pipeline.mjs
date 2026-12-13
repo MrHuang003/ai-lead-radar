@@ -4,7 +4,8 @@ import { listLeads } from "../db/index.mjs";
 import { initFeed, pushFeed, bump, clip } from "../engine/job-feed.mjs";
 
 function csvCell(value) {
-  const text = String(value ?? "").replace(/\r?\n/g, " ");
+  let text = String(value ?? "").replace(/\r?\n/g, " ");
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   if (/[",]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
@@ -62,9 +63,10 @@ export function createPipelineRouter({ newJob, logJob, finishJob, failJob, rootD
   // 一键导出意向客户 CSV（带 UTF-8 BOM，Excel 直接打开不乱码）
   router.get("/api/leads/export.csv", (req, res) => {
     const status = String(req.query.status || "").trim();
+    const platform = String(req.query.platform || "").trim();
     const intentLevel = String(req.query.intentLevel || "").trim();
     const q = String(req.query.q || "").trim();
-    const leads = listLeads({ status, intentLevel, q });
+    const leads = listLeads({ status, platform, intentLevel, q });
 
     const headers = [
       "平台",

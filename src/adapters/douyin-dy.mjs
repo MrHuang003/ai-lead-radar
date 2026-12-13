@@ -77,9 +77,11 @@ export class DouyinDyAdapter extends BaseSourceAdapter {
     await openProfile(authorUid);
     await followUser(authorUid);
     const chats = await listChats();
+    const secKey = authorUid ? `secuid:${authorUid}` : "";
+    const nick = String(authorName || "").trim();
     const chat =
-      chats.find((c) => c.name && authorName && c.name === authorName) ||
-      chats.find((c) => c.name && authorName && c.name.includes(authorName)) ||
+      (secKey && chats.find((c) => c.id === secKey)) ||
+      (nick && nick !== "匿名" && chats.find((c) => c.name && c.name === nick)) ||
       null;
     if (!chat) {
       return {

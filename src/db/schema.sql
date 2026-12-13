@@ -1,5 +1,7 @@
 PRAGMA foreign_keys = ON;
 PRAGMA journal_mode = WAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA synchronous = NORMAL;
 
 -- 1. 作品库（作品采集结果，与评论采集解耦）
 CREATE TABLE IF NOT EXISTS works (
@@ -44,6 +46,7 @@ CREATE INDEX IF NOT EXISTS idx_comments_work ON comments(work_id);
 CREATE INDEX IF NOT EXISTS idx_comments_ai_status ON comments(ai_status);
 CREATE INDEX IF NOT EXISTS idx_comments_ip_location ON comments(ip_location);
 CREATE INDEX IF NOT EXISTS idx_comments_platform_status ON comments(platform, ai_status);
+CREATE INDEX IF NOT EXISTS idx_comments_collected_at ON comments(collected_at DESC);
 
 -- 3. 线索库（AI 挑出的意向客户，跨作品按用户去重）
 CREATE TABLE IF NOT EXISTS leads (
@@ -81,6 +84,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_dedup
 CREATE INDEX IF NOT EXISTS idx_leads_status_score ON leads(status, score DESC);
 CREATE INDEX IF NOT EXISTS idx_leads_intent_score ON leads(intent_level, score DESC);
 CREATE INDEX IF NOT EXISTS idx_leads_batch ON leads(batch_id);
+CREATE INDEX IF NOT EXISTS idx_leads_comment_id ON leads(comment_id);
+CREATE INDEX IF NOT EXISTS idx_leads_work_id ON leads(work_id);
 
 -- 4. 发送与演练审计日志
 CREATE TABLE IF NOT EXISTS send_logs (
@@ -97,6 +102,8 @@ CREATE TABLE IF NOT EXISTS send_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_send_logs_mode_created ON send_logs(mode, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_send_logs_lead_mode ON send_logs(lead_id, mode, result);
+CREATE INDEX IF NOT EXISTS idx_send_logs_account_created ON send_logs(account_alias, mode, result, created_at DESC);
 
 -- 4b. 发信账号（多账号轮流发）：每个平台最多 10 个位置，slot 就是轮换顺序
 CREATE TABLE IF NOT EXISTS send_accounts (

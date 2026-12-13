@@ -13,7 +13,7 @@ rem 找 node：先用系统 PATH 里的，找不到再试常见安装位置
 set "NODE_EXE="
 for /f "delims=" %%i in ('where node 2^>nul') do if not defined NODE_EXE set "NODE_EXE=%%i"
 if not defined NODE_EXE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
-if not defined NODE_EXE if exist "D:\软件安装点\nodejs\node.exe" set "NODE_EXE=D:\软件安装点\nodejs\node.exe"
+if not defined NODE_EXE if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" set "NODE_EXE=%LOCALAPPDATA%\Programs\nodejs\node.exe"
 if not defined NODE_EXE (
   echo 没找到 Node.js，请先安装 Node.js 22.19 以上：https://nodejs.org
   pause
@@ -32,5 +32,6 @@ if not exist "node_modules\express" (
   )
 )
 
-start "" "http://127.0.0.1:4173"
+rem 后台等端口就绪后再自动打开浏览器，避免首次闪出无法访问
+start "" /b powershell -NoProfile -WindowStyle Hidden -Command "for($i=0;$i -lt 30;$i++){try{$r=Invoke-WebRequest -Uri 'http://127.0.0.1:4173/api/health' -UseBasicParsing -TimeoutSec 1;if($r.StatusCode -eq 200){Start-Process 'http://127.0.0.1:4173';break}}catch{};Start-Sleep -Milliseconds 400}"
 "%NODE_EXE%" server.mjs

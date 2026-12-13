@@ -116,19 +116,32 @@ export function isNoiseComment(comment, noiseWords = DEFAULT_CONTENT_NOISE_WORDS
   return { noise: false, reason: "" };
 }
 
+function queryByChunks(db, ids, sqlBuilder, extraParams = [], chunkSize = 450) {
+  if (!Array.isArray(ids) || !ids.length) return [];
+  const out = [];
+  for (let i = 0; i < ids.length; i += chunkSize) {
+    const slice = ids.slice(i, i + chunkSize);
+    const placeholders = slice.map(() => "?").join(",");
+    out.push(...db.prepare(sqlBuilder(placeholders)).all(...extraParams, ...slice));
+  }
+  return out;
+}
+
+function normCommentKey(text) {
+  return String(text || "").replace(/\s+/g, " ").trim();
+}
+
+let scoringPipelineRunning = false;
+
 /**
  * 预过滤：将命中同行/广告黑名单或无效短评的 pending 评论直接标为 filtered_noise（零 Token 成本）。
  */
 export function prefilterPendingComments({ workIds = [], noiseWords = DEFAULT_NOISE_WORDS } = {}) {
   const db = getDb();
-  const where = ["ai_status = 'pending'"];
-  const params = [];
-  if (Array.isArray(workIds) && workIds.length) {
-    where.push(`work_id IN (${workIds.map(() => "?").join(",")})`);
-    params.push(...workIds);
-  }
-
-  const rows = db.prepare(`SELECT id, author_name, content FROM comments WHERE ${where.join(" AND ")}`).all(...params);
+  const rows =
+    Array.isArray(workIds) && workIds.length
+      ? queryByChunks(db, workIds, (ph) => `SELECT id, author_name, content FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph})`)
+      : db.prepare("SELECT id, author_name, content FROM comments WHERE ai_status = 'pending'").all();
   const noiseIds = [];
   for (const row of rows) {
     if (isNoiseComment(row, noiseWords).noise) {
@@ -204,6 +217,36 @@ export async function runChunkedScoringPipeline({
   onProgress = () => {},
   shouldStop = () => false,
 } = {}) {
+  if (scoringPipelineRunning) {
+    throw new Error("已经有一轮 AI 挑客正在运行，等它跑完或先停止再开新的一轮，避免重复扣费。");
+  }
+  scoringPipelineRunning = true;
+  try {
+    return await _runChunkedScoringPipeline({
+      workIds,
+      chunkSize,
+      concurrency,
+      maxChunks,
+      aiModeOverride,
+      cwd,
+      onProgress,
+      shouldStop,
+    });
+  } finally {
+    scoringPipelineRunning = false;
+  }
+}
+
+async function _runChunkedScoringPipeline({
+  workIds = [],
+  chunkSize = 60,
+  concurrency = null,
+  maxChunks = 0,
+  aiModeOverride = "",
+  cwd = process.cwd(),
+  onProgress = () => {},
+  shouldStop = () => false,
+} = {}) {
   const db = getDb();
   const settings = { ...getSettings() };
   if (aiModeOverride) settings.aiMode = aiModeOverride;
@@ -220,15 +263,10 @@ export async function runChunkedScoringPipeline({
     prefilter: pre,
   });
 
-  const where = ["ai_status = 'pending'"];
-  const params = [];
-  if (Array.isArray(workIds) && workIds.length) {
-    where.push(`work_id IN (${workIds.map(() => "?").join(",")})`);
-    params.push(...workIds);
-  }
-  const pendingRows = db
-    .prepare(`SELECT * FROM comments WHERE ${where.join(" AND ")} ORDER BY rowid ASC`)
-    .all(...params);
+  const pendingRows =
+    Array.isArray(workIds) && workIds.length
+      ? queryByChunks(db, workIds, (ph) => `SELECT * FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph}) ORDER BY rowid ASC`)
+      : db.prepare("SELECT * FROM comments WHERE ai_status = 'pending' ORDER BY rowid ASC").all();
 
   if (!pendingRows.length) {
     return {
@@ -254,9 +292,7 @@ export async function runChunkedScoringPipeline({
   const workIdSet = [...new Set(pendingRows.map((r) => r.work_id))];
   const worksById = new Map();
   if (workIdSet.length) {
-    const wRows = db
-      .prepare(`SELECT * FROM works WHERE id IN (${workIdSet.map(() => "?").join(",")})`)
-      .all(...workIdSet);
+    const wRows = queryByChunks(db, workIdSet, (ph) => `SELECT * FROM works WHERE id IN (${ph})`);
     for (const w of wRows) worksById.set(w.id, w);
   }
 
@@ -290,15 +326,27 @@ export async function runChunkedScoringPipeline({
 
     const byCommentText = new Map();
     for (const row of chunk) {
-      byCommentText.set(`${row.author_name || "匿名"}|${row.content}`, row);
-      if (!byCommentText.has(row.content)) byCommentText.set(row.content, row);
+      const nick = String(row.author_name || "匿名").trim() || "匿名";
+      const rawContent = String(row.content || "").trim();
+      const normContent = normCommentKey(rawContent);
+      byCommentText.set(`${nick}|${rawContent}`, row);
+      byCommentText.set(`${nick}|${normContent}`, row);
+      if (!byCommentText.has(rawContent)) byCommentText.set(rawContent, row);
+      if (!byCommentText.has(normContent)) byCommentText.set(normContent, row);
     }
 
     onProgress({ chunkStart: { index: chunkIndex, total: targetChunks.length, size: chunk.length } });
     const matchRow = (raw) => {
       const comment = String(raw.comment || "").trim();
+      const norm = normCommentKey(comment);
       const nickname = String(raw.nickname || "匿名").trim() || "匿名";
-      return byCommentText.get(`${nickname}|${comment}`) || byCommentText.get(comment) || null;
+      return (
+        byCommentText.get(`${nickname}|${comment}`) ||
+        byCommentText.get(`${nickname}|${norm}`) ||
+        byCommentText.get(comment) ||
+        byCommentText.get(norm) ||
+        null
+      );
     };
     try {
       let provider = "";
@@ -417,9 +465,13 @@ export async function runChunkedScoringPipeline({
   const workers = Array.from({ length: Math.min(effectiveConcurrency, targetChunks.length) }, () => worker());
   await Promise.all(workers);
 
-  const remainRow = db
-    .prepare(`SELECT COUNT(*) AS n FROM comments WHERE ${where.join(" AND ")}`)
-    .get(...params);
+  const remainingPending =
+    Array.isArray(workIds) && workIds.length
+      ? queryByChunks(db, workIds, (ph) => `SELECT COUNT(*) AS n FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph})`).reduce(
+          (sum, r) => sum + (r?.n || 0),
+          0,
+        )
+      : db.prepare("SELECT COUNT(*) AS n FROM comments WHERE ai_status = 'pending'").get()?.n || 0;
 
   return {
     batchRunId,
@@ -430,7 +482,7 @@ export async function runChunkedScoringPipeline({
     failedChunks,
     scoredComments,
     addedLeads,
-    remainingPending: remainRow ? remainRow.n : 0,
+    remainingPending,
     providersUsed: [...providersUsed],
     errors,
   };

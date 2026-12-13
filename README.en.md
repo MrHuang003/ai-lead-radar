@@ -32,7 +32,7 @@ Advanced: to call the workbench from your own AI client, add it as an MCP server
 
 - **Local-First Privacy**: All comments, leads, and settings stay on your machine under `data/` (ignored by `.gitignore`).
 - **Pluggable Adapter Architecture**: Standard adapter interface for compliant local browser tools (currently `shuadouyin` / `dy`) and generic CSV/Excel imports (see [docs/SPEC.md](./docs/SPEC.md)).
-- **4-Tier AI Fallback**: Automatically falls back across local `codex` CLI → `claude` CLI → OpenAI-compatible API → keyword rules, with one-click prompt copy.
+- **4-Tier AI Fallback**: In `auto` mode, uses your configured OpenAI-compatible API first (e.g., local Magpie), then automatically falls back across `codex` CLI → `claude` CLI → keyword rules, with one-click prompt copy.
 - **Human-in-the-Loop Guardrails**: Default dry-run mode, manual draft review, 30–90s randomized delay, daily quota cap (default 20/day), and circuit breaker on rate limits.
 - **Viral Breakdown**: Extracts title patterns, opening hooks, and audience pain points into reusable templates.
 

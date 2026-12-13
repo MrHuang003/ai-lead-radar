@@ -51,6 +51,20 @@ function escapeHtml(value) {
     .replaceAll('"', "&quot;");
 }
 
+/** 仅放行 http/https 链接，防范 CSV 导入或外部数据携带 javascript: 造成 XSS */
+function safeHttpUrl(raw) {
+  const s = String(raw || "").trim();
+  return /^https?:\/\/\S+/i.test(s) ? s : "";
+}
+
+/** 当前生效的拟人化发送间隔文案，随设置页实时联动 */
+function fmtDelayRange() {
+  const s = state.settings || {};
+  const dMin = Math.max(20, Number(s.delayMin) || 30);
+  const dMax = Math.max(dMin, Number(s.delayMax) || 90);
+  return `${dMin}–${dMax} 秒`;
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: { "content-type": "application/json" },
@@ -167,7 +181,7 @@ function refreshAllThumbs() {
 }
 
 function syncBodyModalLock() {
-  const anyOpen = ["#settingsModal", "#sendModal", "#csvModal"].some((sel) => {
+  const anyOpen = ["#settingsModal", "#sendModal", "#csvModal", "#acctQrModal", "#sendAuthModal"].some((sel) => {
     const el = $(sel);
     return el && !el.classList.contains("hidden");
   });
@@ -660,7 +674,7 @@ async function loadDm() {
     banner.classList.toggle("paused", paused);
     $("#dmQueueText").textContent = paused
       ? `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条）`
-      : `发送队列运行中：剩余 ${queued} 条，按 30–90 秒拟人化间隔执行`;
+      : `发送队列运行中：剩余 ${queued} 条，按 ${fmtDelayRange()}拟人化间隔执行`;
     $("#dmResumeBtn").classList.toggle("hidden", !paused);
     list.innerHTML = (qState.queue || [])
       .slice(0, 20)
@@ -857,11 +871,12 @@ function renderBizOut() {
 
 function fillBusiness(s) {
   const fields = s.businessFields && typeof s.businessFields === "object" ? s.businessFields : null;
-  bizState.v = fields ? { ...fields } : {};
-  bizState.used = Boolean(fields);
+  const hasAnyField = Boolean(fields && BIZ_FIELDS.some((f) => String(fields[f.k] || "").trim()));
+  bizState.v = hasAnyField ? { ...fields } : {};
+  bizState.used = hasAnyField;
   // 以前只填过一大段、还没分栏的：放进上面的框，点「帮我拆」就能拆
   const paste = $("#bizPaste");
-  if (paste) paste.value = !fields && s.business ? s.business : "";
+  if (paste) paste.value = !hasAnyField && s.business ? s.business : "";
   $("#setBusiness").value = s.business || "";
   renderBizFields();
 }
@@ -1254,9 +1269,12 @@ function updateStatusBar() {
   else if (mode === "codex") text = "codex";
   else if (mode === "api") text = "API";
   else if (mode === "rules") text = "关键词规则";
+  else if (String(settings.apiBase || "").trim() && ai.api) text = "API 可用";
   else if (ai.codex) text = "codex 可用";
   else if (ai.claude) text = "claude 可用";
   else if (ai.api) text = "API 可用";
+  const dmDelayNote = $("#dmDelayNote");
+  if (dmDelayNote) dmDelayNote.textContent = `按 ${fmtDelayRange()}随机间隔一条条发`;
   const aiPill = $("#aiPill");
   if (aiPill) {
     const real = text !== "关键词规则";
@@ -1417,7 +1435,7 @@ function setBatchDrop(open) {
   $("#batchDropBtn").setAttribute("aria-expanded", String(open));
 }
 
-/** 菜单右边放不下就往左挪，免得超出屏幕、撑出横向滚动条 */
+/** 菜单改 fixed 按按钮矩形定位，避免被任何滚动容器裁切或撑出横向滚动条 */
 function placeBatchMenu() {
   const drop = $("#batchDrop");
   const menu = $("#batchMenu");
@@ -1426,9 +1444,11 @@ function placeBatchMenu() {
   if (!btnRect.width) return;
   const viewport = document.documentElement.clientWidth;
   const width = Math.min(400, viewport - 32);
-  let left = 0;
-  if (btnRect.left + width > viewport - 16) left = Math.max(16, viewport - 16 - width) - btnRect.left;
-  menu.style.left = `${left}px`;
+  const left = Math.max(16, Math.min(btnRect.left, viewport - 16 - width));
+  const top = Math.min(window.innerHeight - 160, btnRect.bottom + 8);
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+  menu.style.width = `${Math.round(width)}px`;
 }
 
 function initBatchDrop() {
@@ -1621,32 +1641,52 @@ function showSkeleton(container, rows) {
   container._skelObs = obs;
   container._skelT = setTimeout(() => {
     obs.disconnect();
-    container.innerHTML = Array.from({ length: count }, () => '<div class="skel" style="height:40px"></div>').join("");
+    if (container.tagName === "TBODY") {
+      const cols = container.closest("table")?.querySelectorAll("thead th").length || 8;
+      container.innerHTML = Array.from(
+        { length: count },
+        () => `<tr><td colspan="${cols}" style="padding:6px 10px"><div class="skel" style="height:28px"></div></td></tr>`,
+      ).join("");
+    } else {
+      container.innerHTML = Array.from({ length: count }, () => '<div class="skel" style="height:40px"></div>').join("");
+    }
   }, 300);
 }
 
+function clearSkeleton(container) {
+  if (!container) return;
+  clearTimeout(container._skelT);
+  container._skelObs?.disconnect();
+}
+
 async function loadWorks() {
-  showSkeleton($("#worksTbody"), 6);
-  const params = new URLSearchParams();
-  if (state.workSyncedFilter) params.set("synced", state.workSyncedFilter);
-  if (state.workQuery) params.set("keyword", state.workQuery);
-  const sig = params.toString();
-  if (sig !== state.workSig) {
-    state.workSig = sig;
-    state.workPage = 0;
+  const tbody = $("#worksTbody");
+  showSkeleton(tbody, 6);
+  try {
+    const params = new URLSearchParams();
+    if (state.workSyncedFilter) params.set("synced", state.workSyncedFilter);
+    if (state.workQuery) params.set("keyword", state.workQuery);
+    const sig = params.toString();
+    if (sig !== state.workSig) {
+      state.workSig = sig;
+      state.workPage = 0;
+    }
+    params.set("limit", String(WORK_PAGE));
+    params.set("offset", String(state.workPage * WORK_PAGE));
+    const data = await api(`/api/works?${params.toString()}`);
+    state.works = data.works || [];
+    state.worksTotal = data.total ?? state.works.length;
+    state.lastWorkIdx = null;
+    if (!state.works.length && state.workPage > 0) {
+      state.workPage = Math.max(0, Math.ceil(state.worksTotal / WORK_PAGE) - 1);
+      return loadWorks();
+    }
+    renderWorks();
+    updateStatusBar();
+  } catch (error) {
+    clearSkeleton(tbody);
+    toast(`加载作品库失败：${error.message}`, "error");
   }
-  params.set("limit", String(WORK_PAGE));
-  params.set("offset", String(state.workPage * WORK_PAGE));
-  const data = await api(`/api/works?${params.toString()}`);
-  state.works = data.works || [];
-  state.worksTotal = data.total ?? state.works.length;
-  state.lastWorkIdx = null;
-  if (!state.works.length && state.workPage > 0) {
-    state.workPage = Math.max(0, Math.ceil(state.worksTotal / WORK_PAGE) - 1);
-    return loadWorks();
-  }
-  renderWorks();
-  updateStatusBar();
 }
 
 function renderWorks() {
@@ -1664,8 +1704,9 @@ function renderWorks() {
     .map((w, idx) => {
       const checked = state.selectedWorkIds.has(w.id);
       const synced = Boolean(w.comments_synced_at);
-      const titleHtml = w.work_url
-        ? `<a href="${escapeHtml(w.work_url)}" target="_blank" rel="noopener">${escapeHtml(w.title || w.platform_work_id)}</a>`
+      const safeWorkUrl = safeHttpUrl(w.work_url);
+      const titleHtml = safeWorkUrl
+        ? `<a href="${escapeHtml(safeWorkUrl)}" target="_blank" rel="noopener">${escapeHtml(w.title || w.platform_work_id)}</a>`
         : escapeHtml(w.title || w.platform_work_id);
       return `
         <tr class="${checked ? "selected" : ""}" data-work-idx="${idx}" data-work-id="${escapeHtml(w.id)}">
@@ -1834,37 +1875,43 @@ function renderLiveCollect(job) {
 }
 
 async function loadComments() {
-  showSkeleton($("#commentsTbody"), 8);
-  const params = new URLSearchParams();
-  if (state.commentAiStatus) params.set("aiStatus", state.commentAiStatus);
-  if (state.commentLoc) params.set("ipLocation", state.commentLoc);
-  if (state.commentQuery) params.set("keyword", state.commentQuery);
-  if (state.commentDays) params.set("sinceDays", state.commentDays);
-  if (state.commentPlatform) params.set("platform", state.commentPlatform);
-  if (state.commentSource) params.set("source", state.commentSource);
-  // 条件一变就回到第 1 页、清掉勾选；翻页和分类切走再回来还在原处
-  const sig = params.toString();
-  if (sig !== state.commentSig) {
-    state.commentSig = sig;
-    state.commentPage = 0;
-    state.selectedCommentIds.clear();
+  const tbody = $("#commentsTbody");
+  showSkeleton(tbody, 8);
+  try {
+    const params = new URLSearchParams();
+    if (state.commentAiStatus) params.set("aiStatus", state.commentAiStatus);
+    if (state.commentLoc) params.set("ipLocation", state.commentLoc);
+    if (state.commentQuery) params.set("keyword", state.commentQuery);
+    if (state.commentDays) params.set("sinceDays", state.commentDays);
+    if (state.commentPlatform) params.set("platform", state.commentPlatform);
+    if (state.commentSource) params.set("source", state.commentSource);
+    // 条件一变就回到第 1 页、清掉勾选；翻页和分类切走再回来还在原处
+    const sig = params.toString();
+    if (sig !== state.commentSig) {
+      state.commentSig = sig;
+      state.commentPage = 0;
+      state.selectedCommentIds.clear();
+    }
+    params.set("limit", String(COMMENT_PAGE));
+    params.set("offset", String(state.commentPage * COMMENT_PAGE));
+    const data = await api(`/api/comments?${params.toString()}`);
+    state.comments = data.comments || [];
+    state.commentTotal = data.total ?? state.comments.length;
+    state.commentBuckets = data.buckets || null;
+    // 删完最后一页的全部条目，自动退回上一页
+    if (!state.comments.length && state.commentPage > 0) {
+      state.commentPage = Math.max(0, Math.ceil(state.commentTotal / COMMENT_PAGE) - 1);
+      return loadComments();
+    }
+    state.commentSummary = data.summary || { total: 0, pending: 0, scored: 0, filteredNoise: 0 };
+    state.commentLocations = data.locations || [];
+    state.commentSources = data.sources || [];
+    renderComments();
+    updateStatusBar();
+  } catch (error) {
+    clearSkeleton(tbody);
+    toast(`加载评论池失败：${error.message}`, "error");
   }
-  params.set("limit", String(COMMENT_PAGE));
-  params.set("offset", String(state.commentPage * COMMENT_PAGE));
-  const data = await api(`/api/comments?${params.toString()}`);
-  state.comments = data.comments || [];
-  state.commentTotal = data.total ?? state.comments.length;
-  state.commentBuckets = data.buckets || null;
-  // 删完最后一页的全部条目，自动退回上一页
-  if (!state.comments.length && state.commentPage > 0) {
-    state.commentPage = Math.max(0, Math.ceil(state.commentTotal / COMMENT_PAGE) - 1);
-    return loadComments();
-  }
-  state.commentSummary = data.summary || { total: 0, pending: 0, scored: 0, filteredNoise: 0 };
-  state.commentLocations = data.locations || [];
-  state.commentSources = data.sources || [];
-  renderComments();
-  updateStatusBar();
 }
 
 function renderComments() {
@@ -1906,8 +1953,9 @@ function renderComments() {
   }
   tbody.innerHTML = state.comments
     .map((c) => {
-      const authorHtml = c.author_url
-        ? `<a class="author-link" href="${escapeHtml(c.author_url)}" target="_blank" rel="noopener">${escapeHtml(c.author_name || "匿名")}</a>`
+      const safeAuthorUrl = safeHttpUrl(c.author_url);
+      const authorHtml = safeAuthorUrl
+        ? `<a class="author-link" href="${escapeHtml(safeAuthorUrl)}" target="_blank" rel="noopener">${escapeHtml(c.author_name || "匿名")}</a>`
         : escapeHtml(c.author_name || "匿名");
       const picked = state.selectedCommentIds.has(c.id);
       const rowCls = [state.liveNewIds?.has(c.id) ? "row-new" : "", state.liveEnterIds?.has(c.id) ? "row-enter" : "", picked ? "selected" : ""].filter(Boolean).join(" ");
@@ -2204,6 +2252,7 @@ async function runChunkScore() {
 function exportLeadsCsv() {
   const params = new URLSearchParams();
   if (state.leadStatus) params.set("status", state.leadStatus);
+  if (state.leadPlatform) params.set("platform", state.leadPlatform);
   if (state.leadQuery) params.set("q", state.leadQuery);
   window.location.href = `/api/leads/export.csv?${params.toString()}`;
 }
@@ -2227,29 +2276,35 @@ async function runAnalyze(batchId) {
 /* ---------------- leads ---------------- */
 
 async function loadLeads() {
-  showSkeleton($("#leadList"), 5);
-  const params = new URLSearchParams();
-  if (state.leadStatus) params.set("status", state.leadStatus);
-  if (state.leadPlatform) params.set("platform", state.leadPlatform);
-  if (state.leadQuery) params.set("q", state.leadQuery);
-  const [data, qState, accts] = await Promise.all([
-    api(`/api/leads?${params.toString()}`),
-    api("/api/queue"),
-    api("/api/accounts").catch(() => null),
-  ]);
-  state.leads = data.leads;
-  const sig = params.toString();
-  if (sig !== state.leadSig) {
-    state.leadSig = sig;
-    state.leadPage = 0;
+  const listEl = $("#leadList");
+  showSkeleton(listEl, 5);
+  try {
+    const params = new URLSearchParams();
+    if (state.leadStatus) params.set("status", state.leadStatus);
+    if (state.leadPlatform) params.set("platform", state.leadPlatform);
+    if (state.leadQuery) params.set("q", state.leadQuery);
+    const [data, qState, accts] = await Promise.all([
+      api(`/api/leads?${params.toString()}`),
+      api("/api/queue"),
+      api("/api/accounts").catch(() => null),
+    ]);
+    state.leads = data.leads;
+    const sig = params.toString();
+    if (sig !== state.leadSig) {
+      state.leadSig = sig;
+      state.leadPage = 0;
+    }
+    if (accts) state.accounts = accts;
+    renderLeads();
+    renderQueueBanner(qState);
+    animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
+    animateNumber($("#statNew"), state.counts.new || 0);
+    animateNumber($("#statContacted"), state.counts.contacted || 0);
+    if ($("#statWon")) animateNumber($("#statWon"), state.counts.won || 0);
+  } catch (error) {
+    clearSkeleton(listEl);
+    toast(`加载客户库失败：${error.message}`, "error");
   }
-  if (accts) state.accounts = accts;
-  renderLeads();
-  renderQueueBanner(qState);
-  animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
-  animateNumber($("#statNew"), state.counts.new || 0);
-  animateNumber($("#statContacted"), state.counts.contacted || 0);
-  if ($("#statWon")) animateNumber($("#statWon"), state.counts.won || 0);
 }
 
 function renderQueueBanner(qState) {
@@ -2266,7 +2321,7 @@ function renderQueueBanner(qState) {
   banner.classList.toggle("paused", paused);
   $("#queueBannerText").textContent = paused
     ? `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条，处理完验证码或限流后再恢复）`
-    : `发送队列运行中：剩余 ${queued} 条，严格按 30–90 秒拟人化间隔执行`;
+    : `发送队列运行中：剩余 ${queued} 条，严格按 ${fmtDelayRange()}拟人化间隔执行`;
   $("#resumeQueueBtn").classList.toggle("hidden", !paused);
 }
 
@@ -2510,10 +2565,10 @@ async function followQueue(itemId) {
       }
       toast(item.error || "发送失败", "error");
       if (item.code === "NEED_CHAT") {
-        const lead = state.leads.find((l) => l.nickname === item.nickname);
-        if (lead) {
+        const targetId = item.leadId || state.leads.find((l) => l.nickname === item.nickname)?.id;
+        if (targetId) {
           try {
-            await api(`/api/leads/${lead.id}/open-profile`, { method: "POST" });
+            await api(`/api/leads/${targetId}/open-profile`, { method: "POST" });
             toast("主页窗口已显示：点头像旁的「私信/发消息」，只点开窗口不用发内容，再回来重试");
           } catch (error) {
             toast(error.message, "error");
@@ -2531,8 +2586,12 @@ async function onLeadAction(action, id) {
   const lead = state.leads.find((l) => l.id === id);
   if (!lead) return;
   if (action === "copy") {
-    await navigator.clipboard.writeText(lead.draft);
-    toast("草稿已复制");
+    try {
+      await navigator.clipboard.writeText(lead.draft || "");
+      toast("草稿已复制");
+    } catch {
+      toast("浏览器限制了自动复制，请直接在草稿框里 Ctrl+C", "warn");
+    }
     return;
   }
   if (action === "ignore") {
@@ -2544,10 +2603,17 @@ async function onLeadAction(action, id) {
   }
   if (action === "openProfile") {
     try {
-      await api(`/api/leads/${id}/open-profile`, { method: "POST" });
-      toast("已在抖音窗口打开对方主页，可先点一次「私信」建立会话");
+      const res = await api(`/api/leads/${id}/open-profile`, { method: "POST" });
+      if (res?.externalUrl) {
+        const safeUrl = safeHttpUrl(res.externalUrl);
+        if (safeUrl) window.open(safeUrl, "_blank", "noopener");
+        toast("已在新标签页打开对方主页");
+      } else {
+        toast("已在抖音窗口打开对方主页，可先点一次「私信」建立会话");
+      }
     } catch (error) {
-      if (lead.profileUrl) window.open(lead.profileUrl, "_blank", "noopener");
+      const safeUrl = safeHttpUrl(lead.profileUrl);
+      if (safeUrl) window.open(safeUrl, "_blank", "noopener");
       else toast(error.message, "error");
     }
     return;
@@ -2807,13 +2873,16 @@ const SEND_RULES = {
   delayMax: { id: "#setDelayMax", def: 90, min: 20, max: 600, name: "最长等待" },
 };
 
-/** 读三个框：空着 = 用建议值；填错的项不保存，返回原因 */
+/** 读三个框：空着 = 恢复建议值；填错的项不保存，返回原因 */
 function readSendRules() {
   const out = {};
   const errors = [];
   for (const [key, r] of Object.entries(SEND_RULES)) {
-    const raw = String($(r.id).value || "").trim();
-    if (!raw) continue;
+    const raw = String($(r.id)?.value || "").trim();
+    if (!raw) {
+      out[key] = 0; // 后端将 0 恢复为默认建议值
+      continue;
+    }
     const n = Math.round(Number(raw));
     if (!Number.isFinite(n) || n < r.min || n > r.max) {
       errors.push(`${r.name}要填 ${r.min}–${r.max}`);
@@ -2821,9 +2890,11 @@ function readSendRules() {
     }
     out[key] = n;
   }
-  const min = out.delayMin ?? (Number(state.settings?.delayMin) || SEND_RULES.delayMin.def);
-  if (out.delayMax !== undefined && out.delayMax < min) {
+  const effMin = out.delayMin === 0 ? SEND_RULES.delayMin.def : out.delayMin ?? (Number(state.settings?.delayMin) || SEND_RULES.delayMin.def);
+  const effMax = out.delayMax === 0 ? SEND_RULES.delayMax.def : out.delayMax ?? (Number(state.settings?.delayMax) || SEND_RULES.delayMax.def);
+  if (effMax < effMin) {
     errors.push("最长等待要比最短等待大");
+    delete out.delayMin;
     delete out.delayMax;
   }
   return { values: out, errors };
@@ -2834,7 +2905,10 @@ function renderSendRuleNow() {
   if (!el) return;
   const { values, errors } = readSendRules();
   const s = state.settings || {};
-  const pick = (key) => values[key] ?? (Number(s[key]) > 0 ? Number(s[key]) : SEND_RULES[key].def);
+  const pick = (key) => {
+    if (values[key] === 0) return SEND_RULES[key].def;
+    return values[key] ?? (Number(s[key]) > 0 ? Number(s[key]) : SEND_RULES[key].def);
+  };
   const limit = pick("dailyLimit");
   const dMin = pick("delayMin");
   const dMax = Math.max(dMin, pick("delayMax"));
@@ -2857,25 +2931,26 @@ async function saveSettings({ silent = false } = {}) {
         aiMode: $("#setAiMode").value,
         apiBase: $("#setApiBase").value,
         apiModel: $("#setApiModel").value,
-        apiKey: $("#setApiKey").value,
+        ...($("#setApiKey") ? { apiKey: $("#setApiKey").value } : {}),
         scoreModels: scoreModelsForSave(),
         ...sendRules.values,
         dryRun: $("#setDryRun").checked,
         webhookType: $("#setWebhookType")?.value || "auto",
         webhookUrl: $("#setWebhookUrl")?.value || "",
         feishuAppId: $("#setFeishuAppId")?.value || "",
-        feishuAppSecret: $("#setFeishuAppSecret")?.value || "",
+        ...($("#setFeishuAppSecret") ? { feishuAppSecret: $("#setFeishuAppSecret").value } : {}),
         feishuBitableAppToken: $("#setFeishuAppToken")?.value || "",
         feishuBitableTableId: $("#setFeishuTableId")?.value || "",
         ...($("#setXhsMcpUrl") ? { xhsMcpUrl: $("#setXhsMcpUrl").value || "" } : {}),
         xhsMcpExe: $("#setXhsMcpExe")?.value || "",
-        tikhubApiKey: $("#setTikhubApiKey")?.value || "",
+        ...($("#setTikhubApiKey") ? { tikhubApiKey: $("#setTikhubApiKey").value } : {}),
         tikhubApiBase: $("#setTikhubApiBase")?.value || "https://api.tikhub.io",
         tikhubConcurrency: Number($("#setTikhubConcurrency")?.value) || 5,
         ...($("#setSrcDouyin") ? { searchSources: { douyin: $("#setSrcDouyin").value, xhs: $("#setSrcXhs").value } } : {}),
       },
     });
     state.settings = settings;
+    window.onSettingsChanged?.();
     renderSendRuleNow();
     applyDefaultSearchAdapter();
     state.providers = providers;
@@ -3062,7 +3137,7 @@ function handleSendAuthAlert(alert, { force = false } = {}) {
           : `已登录的${pName}号今天都发满了（每号限 ${limit} 条）。要不要扫码登记第 ${nextSlot} 个号接着发？`
         : `${pName}最多 10 个位置今天都已发满，明天 0 点自动恢复额度。`;
     $("#sendAuthInfo").innerHTML = `
-      <div><span>单号今日上限</span><b>${limit} 条 / 天（30–90 秒随机间隔）</b></div>
+      <div><span>单号今日上限</span><b>${limit} 条 / 天（${fmtDelayRange()}随机间隔）</b></div>
       <div><span>待发任务</span><b>${pending > 0 ? `${pending} 条等待中` : "本次发送待执行"}</b></div>
       <div><span>${nextSlot > 0 ? "扫完之后" : "恢复时间"}</span><b>${nextSlot > 0 ? `自动切第 ${nextSlot} 个号继续发` : "明天 0 点自动恢复"}</b></div>`;
     cancelBtn.textContent = nextSlot > 0 ? "等明天 0 点" : "知道了";
@@ -3224,6 +3299,7 @@ function renderAcctQrModal(view) {
 async function pollAcctQr({ refresh = false } = {}) {
   const run = acctQr.run;
   if (!run || run.stopped) return;
+  const seq = (run.reqSeq = (run.reqSeq || 0) + 1);
   let view;
   let res = null;
   try {
@@ -3237,7 +3313,7 @@ async function pollAcctQr({ refresh = false } = {}) {
   } catch (error) {
     view = { kind: "error", text: error.message };
   }
-  if (run.stopped || acctQr.run !== run) return;
+  if (run.stopped || acctQr.run !== run || seq !== run.reqSeq) return;
   renderAcctQrModal(view);
   if (view.kind === "ok") {
     const pName = ACCT_PLATFORMS[run.p].name;
@@ -3602,7 +3678,8 @@ async function addMonitor() {
   }
 }
 
-async function onMonitorAction(action, id, enabled) {
+async function onMonitorAction(action, id, enabled, btn = null) {
+  if (btn) btn.disabled = true;
   try {
     if (action === "toggle") {
       await api(`/api/monitors/${id}`, { method: "PATCH", body: { enabled: enabled !== "1" } });
@@ -3622,6 +3699,8 @@ async function onMonitorAction(action, id, enabled) {
     }
   } catch (error) {
     toast(error.message, "error");
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -4040,9 +4119,9 @@ function bindEvents() {
                 { duration: 480, easing: "ease-out", pseudoElement: "::view-transition-new(root)" },
               );
             })
-            .catch(() => document.startViewTransition(apply));
+            .catch(() => apply());
         } catch {
-          document.startViewTransition(apply);
+          apply();
         }
       } else {
         apply();
@@ -4184,7 +4263,7 @@ function bindEvents() {
   });
 
   $("#workSyncFilters").addEventListener("click", (event) => {
-    const chip = event.target.closest(".chip");
+    const chip = event.target.closest(".chip[data-synced]");
     if (!chip) return;
     state.workSyncedFilter = chip.dataset.synced || "";
     switchChip(event.currentTarget, chip, () => loadWorks(), $("#worksTbody"));
@@ -4275,7 +4354,7 @@ function bindEvents() {
 
   $("#openCsvModalBtn").addEventListener("click", openCsvModal);
   $("#csvModal").addEventListener("click", (event) => {
-    if (event.target.dataset.closeCsv) closeCsvModal();
+    if (event.target.closest("[data-close-csv]")) closeCsvModal();
   });
   $("#csvFileInput").addEventListener("change", async (event) => {
     const file = event.target.files?.[0];
@@ -4487,7 +4566,7 @@ function bindEvents() {
     if (event.target.closest("[data-open-platform]")) openSettingsPanel("platform");
   });
   $("#sendModal").addEventListener("click", (event) => {
-    if (event.target.dataset.close) closeSendModal();
+    if (event.target.closest("[data-close]")) closeSendModal();
   });
   $("#modalDraft").addEventListener("input", () => {
     if (state.currentLead) state.currentLead.draft = $("#modalDraft").value;
@@ -4509,16 +4588,25 @@ function bindEvents() {
     if (copyBtn) {
       const pre = $(`pre[data-draft-body="${copyBtn.dataset.draftCopy}"]`);
       if (pre) {
-        await navigator.clipboard.writeText(pre.textContent || "");
-        toast("原创正文已复制");
+        try {
+          await navigator.clipboard.writeText(pre.textContent || "");
+          toast("原创正文已复制");
+        } catch {
+          toast("浏览器限制了自动复制，请手动选中正文复制", "warn");
+        }
       }
       return;
     }
     const delBtn = event.target.closest("button[data-draft-del]");
     if (delBtn) {
-      await api(`/api/content-drafts/${delBtn.dataset.draftDel}`, { method: "DELETE" });
-      toast("草稿已删除");
-      await loadContentDrafts();
+      if (!window.confirm("确定删掉这篇原创草稿吗？")) return;
+      try {
+        await api(`/api/content-drafts/${delBtn.dataset.draftDel}`, { method: "DELETE" });
+        toast("草稿已删除");
+        await loadContentDrafts();
+      } catch (error) {
+        toast(error.message, "error");
+      }
     }
   });
   const settingsModal = $("#settingsModal");
@@ -4619,8 +4707,8 @@ function bindEvents() {
   });
   $("#monitorsTbody").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-mon-action]");
-    if (!btn) return;
-    onMonitorAction(btn.dataset.monAction, btn.dataset.id, btn.dataset.enabled);
+    if (!btn || btn.disabled) return;
+    onMonitorAction(btn.dataset.monAction, btn.dataset.id, btn.dataset.enabled, btn);
   });
   // 开关：先让拨钮弹过去，再调接口；接口失败时 loadMonitors 会把开关还原
   $("#monitorsTbody").addEventListener("change", (event) => {

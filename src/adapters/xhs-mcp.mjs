@@ -130,7 +130,14 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
       const noteId = String(item.id || item.note_id || noteCard.noteId || noteCard.id || "").trim();
       if (!noteId) continue;
       const xsecToken = String(item.xsecToken || item.xsec_token || noteCard.xsecToken || "").trim();
-      if (xsecToken) this.xsecTokenCache.set(noteId, xsecToken);
+      if (xsecToken) {
+        this.xsecTokenCache.delete(noteId);
+        this.xsecTokenCache.set(noteId, xsecToken);
+        if (this.xsecTokenCache.size > 1000) {
+          const oldest = this.xsecTokenCache.keys().next().value;
+          this.xsecTokenCache.delete(oldest);
+        }
+      }
       const user = noteCard.user || item.user || {};
       const interact = noteCard.interactInfo || noteCard.interact_info || item.interactInfo || {};
       results.push({

@@ -82,6 +82,7 @@ export async function sendWebhookNotification({ webhookUrl, webhookType = "", le
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15_000),
   });
   const text = await resp.text();
   if (!resp.ok) {
@@ -140,6 +141,7 @@ export async function syncLeadsToFeishuBitable({
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ app_id: appId, app_secret: appSecret }),
+    signal: AbortSignal.timeout(15_000),
   });
   const tokenJson = await tokenResp.json();
   if (!tokenResp.ok || tokenJson.code !== 0 || !tokenJson.tenant_access_token) {
@@ -157,6 +159,7 @@ export async function syncLeadsToFeishuBitable({
       `${root}/open-apis/bitable/v1/apps/${encodeURIComponent(appToken)}/tables/${encodeURIComponent(tableId)}/records?${qs.toString()}`,
       {
         headers: { authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(15_000),
       },
     );
     const listJson = await listResp.json();
@@ -192,7 +195,7 @@ export async function syncLeadsToFeishuBitable({
         意向高低: intentLabel(lead.intentLevel),
         意向分: Number(lead.score) || 0,
         私信草稿: lead.draft || "",
-        有没有私信过: lead.status === "contacted" ? "已私信" : "未私信",
+        有没有私信过: ["contacted", "replied", "won"].includes(lead.status) ? "已私信" : "未私信",
         跟进备注: lead.note || lead.reason || "",
       },
     });
@@ -210,6 +213,7 @@ export async function syncLeadsToFeishuBitable({
           authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify({ records: batch }),
+        signal: AbortSignal.timeout(15_000),
       },
     );
     const createJson = await createResp.json();
