@@ -1,12 +1,25 @@
 import crypto from "node:crypto";
-import { getSettings, getLead, updateLead, addSend, sendsToday, getDb, updateAccount, getLeadReplyTarget } from "../db/index.mjs";
-import { listChats, followUser, openProfile, sendChat, replyComment } from "../../lib/dy.mjs";
+import { getSettings, getLead, updateLead, addSend, sendsToday, getDb, updateAccount, getLeadReplyTarget, lastRealSend } from "../db/index.mjs";
+import { listChats, followUser, openProfile, openProfileDm, sendChat, replyComment } from "../../lib/dy.mjs";
 import { ensureHiddenDyBrowser, stopDyBrowser } from "../../lib/qr-login.mjs";
 import { pickAccount, accountRuntime, xhsReplyComment, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
 
 const BROWSER_TRANSIENT_CODES = new Set(["browser_not_running", "browser_unavailable", "chrome_not_found", "busy", "timeout"]);
 const BROWSER_LOST_CODES = new Set(["browser_not_running", "browser_unavailable"]);
 const BROWSER_LOST_RE = /browser_not_running|browser_unavailable|no longer reachable|后台浏览器已断开|后台浏览器暂时连不上/i;
+const DM_NOT_ALLOWED_RE =
+  /无法发私信|无法发送私信|不能给.{0,8}发私信|隐私设置|仅互关|已关闭私信|暂不支持私信|未开放私信|对方设置了隐私|已将你拉黑|不接受私信|无法发送消息|未开放私信入口/;
+
+export function isDmNotAllowedError(error) {
+  if (!error) return false;
+  if (typeof error === "object" && error.code === "DM_NOT_ALLOWED") return true;
+  if (typeof error === "object" && ["verification_required", "login_required", ...BROWSER_TRANSIENT_CODES].includes(error.code)) {
+    return false;
+  }
+  const text = typeof error === "string" ? error : String(error.message || "");
+  if (BROWSER_LOST_RE.test(text)) return false;
+  return DM_NOT_ALLOWED_RE.test(text);
+}
 
 const LOGIN_ERROR = /未登录|登录已失效|登录过期|重新扫码|login_required|not\s+logged\s+in|please\s+login|need\s+login/i;
 const CIRCUIT_BREAKER_PATTERNS = [
@@ -84,10 +97,12 @@ export class SendQueueEngine {
       pickAccount: deps.pickAccount || pickAccount,
       updateAccount: deps.updateAccount || updateAccount,
       getReplyTarget: deps.getReplyTarget || getLeadReplyTarget,
+      lastRealSend: deps.lastRealSend || lastRealSend,
       runtime: deps.runtime || accountRuntime,
       ensureDyBrowser: deps.ensureDyBrowser || ensureHiddenDyBrowser,
       stopDyBrowser: deps.stopDyBrowser || stopDyBrowser,
       openProfile: deps.openProfile || openProfile,
+      openProfileDm: deps.openProfileDm || openProfileDm,
       followUser: deps.followUser || followUser,
       listChats: deps.listChats || listChats,
       sendChat: deps.sendChat || sendChat,
@@ -235,25 +250,34 @@ export class SendQueueEngine {
               item.phase = "已暂停";
               break;
             }
-            const result = await this.sendReal(item, lead, account);
+            const sendOutcome = await this.sendReal(item, lead, account);
+            const result = typeof sendOutcome === "string" ? sendOutcome : sendOutcome.result;
+            const actualAction = typeof sendOutcome === "object" && sendOutcome?.actualAction ? sendOutcome.actualAction : item.action;
+            const actualActionName = ACTION_NAMES[actualAction] || actionName;
             this.lastSendAt = Date.now();
             this.deps.addSend({
               id: `send_${Date.now()}`,
               leadId: lead.id,
               platform: item.platform,
               accountAlias: account.id,
-              action: item.action,
+              action: actualAction,
               nickname: lead.nickname,
               at: new Date().toISOString(),
               mode: "real",
               text: lead.draft,
               result,
+              error: typeof sendOutcome === "object" && sendOutcome?.note ? sendOutcome.note : "",
             });
             // 已回复 / 已成交的客户再发一条，状态保持不变，不降回「已联系」
             const keep = ["replied", "won"].includes(lead.status);
             this.deps.updateLead(lead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: keep ? lead.status : "contacted" });
             item.status = "done";
-            item.phase = result === "uncertain" ? `${actionName}已发出，平台还没确认送达` : `${actionName}已发出`;
+            item.actualAction = actualAction;
+            if (typeof sendOutcome === "object" && sendOutcome?.note) {
+              item.phase = sendOutcome.note;
+            } else {
+              item.phase = result === "uncertain" ? `${actualActionName}已发出，平台还没确认送达` : `${actualActionName}已发出`;
+            }
           }
           this.queue.shift();
           this.archive(item);
@@ -339,7 +363,45 @@ export class SendQueueEngine {
     }
   }
 
-  /** 真发一条，返回 send_logs.result：sent / uncertain */
+  findChatForLead(chats, lead) {
+    const secKey = lead.secUid ? `secuid:${lead.secUid}` : "";
+    return (
+      (secKey && chats.find((c) => c.id === secKey)) ||
+      chats.find((c) => c.name && lead.nickname && c.name === lead.nickname) ||
+      chats.find((c) => c.name && lead.nickname && c.name.includes(lead.nickname)) ||
+      null
+    );
+  }
+
+  /** 对方不接受私信时，自动兜底到原评论区回复 */
+  async fallbackReplyComment(item, lead, rt, reason) {
+    const target = this.deps.getReplyTarget(lead.id) || {};
+    if (!target.workId) {
+      throw new Error(`${reason || "对方不接受私信"}，且这条客户没有来源视频可以自动回复评论。`);
+    }
+    const alreadyReplied = this.deps.lastRealSend?.(lead.id, "reply");
+    if (alreadyReplied) {
+      throw new Error(`${reason || "对方不接受私信"}，且之前已经在评论区回复过这位客户了。`);
+    }
+    item.phase = "对方不接私信，自动改回评论";
+    const data = await this.runDyStep(rt, () =>
+      this.deps.dyReply(
+        target.workId,
+        { platformCommentId: target.commentId, author: target.author, text: target.text },
+        lead.draft,
+        crypto.randomUUID(),
+        rt.stateDir,
+      ),
+    );
+    const result = /uncertain/i.test(JSON.stringify(data || {})) ? "uncertain" : "sent";
+    return {
+      result,
+      actualAction: "reply",
+      note: result === "uncertain" ? "对方不接私信，已自动改为评论区回复（待平台确认）" : "对方不接私信，已自动改为评论区回复",
+    };
+  }
+
+  /** 真发一条，返回 send_logs.result（字符串）或 { result, actualAction, note } */
   async sendReal(item, lead, account) {
     const rt = this.deps.runtime(item.platform, account.slot);
     if (item.platform === "xhs") {
@@ -377,19 +439,35 @@ export class SendQueueEngine {
       throw wrapped;
     }
     item.phase = "找会话";
-    const chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
-    const chat =
-      chats.find((c) => c.name && lead.nickname && c.name === lead.nickname) ||
-      chats.find((c) => c.name && lead.nickname && c.name.includes(lead.nickname)) ||
-      null;
+    let chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
+    let chat = this.findChatForLead(chats, lead);
     if (!chat) {
-      const error = new Error("对方还没和你建立私信会话。请点「打开主页」手动点一下私信，再回来重试。");
-      error.code = "NEED_CHAT";
-      throw error;
+      item.phase = "打开对方私信";
+      try {
+        await this.runDyStep(rt, () => this.deps.openProfileDm(lead.secUid, rt.home));
+      } catch (error) {
+        if (isDmNotAllowedError(error)) {
+          return this.fallbackReplyComment(item, lead, rt, error.message);
+        }
+        throw error;
+      }
+      item.phase = "找会话";
+      chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
+      chat = this.findChatForLead(chats, lead);
+      if (!chat) {
+        return this.fallbackReplyComment(item, lead, rt, "对方暂无法建立私信会话");
+      }
     }
     item.phase = "发私信";
-    await this.runDyStep(rt, () => this.deps.sendChat(chat.id, lead.draft, item.requestId, rt.stateDir));
-    return "sent";
+    try {
+      await this.runDyStep(rt, () => this.deps.sendChat(chat.id, lead.draft, item.requestId, rt.stateDir));
+      return "sent";
+    } catch (error) {
+      if (isDmNotAllowedError(error)) {
+        return this.fallbackReplyComment(item, lead, rt, error.message);
+      }
+      throw error;
+    }
   }
 }
 

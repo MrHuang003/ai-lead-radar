@@ -2444,7 +2444,7 @@ async function followQueue(itemId) {
       return;
     }
     if (item.status === "done") {
-      toast(item.dryRun ? "演练完成，没有真的发" : "私信已发出");
+      toast(item.phase || (item.dryRun ? "演练完成，没有真的发" : "私信已发出"));
       return;
     }
     if (item.status === "error") {
