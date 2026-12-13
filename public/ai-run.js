@@ -695,13 +695,113 @@ const AiChat = (() => {
     } catch {}
   }
 
-  /* ---------- 历史会话浮层 ---------- */
+  /* ---------- 历史会话浮层（方案 B：常驻淡圆勾选 + 顶条切换 + 统一确认弹窗） ---------- */
+  const HIST_CHECK_SVG = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3 4.8 8.8 9.8 3.4"/></svg>`;
+  const HIST_TRASH_SVG = `<svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/></svg>`;
+  let histItems = [];
+  const histSelected = new Set();
+  let confirmResolver = null;
+
+  function ensureConfirmModal() {
+    let modal = $("#aiConfirmModal");
+    if (modal) return modal;
+    modal = document.createElement("div");
+    modal.id = "aiConfirmModal";
+    modal.className = "ai-confirm-backdrop hidden";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "aiConfirmTitle");
+    modal.innerHTML = `
+      <div class="ai-confirm-card">
+        <div class="ai-confirm-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/><path d="M10 11v6M14 11v6"/>
+          </svg>
+        </div>
+        <h3 id="aiConfirmTitle">确认删除历史对话？</h3>
+        <p id="aiConfirmDesc">删除后这些历史记录会从本机永久移除，无法恢复。</p>
+        <div class="ai-confirm-list" id="aiConfirmList"></div>
+        <div class="ai-confirm-acts">
+          <button type="button" class="ai-confirm-cancel" data-confirm="cancel">取消</button>
+          <button type="button" class="ai-confirm-ok" data-confirm="ok">确认删除</button>
+        </div>
+      </div>`;
+    modal.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (e.target === modal || e.target.closest('[data-confirm="cancel"]')) resolveConfirm(false);
+      else if (e.target.closest('[data-confirm="ok"]')) resolveConfirm(true);
+    });
+    document.body.appendChild(modal);
+    return modal;
+  }
+
+  function resolveConfirm(yes) {
+    const modal = $("#aiConfirmModal");
+    if (modal) modal.classList.add("hidden");
+    if (confirmResolver) {
+      const fn = confirmResolver;
+      confirmResolver = null;
+      fn(yes);
+    }
+  }
+
+  function askDeleteConfirm(items) {
+    const modal = ensureConfirmModal();
+    const n = items.length;
+    $("#aiConfirmTitle").textContent = n === 1 ? "确认删除这段对话？" : `确认删除这 ${n} 段对话？`;
+    $("#aiConfirmDesc").textContent = "删除后这些历史记录会从本机永久移除，无法恢复。";
+    const okBtn = modal.querySelector('[data-confirm="ok"]');
+    okBtn.textContent = n === 1 ? "删除" : `删除（${n}）`;
+    const preview = items.slice(0, 3).map((it) => `<span>· ${escapeHtml(it.title || "新对话")}</span>`).join("");
+    const more = n > 3 ? `<small>等共 ${n} 段对话</small>` : "";
+    $("#aiConfirmList").innerHTML = preview + more;
+    modal.classList.remove("hidden");
+    return new Promise((resolve) => {
+      confirmResolver = resolve;
+    });
+  }
+
   function closeHist() {
     const h = $("#aiHist");
     if (!h || h.classList.contains("hidden")) return;
     h.classList.add("hidden");
+    histSelected.clear();
     $("#aiHistBtn").classList.remove("on");
     $("#aiHistBtn").setAttribute("aria-expanded", "false");
+  }
+
+  function renderHist() {
+    const h = $("#aiHist");
+    if (!h) return;
+    // 清理已不存在的选中项
+    const validIds = new Set(histItems.map((c) => c.id));
+    for (const id of [...histSelected]) {
+      if (!validIds.has(id)) histSelected.delete(id);
+    }
+    const selCount = histSelected.size;
+    const allSelected = histItems.length > 0 && selCount === histItems.length;
+    h.classList.toggle("has-sel", selCount > 0);
+
+    const topHtml = selCount > 0
+      ? `<div class="ai-hist-top sel-mode">
+          <button class="ai-hist-btn sub ai-hist-clear" type="button" data-hist-clear="1" title="取消选择" aria-label="取消选择">✕</button>
+          <span class="ai-hist-count">已选 ${selCount} 条</span>
+          <button class="ai-hist-btn" type="button" data-hist-all="1">${allSelected ? "全不选" : "全选"}</button>
+          <button class="ai-hist-btn danger" type="button" data-hist-batch-del="1">删除</button>
+        </div>`
+      : `<div class="ai-hist-top">
+          <button class="ai-hist-btn" type="button" data-hist-new="1">＋ 新对话</button>
+          ${histItems.length ? `<button class="ai-hist-btn sub" type="button" data-hist-all="1">全选</button>` : ""}
+        </div>`;
+
+    const rows = histItems
+      .map((c) => {
+        const checked = histSelected.has(c.id);
+        const on = c.id === convId && !checked;
+        return `<div class="ai-hist-row${on ? " on" : ""}${checked ? " checked" : ""}" data-hist-id="${escapeHtml(c.id)}"><button class="ai-hist-chk" type="button" data-hist-chk="${escapeHtml(c.id)}" aria-label="选中这段对话" aria-pressed="${checked ? "true" : "false"}">${HIST_CHECK_SVG}</button><span class="t">${escapeHtml(c.title)}</span><small>${escapeHtml(fmtDate(c.updatedAt))}</small><button class="ai-hist-del" type="button" data-hist-del="${escapeHtml(c.id)}" title="删除这段对话" aria-label="删除">${HIST_TRASH_SVG}</button></div>`;
+      })
+      .join("");
+    h.innerHTML = `${topHtml}<div class="ai-hist-list">${rows || '<div class="ai-hist-empty">还没有历史对话</div>'}</div>`;
   }
 
   async function openHist() {
@@ -709,19 +809,55 @@ const AiChat = (() => {
     h.classList.remove("hidden");
     $("#aiHistBtn").classList.add("on");
     $("#aiHistBtn").setAttribute("aria-expanded", "true");
-    h.innerHTML = `<button class="ai-hist-new" type="button" data-hist-new="1">＋ 新对话</button><div class="ai-hist-empty">读取中…</div>`;
+    h.innerHTML = `<div class="ai-hist-top"><button class="ai-hist-btn" type="button" data-hist-new="1">＋ 新对话</button></div><div class="ai-hist-list"><div class="ai-hist-empty">读取中…</div></div>`;
     try {
       const { conversations } = await api("/api/conversations");
-      const rows = conversations
-        .map(
-          (c) =>
-            `<div class="ai-hist-row${c.id === convId ? " on" : ""}" data-hist-id="${escapeHtml(c.id)}"><span class="t">${escapeHtml(c.title)}</span><small>${escapeHtml(fmtDate(c.updatedAt))}</small><button type="button" data-hist-del="${escapeHtml(c.id)}" title="删除这段对话" aria-label="删除">×</button></div>`,
-        )
-        .join("");
-      h.innerHTML = `<button class="ai-hist-new" type="button" data-hist-new="1">＋ 新对话</button>${rows || '<div class="ai-hist-empty">还没有历史对话</div>'}`;
+      histItems = Array.isArray(conversations) ? conversations : [];
+      renderHist();
     } catch (error) {
       const empty = h.querySelector(".ai-hist-empty");
       if (empty) empty.textContent = `没读到：${error.message}`;
+    }
+  }
+
+  async function deleteHistItems(targets) {
+    if (!targets.length) return;
+    const confirmed = await askDeleteConfirm(targets);
+    if (!confirmed) return;
+    const ids = targets.map((t) => t.id);
+    const h = $("#aiHist");
+    ids.forEach((id) => {
+      const row = h?.querySelector(`.ai-hist-row[data-hist-id="${CSS.escape(id)}"]`);
+      if (row) row.classList.add("removing");
+    });
+    try {
+      if (ids.length === 1) {
+        await api(`/api/conversations/${ids[0]}`, { method: "DELETE" });
+      } else {
+        await api("/api/conversations/batch-delete", { method: "POST", body: { ids } });
+      }
+      const delSet = new Set(ids);
+      histItems = histItems.filter((c) => !delSet.has(c.id));
+      ids.forEach((id) => histSelected.delete(id));
+      if (delSet.has(convId)) {
+        if (streaming) stopNow();
+        convId = "";
+        messages = [];
+        atts = [];
+        renderTray();
+        try {
+          localStorage.removeItem(CONV_KEY);
+        } catch {}
+        clearBody();
+      }
+      renderHist();
+      toast(`已删除 ${ids.length} 段历史对话`);
+    } catch (error) {
+      ids.forEach((id) => {
+        const row = h?.querySelector(`.ai-hist-row[data-hist-id="${CSS.escape(id)}"]`);
+        if (row) row.classList.remove("removing");
+      });
+      toast(`没删成：${error.message}`, "error");
     }
   }
 
@@ -1450,21 +1586,60 @@ const AiChat = (() => {
     $("#aiHist").addEventListener("click", async (e) => {
       e.stopPropagation();
       if (e.target.closest("[data-hist-new]")) return newChat();
+      if (e.target.closest("[data-hist-clear]")) {
+        histSelected.clear();
+        return renderHist();
+      }
+      if (e.target.closest("[data-hist-all]")) {
+        if (histSelected.size === histItems.length) histSelected.clear();
+        else histItems.forEach((c) => histSelected.add(c.id));
+        return renderHist();
+      }
+      if (e.target.closest("[data-hist-batch-del]")) {
+        const chosen = histItems.filter((c) => histSelected.has(c.id));
+        return deleteHistItems(chosen);
+      }
+      const chk = e.target.closest("[data-hist-chk]");
+      if (chk) {
+        const id = chk.dataset.histChk;
+        if (histSelected.has(id)) histSelected.delete(id);
+        else histSelected.add(id);
+        return renderHist();
+      }
       const del = e.target.closest("[data-hist-del]");
       if (del) {
-        await api(`/api/conversations/${del.dataset.histDel}`, { method: "DELETE" }).catch(() => {});
-        if (del.dataset.histDel === convId) newChat();
-        return openHist();
+        const target = histItems.find((c) => c.id === del.dataset.histDel);
+        if (target) return deleteHistItems([target]);
+        return;
       }
       const row = e.target.closest("[data-hist-id]");
       if (row) {
+        const id = row.dataset.histId;
+        if (histSelected.size > 0) {
+          if (histSelected.has(id)) histSelected.delete(id);
+          else histSelected.add(id);
+          return renderHist();
+        }
         if (streaming) stopNow();
-        await loadConv(row.dataset.histId);
+        await loadConv(id);
         closeHist();
       }
     });
     document.addEventListener("click", (e) => {
+      if (e.target.closest("#aiConfirmModal")) return;
       if (!e.target.closest("#aiHist")) closeHist();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      const modal = $("#aiConfirmModal");
+      if (modal && !modal.classList.contains("hidden")) {
+        e.preventDefault();
+        resolveConfirm(false);
+        return;
+      }
+      if (!$("#aiHist")?.classList.contains("hidden")) {
+        closeHist();
+      }
     });
     // 欢迎语里的快捷指令只填进输入框，不直接发
     $("#aiChips")?.addEventListener("click", (e) => {

@@ -4092,21 +4092,57 @@ html.theme-dark .vd.km { background: #48484a; }
 .ai-panel.collapsed .ai-head { display: flex; overflow: hidden; }
 .ai-panel.collapsed .ai-head-acts, .ai-panel.collapsed .ai-hist { opacity: 0; pointer-events: none; transition: opacity .09s ease; }
 .ai-panel.collapsed .ai-head-acts { position: absolute; }
-/* 历史会话 */
-.ai-hist { position: absolute; z-index: 30; top: calc(100% - 4px); left: 10px; right: 10px; max-height: 340px; overflow: auto; padding: 6px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow-pop); transform-origin: top center; animation: aiPop .22s var(--ease-pop); }
+/* 历史会话（方案 B：常驻淡圆勾选 + 顶条切换 + 苹果风确认弹窗） */
+.ai-hist { position: absolute; z-index: 30; top: calc(100% - 4px); left: 10px; right: 10px; max-height: 368px; display: flex; flex-direction: column; padding: 6px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow-pop); transform-origin: top center; animation: aiPop .22s var(--ease-pop); }
 .ai-hist.hidden { display: none; }
 @keyframes aiPop { from { opacity: 0; transform: translate3d(0, -6px, 0) scale(.97); } to { opacity: 1; transform: none; } }
-.ai-hist-new { width: 100%; border: 0; background: transparent; color: var(--accent); text-align: left; font-size: 12.5px; padding: 8px; border-radius: 10px; cursor: pointer; }
-.ai-hist-new:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.ai-hist-row { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 10px; font-size: 12.5px; cursor: pointer; }
+.ai-hist-top { display: flex; align-items: center; gap: 6px; padding: 2px 2px 6px; border-bottom: .5px solid var(--m-line, rgba(0, 0, 0, .07)); margin-bottom: 4px; flex: none; }
+.ai-hist-top.sel-mode { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 10px; padding: 5px 8px; border-bottom-color: transparent; margin-bottom: 6px; animation: selStripIn .18s var(--ease-out); }
+.ai-hist-btn { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 12.5px; font-weight: 500; padding: 6px 8px; border-radius: 9px; cursor: pointer; white-space: nowrap; transition: background-color .15s ease; }
+.ai-hist-btn:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.ai-hist-btn.sub { color: var(--t2); margin-left: auto; }
+.ai-hist-btn.sub:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+.ai-hist-btn.ai-hist-clear { margin-left: 0; padding: 4px 6px; }
+.ai-hist-btn.danger { color: var(--crit); font-weight: 600; }
+.ai-hist-btn.danger:hover { background: color-mix(in srgb, var(--crit) 11%, transparent); }
+.ai-hist-count { font-size: 12px; font-weight: 600; color: var(--ink); margin-right: auto; white-space: nowrap; }
+.ai-hist-list { overflow: auto; flex: 1; min-height: 0; }
+.ai-hist-row { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 10px; font-size: 12.5px; cursor: pointer; max-height: 44px; overflow: hidden; transition: background-color .15s ease, opacity .2s ease, transform .2s ease, max-height .22s ease, padding .22s ease; }
 .ai-hist-row:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .ai-hist-row.on { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.ai-hist-row.checked { background: color-mix(in srgb, var(--accent) 11%, transparent); }
+.ai-hist-row.removing { opacity: 0; transform: translateX(-10px); max-height: 0; padding-top: 0; padding-bottom: 0; }
 .ai-hist-row .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
-.ai-hist-row small { color: var(--t3); font-size: 11px; white-space: nowrap; }
-.ai-hist-row button { border: 0; background: transparent; color: var(--t3); width: 20px; height: 20px; border-radius: 50%; cursor: pointer; opacity: 0; transition: opacity .15s; }
-.ai-hist-row:hover button, .ai-hist-row button:focus-visible { opacity: 1; }
-.ai-hist-row button:hover { color: var(--crit); background: color-mix(in srgb, var(--crit) 12%, transparent); }
+.ai-hist-row small { color: var(--t3); font-size: 11px; white-space: nowrap; flex: none; }
+.ai-hist-chk { width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--t3) 65%, transparent); background: transparent; display: grid; place-items: center; flex: none; padding: 0; cursor: pointer; opacity: .6; transition: background-color .16s ease, border-color .16s ease, transform .2s var(--ease-spring), opacity .15s ease; }
+.ai-hist-chk svg { width: 10px; height: 10px; stroke: #fff; stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0; transform: scale(.5); transition: opacity .15s ease, transform .22s var(--ease-spring); }
+.ai-hist-row:hover .ai-hist-chk, .ai-hist-row.checked .ai-hist-chk { opacity: 1; }
+.ai-hist-row.checked .ai-hist-chk { background: var(--accent); border-color: var(--accent); transform: scale(1.04); }
+.ai-hist-row.checked .ai-hist-chk svg { opacity: 1; transform: scale(1); }
+.ai-hist-del { border: 0; background: transparent; color: var(--t3); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; flex: none; opacity: 0; transition: opacity .15s ease, color .15s ease, background-color .15s ease; }
+.ai-hist-row:hover .ai-hist-del, .ai-hist-del:focus-visible { opacity: 1; }
+.ai-hist-del:hover { color: var(--crit); background: color-mix(in srgb, var(--crit) 12%, transparent); }
+.ai-hist.has-sel .ai-hist-del { display: none; }
+@media (hover: none) { .ai-hist-del { opacity: .7; } }
 .ai-hist-empty { padding: 14px 8px; text-align: center; font-size: 12px; color: var(--t3); }
+/* 苹果风删除确认对话框 */
+.ai-confirm-backdrop { position: fixed; inset: 0; z-index: 220; background: rgba(0, 0, 0, .32); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); display: grid; place-items: center; padding: 16px; animation: aiConfirmFade .16s ease; }
+.ai-confirm-backdrop.hidden { display: none; }
+@keyframes aiConfirmFade { from { opacity: 0; } to { opacity: 1; } }
+.ai-confirm-card { width: 100%; max-width: 340px; border-radius: 20px; background: color-mix(in srgb, var(--card) 94%, transparent); backdrop-filter: blur(28px) saturate(180%); -webkit-backdrop-filter: blur(28px) saturate(180%); box-shadow: 0 24px 60px rgba(0, 0, 0, .28), 0 0 0 .5px rgba(255, 255, 255, .45) inset; padding: 20px 20px 16px; text-align: center; animation: aiConfirmPop .24s var(--ease-pop); }
+@keyframes aiConfirmPop { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: scale(1); } }
+.ai-confirm-ico { width: 40px; height: 40px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, var(--crit) 13%, transparent); color: var(--crit); display: grid; place-items: center; }
+.ai-confirm-card h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; color: var(--ink); }
+.ai-confirm-card p { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: var(--t2); }
+.ai-confirm-list { margin: 0 0 16px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); text-align: left; font-size: 12px; color: var(--ink); display: flex; flex-direction: column; gap: 4px; }
+.ai-confirm-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-confirm-list small { color: var(--t3); font-size: 11.5px; }
+.ai-confirm-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ai-confirm-acts button { border: 0; border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 13.5px; font-weight: 600; cursor: pointer; transition: filter .15s ease, transform .18s var(--ease-spring); }
+.ai-confirm-acts button:active { transform: scale(.97); }
+.ai-confirm-cancel { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+.ai-confirm-ok { background: var(--crit); color: #fff; }
+@media (prefers-reduced-motion: reduce) { .ai-hist-row, .ai-confirm-backdrop, .ai-confirm-card { animation: none; transition: none; } }
 /* 欢迎语里的快捷指令 */
 .ai-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ai-sugg button { border: 0; border-radius: 99px; padding: 4px 10px; font-size: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); cursor: pointer; transition: background-color .16s, transform .2s var(--ease-spring); }

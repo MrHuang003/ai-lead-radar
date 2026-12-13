@@ -78,5 +78,20 @@ export function createConversationsRouter({ rootDir }) {
     res.json({ ok: true });
   });
 
+  router.post("/api/conversations/batch-delete", (req, res) => {
+    const raw = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const ids = [...new Set(raw.map((x) => String(x || "").trim()).filter((id) => ID_RE.test(id)))];
+    if (!ids.length) return res.status(400).json({ error: "请先选择要删除的对话。" });
+    let deleted = 0;
+    for (const id of ids) {
+      const f = fileOf(id);
+      if (fs.existsSync(f)) {
+        fs.rmSync(f, { force: true });
+        deleted += 1;
+      }
+    }
+    res.json({ ok: true, deleted });
+  });
+
   return router;
 }
