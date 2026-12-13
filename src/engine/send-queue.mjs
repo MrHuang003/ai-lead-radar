@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { getSettings, getLead, updateLead, addSend, sendsToday, getDb, updateAccount, getLeadReplyTarget, lastRealSend } from "../db/index.mjs";
 import { listChats, followUser, openProfile, openProfileDm, sendChat, replyComment } from "../../lib/dy.mjs";
 import { ensureHiddenDyBrowser, stopDyBrowser } from "../../lib/qr-login.mjs";
-import { pickAccount, accountRuntime, xhsReplyComment, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
+import { pickAccount, accountRuntime, xhsReplyComment, xhsFollowUser, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
 
 const BROWSER_TRANSIENT_CODES = new Set(["browser_not_running", "browser_unavailable", "chrome_not_found", "busy", "timeout"]);
 const BROWSER_LOST_CODES = new Set(["browser_not_running", "browser_unavailable"]);
@@ -107,6 +107,7 @@ export class SendQueueEngine {
       listChats: deps.listChats || listChats,
       sendChat: deps.sendChat || sendChat,
       dyReply: deps.dyReply || replyComment,
+      xhsFollow: deps.xhsFollow || xhsFollowUser,
       xhsReply: deps.xhsReply || xhsReplyComment,
       sleep: deps.sleep || sleep,
     };
@@ -334,7 +335,13 @@ export class SendQueueEngine {
             `3. 找到和「${lead.nickname}」的私信会话（没有就先手动点一次私信）`,
             `4. 发送：${lead.draft}`,
           ]
-        : [`1. 打开来源${item.platform === "xhs" ? "笔记" : "视频"}「${lead.videoTitle || lead.videoId}」`, `2. 找到「${lead.nickname}」的评论「${lead.comment}」`, `3. 回复：${lead.draft}`];
+        : item.platform === "xhs"
+          ? [
+              `1. 打开「${lead.nickname}」主页并关注对方`,
+              `2. 打开来源笔记「${lead.videoTitle || lead.videoId}」`,
+              `3. 找到「${lead.nickname}」的评论「${lead.comment}」并回复：${lead.draft}`,
+            ]
+          : [`1. 打开来源视频「${lead.videoTitle || lead.videoId}」`, `2. 找到「${lead.nickname}」的评论「${lead.comment}」`, `3. 回复：${lead.draft}`];
     this.deps.addSend({
       id: `send_${Date.now()}`,
       leadId: lead.id,
@@ -405,9 +412,33 @@ export class SendQueueEngine {
   async sendReal(item, lead, account) {
     const rt = this.deps.runtime(item.platform, account.slot);
     if (item.platform === "xhs") {
+      const target = this.deps.getReplyTarget(lead.id) || {};
+      const followTarget = { authorUid: target.authorUid || lead.secUid || "", profileUrl: lead.profileUrl || "" };
+      let followNote = "";
+      if (followTarget.authorUid || followTarget.profileUrl) {
+        item.phase = "关注对方";
+        try {
+          const f = await this.deps.xhsFollow(account, followTarget);
+          if (f?.ok) {
+            this.deps.updateLead(lead.id, { followStatus: "followed" });
+            followNote = f.already ? "已关注对方，" : "已关注对方并";
+          }
+        } catch (error) {
+          if (isCircuitBreakerError(error)) {
+            this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
+            throw error;
+          }
+          this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
+          followNote = "关注未成功，仍已完成";
+        }
+      }
       item.phase = "回复评论";
-      await this.deps.xhsReply(account, this.deps.getReplyTarget(lead.id) || {}, lead.draft);
-      return "sent";
+      await this.deps.xhsReply(account, target, lead.draft);
+      return {
+        result: "sent",
+        actualAction: "reply",
+        note: followNote ? `${followNote}回复评论` : "回复评论已发出",
+      };
     }
     item.phase = "准备抖音号";
     await this.deps.ensureDyBrowser(rt.home, { requireDy: true });

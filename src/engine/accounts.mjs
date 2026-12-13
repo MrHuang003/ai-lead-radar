@@ -29,6 +29,7 @@ import {
   startXhsBrowserLogin,
   xhsBrowserLoginState,
   xhsDefaultCookiesPath,
+  xhsFollowUserBrowser,
 } from "../../lib/qr-login.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -232,6 +233,18 @@ export function accountsOverview() {
     out[platform] = { slots, actions: PLATFORM_ACTIONS[platform], accounts };
   }
   return { limit, platforms: out };
+}
+
+/** 小红书：网页自动点关注（复用该号的 cookies.json） */
+export async function xhsFollowUser(account, target = {}) {
+  const userId = String(target.authorUid || "").trim();
+  const profileUrl = String(target.profileUrl || "").trim();
+  if (!userId && !profileUrl) return { ok: false, skipped: true, reason: "缺少用户 ID" };
+  return xhsFollowUserBrowser({
+    userId,
+    profileUrl,
+    cookiesPath: xhsCookiesFile(account.slot),
+  });
 }
 
 /** 小红书：在客户那条评论下回复 */
