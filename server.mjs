@@ -394,6 +394,7 @@ app.get("/api/state", async (_req, res) => {
     queue: sendEngine.getState().queue,
     queuePaused: sendEngine.getState().paused,
     queuePauseReason: sendEngine.getState().pauseReason,
+    queueAuthAlert: sendEngine.getState().authAlert,
   });
   // 过了 0 点额度恢复：等额度的条目放回队列
   if (sendEngine.waiting.length) sendEngine.retryWaitingIfNewDay();
@@ -508,9 +509,21 @@ app.post("/api/leads/:id/confirm", (req, res) => {
     }
   }
   if (!dryRun) {
-    // 先看有没有号还能发；都满了直接告诉用户，不进队列
+    // 先看有没有号还能发；都满了或掉登录直接带结构化提醒返回，前端弹窗引导扫码
     const pick = pickAccount(platform, action);
-    if (!pick.account) return res.status(429).json({ error: pick.reason });
+    if (!pick.account) {
+      return res.status(429).json({
+        error: pick.reason,
+        authAlert: pick.alert
+          ? {
+              id: `alert_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+              ...pick.alert,
+              pending: 1,
+              at: new Date().toISOString(),
+            }
+          : null,
+      });
+    }
   }
   const item = sendEngine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun, action, platform });
   res.json({ queued: true, item, paused: sendEngine.paused, pauseReason: sendEngine.pauseReason });

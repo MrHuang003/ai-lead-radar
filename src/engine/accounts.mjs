@@ -186,16 +186,42 @@ function usableFor(account, action, limit) {
   return account.loginStatus === "ok" && !account.limitedToday && sendsToday(account.id, action) < limit;
 }
 
+/** 找当前平台下一个可扫码的新位置（1..MAX_SLOTS）；全部 10 个位置都登着且有效时返回 0 */
+export function findNextScanSlot(platform) {
+  const existing = new Map(listAccounts(platform).map((a) => [a.slot, a]));
+  for (let s = 1; s <= MAX_SLOTS; s++) {
+    const a = existing.get(s);
+    if (!a || a.loginStatus !== "ok") return s;
+  }
+  return 0;
+}
+
 /**
  * 轮换：当前号还能发就用当前号；用满、被限流或登录过期就按位置顺序换下一个能用的号。
- * 返回 { account, switchedFrom } 或 { account: null, reason }。
+ * 返回 { account, switchedFrom } 或 { account: null, reason, alert }。
  */
 export function pickAccount(platform, action) {
   const settings = getSettings();
   const limit = dailyLimitOf(settings);
   const slots = clampSlots(settings.accountSlots?.[platform] || 1);
   const accounts = listAccounts(platform).filter((a) => a.slot <= slots);
-  if (!accounts.length) return { account: null, reason: `${PLATFORM_NAMES[platform]}还没登记发信号，先去「设置 → 平台接入」扫码。` };
+  if (!accounts.length) {
+    const reason = `${PLATFORM_NAMES[platform]}还没登记发信号，先去「设置 → 平台接入」扫码。`;
+    return {
+      account: null,
+      reason,
+      alert: {
+        kind: "quota_full",
+        reasonCode: "NO_ACCOUNT",
+        platform,
+        action,
+        nextSlot: 1,
+        limit,
+        maxSlots: MAX_SLOTS,
+        message: reason,
+      },
+    };
+  }
   const currentId = settings.currentAccount?.[platform] || "";
   const current = accounts.find((a) => a.id === currentId);
   if (current && usableFor(current, action, limit)) return { account: current, switchedFrom: null };
@@ -207,9 +233,41 @@ export function pickAccount(platform, action) {
       return { account: a, switchedFrom: current || null };
     }
   }
+  const expired = accounts.find((a) => a.loginStatus !== "ok");
+  if (expired && accounts.every((a) => a.loginStatus !== "ok")) {
+    const accountName = expired.alias || expired.nickname || `${PLATFORM_NAMES[platform]}第 ${expired.slot} 个号`;
+    const reason = `${accountName}登录已失效，请重新扫码。`;
+    return {
+      account: null,
+      reason,
+      alert: {
+        kind: "expired",
+        reasonCode: "ACCOUNT_EXPIRED",
+        platform,
+        action,
+        slot: expired.slot,
+        accountId: expired.id,
+        accountName,
+        limit,
+        message: reason,
+      },
+    };
+  }
+  const nextSlot = findNextScanSlot(platform);
+  const reason = `${PLATFORM_NAMES[platform]}所有已登录的号今天的${ACTION_NAMES[action]}额度都用完了（每号 ${limit} 条），明天 0 点自动恢复，或者去登记更多号。`;
   return {
     account: null,
-    reason: `${PLATFORM_NAMES[platform]}所有已登录的号今天的${ACTION_NAMES[action]}额度都用完了（每号 ${limit} 条），明天 0 点自动恢复，或者去登记更多号。`,
+    reason,
+    alert: {
+      kind: "quota_full",
+      reasonCode: "QUOTA_FULL",
+      platform,
+      action,
+      nextSlot,
+      limit,
+      maxSlots: MAX_SLOTS,
+      message: reason,
+    },
   };
 }
 

@@ -4143,6 +4143,21 @@ html.theme-dark .vd.km { background: #48484a; }
 .ai-confirm-cancel { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 .ai-confirm-ok { background: var(--crit); color: #fff; }
 @media (prefers-reduced-motion: reduce) { .ai-hist-row, .ai-confirm-backdrop, .ai-confirm-card { animation: none; transition: none; } }
+/* 掉登录 / 今日额度已满：方案 A 居中确认弹窗与顶部温和提醒条 */
+.send-auth-ico { width: 42px; height: 42px; margin: 0 auto 10px; border-radius: 50%; background: color-mix(in srgb, #e59400 16%, transparent); color: #c77c00; display: grid; place-items: center; }
+.send-auth-info { margin: 0 0 16px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 5%, transparent); text-align: left; font-size: 12px; display: flex; flex-direction: column; gap: 5px; }
+.send-auth-info div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.send-auth-info span { color: var(--t3); flex: none; }
+.send-auth-info b { color: var(--ink); font-weight: 600; text-align: right; }
+.send-auth-ok { background: var(--accent); color: #fff; }
+.send-auth-ok.hidden { display: none; }
+.send-auth-bar { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; padding: 9px 12px 9px 14px; border-radius: 14px; background: color-mix(in srgb, #e59400 14%, var(--card)); color: var(--ink); font-size: 12.5px; box-shadow: inset 0 0 0 .5px color-mix(in srgb, #e59400 32%, transparent), var(--shadow-card); animation: selStripIn .2s var(--ease-out); }
+.send-auth-bar.hidden { display: none; }
+.send-auth-bar span { flex: 1; min-width: 0; }
+.send-auth-bar button#sendAuthWarnBtn { flex: none; border: 0; border-radius: 99px; padding: 5px 12px; font: inherit; font-size: 12px; font-weight: 600; color: #fff; background: var(--accent); cursor: pointer; white-space: nowrap; }
+.send-auth-bar button#sendAuthWarnBtn.hidden { display: none; }
+.send-auth-bar-x { flex: none; border: 0; background: transparent; color: var(--t2); width: 24px; height: 24px; border-radius: 50%; font-size: 16px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+.send-auth-bar-x:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
 /* 欢迎语里的快捷指令 */
 .ai-sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .ai-sugg button { border: 0; border-radius: 99px; padding: 4px 10px; font-size: 12px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); cursor: pointer; transition: background-color .16s, transform .2s var(--ease-spring); }

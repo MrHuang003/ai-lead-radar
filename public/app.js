@@ -64,7 +64,10 @@ async function api(path, options = {}) {
     data = null;
   }
   if (!response.ok) {
-    throw new Error(data?.error || `请求失败（${response.status}）`);
+    const err = new Error(data?.error || `请求失败（${response.status}）`);
+    err.status = response.status;
+    err.data = data;
+    throw err;
   }
   return data;
 }
@@ -896,7 +899,12 @@ async function splitBusiness() {
     await saveSettings({ silent: true });
     toast("拆好了，检查一下各栏，不对直接改");
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "帮我拆成几栏";
@@ -1125,7 +1133,12 @@ async function readApiModels() {
     renderModelField();
     toast(`读到 ${res.models.length} 个模型，在下拉里选一个`);
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "读取模型";
@@ -1189,7 +1202,12 @@ async function generateScript() {
         <p class="panel-note">这些话术手动复制去评论里回复，不会自动发。</p>
       </div>`;
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     button.disabled = false;
     button.textContent = "生成话术";
@@ -1383,6 +1401,8 @@ async function loadState() {
   }
   renderBatches();
   updateStatusBar();
+  if (data.queueAuthAlert) handleSendAuthAlert(data.queueAuthAlert);
+  else clearSendAuthWarnBar();
   if (state.activeTab === "settings") fillSettings();
   if (state.activeTab === "home") renderHome();
 }
@@ -1509,7 +1529,12 @@ async function startCollect(event) {
     // 搜 3 篇 → 采评论 → AI 挑客户，过程在搜索框下面的过程面板里一条条看
     await flowPipeline({ keyword, limit: 3, limitPerWork: panelCommentLimit() });
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     button.disabled = false;
   }
@@ -1686,7 +1711,12 @@ async function startWorksSearch(event) {
     });
     if (done?.status === "error") toast(done.error || "搜作品失败", "error");
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     btn.disabled = false;
   }
@@ -1710,7 +1740,12 @@ async function collectSelectedComments(overrideWorkIds = null) {
     const done = await flowComments({ workIds });
     if (done?.status === "error") toast(done.error || "批量采评论失败", "error");
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     btn.disabled = false;
   }
@@ -2119,7 +2154,12 @@ async function submitCsvImport() {
     await loadWorks();
     await loadComments();
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "导入入库";
@@ -2150,7 +2190,12 @@ async function runChunkScore() {
     const done = await flowScore({ slot: "comments" });
     if (done?.status === "error") toast(done.error || "分片筛选失败", "error");
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     btn.disabled = false;
   }
@@ -2428,7 +2473,12 @@ async function confirmSend() {
     await loadState();
     await loadLeads();
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     button.disabled = false;
     button.textContent = "确认";
@@ -2437,10 +2487,16 @@ async function confirmSend() {
 
 async function followQueue(itemId) {
   for (let i = 0; i < 240; i++) {
-    const { queue, recent } = await api("/api/queue");
-    const item = [...queue, ...(recent || [])].find((row) => row.id === itemId);
+    const qState = await api("/api/queue");
+    const { queue, recent, waiting, authAlert } = qState;
+    const item = [...(queue || []), ...(waiting || []), ...(recent || [])].find((row) => row.id === itemId);
     if (!item) {
       toast("队列里找不到这一条了", "error");
+      return;
+    }
+    if (item.status === "waiting") {
+      if (authAlert) handleSendAuthAlert(authAlert, { force: true });
+      else toast(item.phase || "今日额度已满，等待明天或扫码新号", "warn");
       return;
     }
     if (item.status === "done") {
@@ -2448,6 +2504,10 @@ async function followQueue(itemId) {
       return;
     }
     if (item.status === "error") {
+      if (authAlert && authAlert.kind === "expired") {
+        handleSendAuthAlert(authAlert, { force: true });
+        return;
+      }
       toast(item.error || "发送失败", "error");
       if (item.code === "NEED_CHAT") {
         const lead = state.leads.find((l) => l.nickname === item.nickname);
@@ -2574,7 +2634,12 @@ async function startViral() {
     }
     renderViral(done.result.data, done.result.provider);
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     button.disabled = false;
     button.textContent = "拆这一批";
@@ -2601,7 +2666,12 @@ async function runOriginalRewrite({ templateName = "痛点避坑结构", structu
     }
     await loadContentDrafts();
   } catch (error) {
-    toast(error.message, "error");
+    if (error.status === 429 && error.data?.authAlert) {
+      closeSendModal();
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -2828,7 +2898,183 @@ const ACCT_PLATFORMS = {
   xhs: { name: "小红书", app: "打开小红书 App，点「扫一扫」", interval: 4000 },
 };
 const ACTION_LABEL = { dm: "私信", reply: "回复评论" };
-const acctQr = { run: null };
+const acctQr = { run: null, resumeAfterLogin: false };
+
+/* ---------------- 发送掉登录 / 满额弹窗提醒（方案 A：确认弹窗 -> 拉起现有扫码窗 -> 扫完自动续发） ---------------- */
+const sendAuthUi = { current: null, seenId: "" };
+
+function clearSendAuthWarnBar() {
+  const bar = $("#sendAuthWarnBar");
+  if (bar) bar.classList.add("hidden");
+  sendAuthUi.current = null;
+}
+
+function ensureSendAuthWarnBar() {
+  let bar = $("#sendAuthWarnBar");
+  if (bar) return bar;
+  bar = document.createElement("div");
+  bar.id = "sendAuthWarnBar";
+  bar.className = "send-auth-bar hidden";
+  bar.innerHTML = `<span id="sendAuthWarnText"></span><button type="button" id="sendAuthWarnBtn">立即扫码</button><button type="button" class="send-auth-bar-x" id="sendAuthWarnClose" aria-label="关闭提醒">×</button>`;
+  bar.addEventListener("click", (e) => {
+    if (e.target.closest("#sendAuthWarnClose")) {
+      bar.classList.add("hidden");
+      return;
+    }
+    if (e.target.closest("#sendAuthWarnBtn") && sendAuthUi.current) {
+      startScanFromAuthAlert(sendAuthUi.current);
+    }
+  });
+  const topbar = $(".topbar");
+  if (topbar && topbar.parentNode) topbar.after(bar);
+  else document.body.appendChild(bar);
+  return bar;
+}
+
+function showSendAuthWarnBar(alert) {
+  const bar = ensureSendAuthWarnBar();
+  const pName = ACCT_PLATFORMS[alert.platform]?.name || alert.platform;
+  const actName = ACTION_LABEL[alert.action] || "发送";
+  const canScan = alert.kind === "expired" || (alert.nextSlot || 0) > 0;
+  const pendingTxt = alert.pending > 0 ? `，${alert.pending} 条任务已暂停` : "";
+  $("#sendAuthWarnText").textContent =
+    alert.kind === "expired"
+      ? `${alert.accountName || `${pName}第 ${alert.slot || 1} 个号`}掉登录${pendingTxt}`
+      : `${pName}今日${actName}额度已满（${alert.limit || 20}/${alert.limit || 20}）${pendingTxt}`;
+  const btn = $("#sendAuthWarnBtn");
+  btn.classList.toggle("hidden", !canScan);
+  btn.textContent = alert.kind === "expired" ? "立即扫码" : `去扫第 ${alert.nextSlot} 个号`;
+  bar.classList.remove("hidden");
+}
+
+function ensureSendAuthModal() {
+  let modal = $("#sendAuthModal");
+  if (modal) return modal;
+  modal = document.createElement("div");
+  modal.id = "sendAuthModal";
+  modal.className = "ai-confirm-backdrop hidden";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "sendAuthTitle");
+  modal.innerHTML = `
+    <div class="ai-confirm-card send-auth-card">
+      <div class="send-auth-ico" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>
+        </svg>
+      </div>
+      <h3 id="sendAuthTitle">账号需要重新登录</h3>
+      <p id="sendAuthDesc"></p>
+      <div class="send-auth-info" id="sendAuthInfo"></div>
+      <div class="ai-confirm-acts">
+        <button type="button" class="ai-confirm-cancel" data-auth-act="cancel">暂不处理</button>
+        <button type="button" class="send-auth-ok" data-auth-act="ok">去扫码登录</button>
+      </div>
+    </div>`;
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal || e.target.closest('[data-auth-act="cancel"]')) {
+      closeSendAuthModal(true);
+      return;
+    }
+    if (e.target.closest('[data-auth-act="ok"]') && sendAuthUi.current) {
+      const a = sendAuthUi.current;
+      closeSendAuthModal(false);
+      startScanFromAuthAlert(a);
+    }
+  });
+  document.body.appendChild(modal);
+  return modal;
+}
+
+function closeSendAuthModal(showBar = false) {
+  const modal = $("#sendAuthModal");
+  if (modal) modal.classList.add("hidden");
+  if (showBar && sendAuthUi.current) showSendAuthWarnBar(sendAuthUi.current);
+}
+
+async function startScanFromAuthAlert(alert) {
+  const platform = alert.platform === "xhs" ? "xhs" : "douyin";
+  const slot = alert.kind === "expired" ? Number(alert.slot) || 1 : Number(alert.nextSlot) || 0;
+  if (!slot) {
+    toast("10 个账号位置都已用满，明天 0 点自动恢复额度", "warn");
+    return;
+  }
+  try {
+    const curSlots = Number(state.accounts?.platforms?.[platform]?.slots || state.settings?.accountSlots?.[platform] || 1);
+    if (slot > curSlots) {
+      await api("/api/accounts/slots", { method: "POST", body: { platform, count: slot } });
+      await loadAccounts().catch(() => {});
+    }
+  } catch {
+    /* 槽位扩展失败不阻塞尝试打开扫码 */
+  }
+  acctQr.resumeAfterLogin = true;
+  openAcctQr(platform, slot, false);
+}
+
+function handleSendAuthAlert(alert, { force = false } = {}) {
+  if (!alert || !alert.kind) return;
+  sendAuthUi.current = alert;
+  // 1 号主号掉登录时，顶栏对应平台色点立即切红，不等 30 秒轮询
+  if (alert.kind === "expired" && Number(alert.slot || 1) === 1) {
+    if (alert.platform === "douyin") {
+      state.dy = { ...(state.dy || {}), ok: true, authenticated: false, loginRequired: true };
+      updateStatusBar();
+    } else if (alert.platform === "xhs") {
+      updateTopbarXhs({ ok: true, authenticated: false });
+    }
+  }
+  // 扫码弹窗已开着就不叠加弹窗；同一事件非强制不重复弹
+  if (!$("#acctQrModal").classList.contains("hidden")) return;
+  if (!force && alert.id && sendAuthUi.seenId === alert.id) {
+    showSendAuthWarnBar(alert);
+    return;
+  }
+  if (alert.id) sendAuthUi.seenId = alert.id;
+
+  const modal = ensureSendAuthModal();
+  const pName = ACCT_PLATFORMS[alert.platform]?.name || alert.platform;
+  const actName = ACTION_LABEL[alert.action] || "发送";
+  const okBtn = modal.querySelector('[data-auth-act="ok"]');
+  const cancelBtn = modal.querySelector('[data-auth-act="cancel"]');
+  const pending = Number(alert.pending) || 0;
+
+  if (alert.kind === "expired") {
+    const name = alert.accountName || `${pName}第 ${alert.slot || 1} 个号`;
+    $("#sendAuthTitle").textContent = `${name}掉登录了`;
+    $("#sendAuthDesc").textContent = "发送队列已自动暂停，避免漏发或报错。要不要现在去扫码重新登录？";
+    $("#sendAuthInfo").innerHTML = `
+      <div><span>掉线账号</span><b>${escapeHtml(name)}</b></div>
+      <div><span>队列状态</span><b>${pending > 0 ? `已暂停 ${pending} 条待发` : "已安全暂停"}</b></div>
+      <div><span>扫完之后</span><b>自动关窗、顶栏变绿并恢复续发</b></div>`;
+    cancelBtn.textContent = "暂不处理";
+    okBtn.textContent = "去扫码登录";
+    okBtn.classList.remove("hidden");
+  } else {
+    const limit = Number(alert.limit) || 20;
+    const nextSlot = Number(alert.nextSlot) || 0;
+    const isNoAcct = alert.reasonCode === "NO_ACCOUNT";
+    $("#sendAuthTitle").textContent = isNoAcct ? `${pName}还没登记发信号` : `${pName}今日${actName}额度已满（${limit}/${limit}）`;
+    $("#sendAuthDesc").textContent =
+      nextSlot > 0
+        ? isNoAcct
+          ? `发信前需要先扫码登记一个${pName}账号，要不要现在去扫码？`
+          : `已登录的${pName}号今天都发满了（每号限 ${limit} 条）。要不要扫码登记第 ${nextSlot} 个号接着发？`
+        : `${pName}最多 10 个位置今天都已发满，明天 0 点自动恢复额度。`;
+    $("#sendAuthInfo").innerHTML = `
+      <div><span>单号今日上限</span><b>${limit} 条 / 天（30–90 秒随机间隔）</b></div>
+      <div><span>待发任务</span><b>${pending > 0 ? `${pending} 条等待中` : "本次发送待执行"}</b></div>
+      <div><span>${nextSlot > 0 ? "扫完之后" : "恢复时间"}</span><b>${nextSlot > 0 ? `自动切第 ${nextSlot} 个号继续发` : "明天 0 点自动恢复"}</b></div>`;
+    cancelBtn.textContent = nextSlot > 0 ? "等明天 0 点" : "知道了";
+    if (nextSlot > 0) {
+      okBtn.textContent = isNoAcct ? "去扫码登记" : `去扫第 ${nextSlot} 个号`;
+      okBtn.classList.remove("hidden");
+    } else {
+      okBtn.classList.add("hidden");
+    }
+  }
+  modal.classList.remove("hidden");
+}
 
 function acctName(a) {
   return a.alias || a.nickname || (a.uid ? `ID …${a.uid.slice(-4)}` : `第 ${a.slot} 个号`);
@@ -2994,7 +3240,9 @@ async function pollAcctQr({ refresh = false } = {}) {
   if (run.stopped || acctQr.run !== run) return;
   renderAcctQrModal(view);
   if (view.kind === "ok") {
-    toast(`${ACCT_PLATFORMS[run.p].name}第 ${run.slot} 个号登记好了`);
+    const pName = ACCT_PLATFORMS[run.p].name;
+    const shouldResume = acctQr.resumeAfterLogin || sendAuthUi.current?.platform === run.p;
+    acctQr.resumeAfterLogin = false;
     await loadAccounts().catch(() => {});
     renderAccountMgr();
     if (run.slot === 1) {
@@ -3005,7 +3253,24 @@ async function pollAcctQr({ refresh = false } = {}) {
         } catch {
           /* 顶栏下次刷新会更新 */
         }
-      } else refreshXhsStatus();
+      } else {
+        await refreshXhsStatus();
+      }
+    }
+    if (shouldResume) {
+      clearSendAuthWarnBar();
+      try {
+        const qState = await api("/api/queue/resume", { method: "POST" });
+        renderQueueBanner(qState);
+        toast(`${pName}第 ${run.slot} 个号登录成功，已自动恢复发送队列`);
+      } catch {
+        toast(`${pName}第 ${run.slot} 个号登记好了`);
+      }
+      if (state.activeTab === "dm") loadDm().catch(() => {});
+      loadLeads().catch(() => {});
+      loadState().catch(() => {});
+    } else {
+      toast(`${pName}第 ${run.slot} 个号登记好了`);
     }
     const next = run.chain ? nextMissingSlot(run.p, run.slot) : 0;
     if (next) openAcctQr(run.p, next, true);
@@ -4366,7 +4631,11 @@ function bindEvents() {
 
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") {
-      // 扫码弹窗叠在设置弹窗上面：Esc 只关扫码弹窗
+      // 扫码弹窗 / 掉登录提醒弹窗在最上层：优先关闭
+      if ($("#sendAuthModal") && !$("#sendAuthModal").classList.contains("hidden")) {
+        closeSendAuthModal(true);
+        return;
+      }
       if (!$("#acctQrModal").classList.contains("hidden")) {
         closeAcctQr();
         return;

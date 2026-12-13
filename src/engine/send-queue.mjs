@@ -88,6 +88,7 @@ export class SendQueueEngine {
     this.pausedAt = null;
     this.lastSendAt = 0;
     this.notice = null; // 最近一次自动换号的提示
+    this.authAlert = null; // 掉登录 / 今日额度满额时的前端弹窗提醒
     this.deps = {
       getSettings: deps.getSettings || getSettings,
       getLead: deps.getLead || getLead,
@@ -124,7 +125,12 @@ export class SendQueueEngine {
       pausedAt: this.pausedAt,
       lastSendAt: this.lastSendAt,
       notice: this.notice,
+      authAlert: this.authAlert,
     };
+  }
+
+  clearAlert() {
+    this.authAlert = null;
   }
 
   enqueue({ leadId, nickname, dryRun, action = "dm", platform = "douyin" }) {
@@ -163,6 +169,7 @@ export class SendQueueEngine {
     this.paused = false;
     this.pauseReason = "";
     this.pausedAt = null;
+    this.authAlert = null;
     this.retryWaiting();
     this.process();
     return this.getState();
@@ -170,6 +177,7 @@ export class SendQueueEngine {
 
   /** 登记了新号或过了 0 点：把等额度的条目放回队列 */
   retryWaiting() {
+    if (this.authAlert?.kind === "quota_full") this.authAlert = null;
     if (!this.waiting.length) return;
     for (const item of this.waiting) {
       item.status = "queued";
@@ -223,6 +231,14 @@ export class SendQueueEngine {
               item.waitDay = new Date().toLocaleDateString("sv-SE");
               this.queue.shift();
               this.waiting.push(item);
+              if (pick.alert) {
+                this.authAlert = {
+                  id: `alert_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                  ...pick.alert,
+                  pending: this.waiting.length + this.queue.length,
+                  at: new Date().toISOString(),
+                };
+              }
               continue;
             }
             account = pick.account;
@@ -306,10 +322,11 @@ export class SendQueueEngine {
 
           if (breaker) {
             // 这个号今天不再轮到它；恢复队列后自动换下一个号
+            const loginLost = isLoginExpiredError(error);
             if (account) {
               this.deps.updateAccount(
                 account.id,
-                isLoginExpiredError(error)
+                loginLost
                   ? { loginStatus: "expired" }
                   : { limitedAt: new Date().toISOString(), limitedReason: error.message.slice(0, 200) },
               );
@@ -317,6 +334,22 @@ export class SendQueueEngine {
             this.paused = true;
             this.pauseReason = `触发自动熔断（${item.accountName || "当前号"}）：${error.message}`;
             this.pausedAt = new Date().toISOString();
+            if (loginLost) {
+              const slot = account?.slot || 1;
+              this.authAlert = {
+                id: `alert_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+                kind: "expired",
+                reasonCode: "ACCOUNT_EXPIRED",
+                platform: item.platform,
+                action: item.action,
+                slot,
+                accountId: account?.id || `${item.platform}:${slot}`,
+                accountName: item.accountName || `${PLATFORM_NAMES[item.platform] || item.platform}第 ${slot} 个号`,
+                pending: this.queue.length + this.waiting.length,
+                message: error.message,
+                at: new Date().toISOString(),
+              };
+            }
             break;
           }
         }
