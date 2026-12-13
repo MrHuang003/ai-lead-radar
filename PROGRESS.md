@@ -23,7 +23,7 @@
 
 ## 2. 最近改动与提交号
 
-- `15e0e29` 2026-12-14：将 2×2 卡片操作按钮固定在右下角对齐，并补充卡片内「全部 N 个 ▾」带搜索下拉模型弹层（统一 Magpie 快速探测与 `/api/ai/models` 全部 41 模型口径），三宽看图验收全过。
+- `f299bcd` 2026-12-14：新增 2×2 卡片内「全部 N 个 ▾」带搜索下拉模型弹层（统一 Magpie 全部 41 模型口径），并随后清理折叠高级区内重复的旧 Magpie 横幅与 9 宫格渠道选择卡，精简为一行「出错兜底策略」三档分段键，1440/430 肉眼核图全过。
 - `1abe67f` 2026-12-14：「账号与设置 → AI 与模型」改版为 2×2 四主卡扫码/网页登录布局（方案 A）。
 - `fd74e57` 2026-12-14：修复右侧 AI 助手输入框左下角模型切换弹层（`#aiModelMenu`）点不开/被裁切及首屏模型名偶发空白的问题——移除 `.ai-composer-left` 上的 `overflow: hidden` 并将 `#aiModelMenu` 锚定到 `.ai-composer`（保留 `.ai-model-btn` 自身 `overflow: hidden` 与右侧发送键防挤出保护），同时在 `loadState()` 补齐 `window.onSettingsChanged?.()`；经 Playwright 全矩阵实测（1440×300/350/480px、960px、430px × compact/standard/xlarge、真切模型持久化与恢复）并逐张肉眼看图验收通过。
 - `43306cb` 2026-12-13：同步 `docs/SPEC.md`、`docs/MCP接入指南.md` 与中英文 `README`，补齐 9 工具 MCP、苹果 1:1 外观体系与右侧 AI 抽屉文档。

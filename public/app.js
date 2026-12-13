@@ -207,7 +207,7 @@ function openSettingsModal(panel = "basic") {
   }
   delete $("#settingsNav").dataset.instant;
   moveThumb($("#settingsNav"), ".thumb", ".active", true);
-  if (!magpieAutoProbed && $("#magpieProbeBtn")) {
+  if (!magpieAutoProbed) {
     magpieAutoProbed = true;
     probeMagpie();
   }
@@ -2797,6 +2797,7 @@ function fillSettings() {
   $("#setIndustry").value = s.industry || "";
   fillBusiness(s);
   $("#setAiMode").value = s.aiMode || "auto";
+  syncAiFallbackSeg();
   $("#setApiBase").value = s.apiBase || "";
   $("#setApiModel").value = s.apiModel || "";
   $("#setApiKey").value = s.apiKey || "";
@@ -2828,7 +2829,7 @@ function fillSettings() {
     syncSelectLabel($(id));
   }
   // 用 .value 赋值不会触发 MutationObserver，需要手动同步自定义下拉的显示文字
-  ["#setAiMode", "#setWebhookType"].forEach((sel) => {
+  ["#setWebhookType"].forEach((sel) => {
     if ($(sel)) syncSelectLabel($(sel));
   });
   renderDyIndicator();
@@ -3611,6 +3612,7 @@ function renderAgentsOverview() {
       })
       .join("");
   }
+  syncAiFallbackSeg();
 }
 
 let aiLoginTimer = null;
@@ -3844,6 +3846,53 @@ async function selectBrainModel(id, model) {
   } catch (error) {
     toast(`切换模型失败：${error.message}`, "error");
   }
+}
+
+function syncAiFallbackSeg() {
+  const mode = $("#setAiMode")?.value || state.settings?.aiMode || "auto";
+  const key = mode === "auto" ? "auto" : mode === "rules" ? "rules" : "lock";
+  $$("#aiFallbackSeg button[data-fb]").forEach((b) => {
+    const on = b.dataset.fb === key;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+  const desc = $("#aiFallbackDesc");
+  if (desc) {
+    const lockNames = {
+      api: "接口（Magpie / 自定义）",
+      codebuddy: "腾讯 WorkBuddy",
+      qwen: "通义千问 Qwen",
+      kimi: "月之暗面 Kimi",
+      codex: "Codex 命令行",
+      claude: "Claude Code",
+      ollama: "本地 Ollama",
+    };
+    desc.textContent =
+      key === "auto"
+        ? "当前通道不通时自动顺延下一家，都不通再退回关键词规则"
+        : key === "rules"
+          ? "完全不调 AI，只按关键词规则快速筛（零额度消耗）"
+          : `已锁定仅用「${lockNames[mode] || mode}」，失败不自动切换其他渠道`;
+  }
+}
+
+function bindAiFallbackSeg() {
+  $("#aiFallbackSeg")?.addEventListener("click", async (e) => {
+    const btn = e.target.closest("button[data-fb]");
+    if (!btn) return;
+    const fb = btn.dataset.fb;
+    const curMode = $("#setAiMode")?.value || state.settings?.aiMode || "auto";
+    let nextMode = "auto";
+    if (fb === "rules") nextMode = "rules";
+    else if (fb === "lock") nextMode = curMode === "auto" || curMode === "rules" ? "api" : curMode;
+    if ($("#setAiMode")) $("#setAiMode").value = nextMode;
+    syncAiFallbackSeg();
+    const ok = await saveSettings({ silent: true });
+    if (ok) {
+      await loadAgentsOverview();
+      toast(fb === "auto" ? "已设为自动顺延兜底" : fb === "rules" ? "已切为只用关键词规则" : "已锁定仅用当前通道");
+    }
+  });
 }
 
 function bindAgentsHub() {
@@ -5163,7 +5212,7 @@ function bindEvents() {
   if ($("#readModelsBtn")) $("#readModelsBtn").addEventListener("click", readApiModels);
   bindScoreModels();
   bindBusiness();
-  initCardSelect($("#setAiMode"));
+  bindAiFallbackSeg();
   $("#homeQuick").addEventListener("click", (event) => {
     const btn = event.target.closest("button[data-home-go]");
     if (btn) switchTab(btn.dataset.homeGo);
