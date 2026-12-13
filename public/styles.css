@@ -4690,7 +4690,6 @@ html.theme-dark .undo-toast button { color: var(--accent); }
    4) 设置 →「界面外观」专页样式 + 细节防踩坑收口
    ============================================================ */
 :root {
-  --chat-slot-w: calc(var(--chat-w, 350px) + 10px);
   --g-blur: 26px;
   --g-sat: 185%;
   --g-scrim: 14px;
@@ -4703,12 +4702,14 @@ html.theme-dark .undo-toast button { color: var(--accent); }
   .app.ai-collapsed,
   .app.side-mini,
   .app.ai-collapsed.side-mini {
+    --chat-slot-w: calc(var(--chat-w, 350px) + 10px);
     column-gap: 0;
     grid-template-columns: var(--side-w) minmax(0, 1fr) var(--chat-slot-w);
     transition: grid-template-columns .32s cubic-bezier(.22, 1, .36, 1);
   }
   .app .main { margin-left: 10px; }
-  .app.ai-collapsed { --chat-slot-w: 0px; }
+  .app.ai-collapsed,
+  .app.ai-collapsed.side-mini { --chat-slot-w: 0px; }
   .app .ai-panel {
     display: flex;
     position: sticky;
@@ -4749,13 +4750,21 @@ html.theme-dark .undo-toast button { color: var(--accent); }
     opacity: 0;
     pointer-events: none;
   }
-  /* 内部维持展开宽度并按 --ui-zoom 折算，避免放大/缩小字号把发送键裁出右边界 */
+  /* 展开静息态严格跟随面板实宽（绝不被 min-width 撑出右边界）；仅在收展动画期间锁宽防文字挤压 */
   .ai-panel .ai-head,
   .ai-panel .ai-body,
   .ai-panel .ai-foot {
-    min-width: calc(var(--chat-w, 350px) / var(--ui-zoom, 1));
+    min-width: 0;
     width: 100%;
     box-sizing: border-box;
+  }
+  .app.ai-moving .ai-panel .ai-head,
+  .app.ai-moving .ai-panel .ai-body,
+  .app.ai-moving .ai-panel .ai-foot,
+  .app.ai-collapsed .ai-panel .ai-head,
+  .app.ai-collapsed .ai-panel .ai-body,
+  .app.ai-collapsed .ai-panel .ai-foot {
+    min-width: calc(var(--chat-w, 350px) / var(--ui-zoom, 1));
   }
   .ai-panel .ai-head-title,
   .ai-panel .ai-head-acts,

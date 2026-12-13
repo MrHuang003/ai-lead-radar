@@ -4349,6 +4349,8 @@ function bindEvents() {
         panelItem.classList.remove("slide-r", "slide-l");
         if (on && !instant && from !== to && from >= 0) panelItem.classList.add(to > from ? "slide-r" : "slide-l");
       });
+      const panelsBox = $(".settings-panels");
+      if (panelsBox) panelsBox.scrollTop = 0;
       if (panel === "platform") showQrIdle();
       else stopAllQr();
       if (panel === "ai") loadAgentsOverview();
