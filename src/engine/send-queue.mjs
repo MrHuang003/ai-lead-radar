@@ -4,23 +4,49 @@ import { listChats, followUser, openProfile, sendChat, replyComment } from "../.
 import { ensureHiddenDyBrowser, stopDyBrowser } from "../../lib/qr-login.mjs";
 import { pickAccount, accountRuntime, xhsReplyComment, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
 
+const BROWSER_TRANSIENT_CODES = new Set(["browser_not_running", "browser_unavailable", "chrome_not_found", "busy", "timeout"]);
+const BROWSER_LOST_CODES = new Set(["browser_not_running", "browser_unavailable"]);
+const BROWSER_LOST_RE = /browser_not_running|browser_unavailable|no longer reachable|后台浏览器已断开|后台浏览器暂时连不上/i;
+
+const LOGIN_ERROR = /未登录|登录已失效|登录过期|重新扫码|login_required|not\s+logged\s+in|please\s+login|need\s+login/i;
 const CIRCUIT_BREAKER_PATTERNS = [
   /验证码/i,
   /滑块/i,
   /captcha/i,
+  /verification_required/i,
   /限流/i,
   /频繁/i,
   /风控/i,
   /封禁/i,
   /rate\s*limit/i,
   /429/,
-  /未登录/i,
-  /login/i,
+  LOGIN_ERROR,
 ];
-const LOGIN_ERROR = /未登录|login/i;
 
-export function isCircuitBreakerError(message = "") {
-  const text = String(message || "");
+export function isDyBrowserLostError(error) {
+  if (!error) return false;
+  if (typeof error === "object" && BROWSER_LOST_CODES.has(error.code)) return true;
+  const text = typeof error === "string" ? error : String(error.message || "");
+  return BROWSER_LOST_RE.test(text);
+}
+
+export function isLoginExpiredError(errorOrMessage = "") {
+  if (errorOrMessage && typeof errorOrMessage === "object") {
+    if (errorOrMessage.code === "login_required") return true;
+    if (BROWSER_TRANSIENT_CODES.has(errorOrMessage.code)) return false;
+  }
+  const text = typeof errorOrMessage === "string" ? errorOrMessage : String(errorOrMessage?.message || "");
+  if (BROWSER_LOST_RE.test(text)) return false;
+  return LOGIN_ERROR.test(text);
+}
+
+export function isCircuitBreakerError(errorOrMessage = "") {
+  if (errorOrMessage && typeof errorOrMessage === "object") {
+    if (BROWSER_TRANSIENT_CODES.has(errorOrMessage.code)) return false;
+    if (["login_required", "verification_required"].includes(errorOrMessage.code)) return true;
+  }
+  const text = typeof errorOrMessage === "string" ? errorOrMessage : String(errorOrMessage?.message || "");
+  if (BROWSER_LOST_RE.test(text)) return false;
   return CIRCUIT_BREAKER_PATTERNS.some((re) => re.test(text));
 }
 
@@ -235,7 +261,7 @@ export class SendQueueEngine {
           item.status = "error";
           item.error = error.message;
           item.code = error.code || null;
-          const breaker = !item.dryRun && isCircuitBreakerError(error.message);
+          const breaker = !item.dryRun && isCircuitBreakerError(error);
           this.deps.addSend({
             id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
             leadId: lead.id,
@@ -258,7 +284,7 @@ export class SendQueueEngine {
             if (account) {
               this.deps.updateAccount(
                 account.id,
-                LOGIN_ERROR.test(error.message)
+                isLoginExpiredError(error)
                   ? { loginStatus: "expired" }
                   : { limitedAt: new Date().toISOString(), limitedReason: error.message.slice(0, 200) },
               );
@@ -302,6 +328,17 @@ export class SendQueueEngine {
     item.plan = plan;
   }
 
+  /** 执行单个抖音步骤：若中途专用浏览器失联，自动重拉后台浏览器并重试 1 次 */
+  async runDyStep(rt, fn) {
+    try {
+      return await fn();
+    } catch (error) {
+      if (!isDyBrowserLostError(error)) throw error;
+      await this.deps.ensureDyBrowser(rt.home, { requireDy: true });
+      return await fn();
+    }
+  }
+
   /** 真发一条，返回 send_logs.result：sent / uncertain */
   async sendReal(item, lead, account) {
     const rt = this.deps.runtime(item.platform, account.slot);
@@ -311,32 +348,36 @@ export class SendQueueEngine {
       return "sent";
     }
     item.phase = "准备抖音号";
-    await this.deps.ensureDyBrowser(rt.home);
+    await this.deps.ensureDyBrowser(rt.home, { requireDy: true });
     if (item.action === "reply") {
       const target = this.deps.getReplyTarget(lead.id) || {};
       if (!target.workId) throw new Error("这位客户的来源视频没存下来，没法回复。");
       item.phase = "回复评论";
-      const data = await this.deps.dyReply(
-        target.workId,
-        { platformCommentId: target.commentId, author: target.author, text: target.text },
-        lead.draft,
-        item.requestId,
-        rt.stateDir,
+      const data = await this.runDyStep(rt, () =>
+        this.deps.dyReply(
+          target.workId,
+          { platformCommentId: target.commentId, author: target.author, text: target.text },
+          lead.draft,
+          item.requestId,
+          rt.stateDir,
+        ),
       );
       return /uncertain/i.test(JSON.stringify(data || {})) ? "uncertain" : "sent";
     }
     item.phase = "关注对方";
     if (!lead.secUid) throw new Error("这条客户记录没有用户 ID，没法关注和私信。");
     try {
-      await this.deps.openProfile(lead.secUid, rt.stateDir);
-      await this.deps.followUser(lead.secUid, rt.stateDir);
+      await this.runDyStep(rt, () => this.deps.openProfile(lead.secUid, rt.stateDir));
+      await this.runDyStep(rt, () => this.deps.followUser(lead.secUid, rt.stateDir));
       this.deps.updateLead(lead.id, { followStatus: "followed" });
     } catch (error) {
       this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
-      throw new Error(`关注失败：${error.message}`);
+      const wrapped = new Error(`关注失败：${error.message}`);
+      wrapped.code = error.code || null;
+      throw wrapped;
     }
     item.phase = "找会话";
-    const chats = await this.deps.listChats(rt.stateDir);
+    const chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
     const chat =
       chats.find((c) => c.name && lead.nickname && c.name === lead.nickname) ||
       chats.find((c) => c.name && lead.nickname && c.name.includes(lead.nickname)) ||
@@ -347,7 +388,7 @@ export class SendQueueEngine {
       throw error;
     }
     item.phase = "发私信";
-    await this.deps.sendChat(chat.id, lead.draft, item.requestId, rt.stateDir);
+    await this.runDyStep(rt, () => this.deps.sendChat(chat.id, lead.draft, item.requestId, rt.stateDir));
     return "sent";
   }
 }
