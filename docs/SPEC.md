@@ -362,10 +362,11 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 按当前代码所在目录生成路径，别人克隆后生成的是他们自己的路径。默认命令用 `node`，另给 `jsonFullPath`（node 完整路径）兜底。
 - `deployPrompt`：给新电脑的一段话，克隆 `package.json` 里 `repository` 的地址、`npm install`、接 MCP、调 `radar_get_status` 确认。fork 后自动换成 fork 的地址。
 
-- `GET /api/agents/overview`（2026-12-13）：扫描本机 6 大客户端（WorkBuddy、Codex、Antigravity、Trae、Claude Code、Cursor）安装与接入态、扫描本机免密钥可用大脑（Magpie、腾讯 CodeBuddy CLI、Codex、Claude Code、Ollama），并生成统一傻瓜接入口令 `unifiedPrompt`。
+- `GET /api/agents/overview`（2026-12-14 升级为 4 主卡 + 折叠高级分组）：扫描本机 6 大 MCP 客户端安装与接入态；模型接入分为 `group: "main"` 4 主卡（腾讯 WorkBuddy / 通义千问 Qwen / 月之暗面 Kimi / Magpie 本机网关）与 `group: "advanced"` 折叠高级项（Codex / Claude Code / Ollama），并携带各通道可用内置模型列表。
+- `POST /api/agents/login/start`、`GET /api/agents/login/status?provider=`、`POST /api/agents/login/cancel`（2026-12-14）：支持 `codebuddy`（腾讯 WorkBuddy）、`qwen`、`kimi` 三通道后台静默无黑框准备官方组件并拉起官方网页授权/微信扫码登录，实时轮询登录进度与凭据落盘状态。
 - `POST /api/agents/mcp/connect`（2026-12-13）：`{ clientId }` 自动备份原配置文件（`.bak-时间戳`）后，原子合并写入对应 JSON（`mcpServers["ai-lead-radar"]`）或 Codex TOML（`[mcp_servers.ai_lead_radar]`），不覆盖其他已有服务。
 - MCP Server 新增 2 个零 Key 挑客闭环工具（总数升至 9 个）：`radar_fetch_pending_comments`（黑名单预过滤后拉待筛评论与业务设定交由外部智能体自判）和 `radar_save_scored_leads`（按 `commentId` 精准回填作品/作者信息并将客户与草稿写入「待你确认」，同步标记已阅评论 `scored`）。
-- 正向 AI 链路（`lib/ai.mjs`、`chat-stream.mjs`、`viral.mjs`）新增 `codebuddy`（腾讯 CodeBuddy CLI，微信扫码）和 `ollama`（`127.0.0.1:11434/v1` 本地免费模型，支持流式对话）。
+- 正向 AI 链路（`lib/ai.mjs`、`chat-stream.mjs`、`viral.mjs`）支持 `codebuddy`（腾讯 WorkBuddy 微信扫码）、`qwen`（通义千问网页授权）、`kimi`（Kimi 网页授权）和 `ollama`（`127.0.0.1:11434/v1` 本地免费模型），并通过设置字段 `cliModel` 支持在卡片胶囊与右侧 AI 助手左下角直接切换账号内置模型（`--model`）。
 
 ### 5.2e 登录状态、小红书工具路径、发送规则范围
 

@@ -622,27 +622,28 @@
                   </section>
                 </section>
                 <section class="settings-panel" data-panel="ai">
-                  <!-- ① 模型接入：本工作台对话、挑客、写稿用哪个大模型（置顶） -->
+                  <!-- ① 模型接入：2×2 扫码登录四主卡（WorkBuddy / 通义千问 / Kimi / Magpie），其余折叠 -->
                   <section class="panel">
                     <div class="ag-panel-head">
                       <div>
-                        <h2>① AI 模型接入（本工作台对话、挑客、写稿）</h2>
-                        <p class="panel-note">自动扫描本机已登录的免 Key 模型工具（Magpie / 腾讯 CodeBuddy / Codex / Claude / Ollama），点选即可给右侧 AI 助手、挑客户与仿写用。</p>
+                        <h2>① AI 模型接入（扫码或网页登录，免填密钥）</h2>
+                        <p class="panel-note">点下方卡片扫码或跳网页登录你的 AI 账号，后台静默接通并读取内置模型；之后在右侧 AI 助手左下角随时切换模型。</p>
                       </div>
-                      <button class="ghost-btn small" type="button" id="refreshAgentsBtn">重新检测</button>
+                      <button class="ghost-btn small" type="button" id="refreshAgentsBtn">刷新状态</button>
                     </div>
-                    <div class="ag-grid" id="localBrainsGrid">
-                      <div class="panel-note" style="margin:0">正在扫描本机可用模型工具…</div>
+                    <div class="login-grid-4" id="localBrainsGrid">
+                      <div class="panel-note" style="margin:0">正在扫描 4 个常用 AI 通道状态…</div>
                     </div>
 
                     <details class="mcp-advanced" id="aiAdvancedDetails" style="margin-top:14px">
-                      <summary><h3>高级：自定义 API 接口、模型选择与多模型挑客打分</h3></summary>
-                      <p class="panel-note">如需自定义 OpenAI 兼容接口（DeepSeek、硅基流动等）、切换 Magpie 具体模型或开启多模型挑客户打分，展开这里改。</p>
+                      <summary><h3>更多高级接入（Codex / Claude Code / Ollama / 自定义 API 密钥与多模型打分）</h3></summary>
+                      <p class="panel-note">如果你使用命令行工具（Codex / Claude Code）、本地 Ollama 或自定义 OpenAI 兼容接口（火山方舟豆包、DeepSeek、硅基流动等），展开这里管理。</p>
+                      <div class="ag-grid" id="advancedBrainsGrid" style="margin-bottom:14px"></div>
                       <div class="ai-gw">
                         <span class="ai-gw-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2"/></svg></span>
                         <div class="ai-gw-txt">
                           <b>Magpie 本机 AI 网关</b>
-                          <p>把你已订阅的 Claude、Codex 等账号变成本机接口（127.0.0.1:3425），工作台走你的订阅额度，不用另外买 Key。</p>
+                          <p>把你已订阅的 Claude、Codex、Trae 等账号变成本机接口（127.0.0.1:3425），工作台走你的订阅额度，不用另外买 Key。</p>
                         </div>
                         <div class="ai-gw-st">
                           <span class="ai-conn" id="magpieStatus"><i></i>未检测</span>
@@ -654,8 +655,10 @@
                       </div>
                       <div class="set-cap">AI 挑客户、写草稿时先用谁</div>
                       <select id="setAiMode" class="card-select" aria-label="先用哪个 AI">
-                        <option value="auto" data-desc="先走下面的接口（默认 Magpie），不通再依次试腾讯 CodeBuddy、Codex、Claude、Ollama，都不行用关键词规则">自动</option>
-                        <option value="codebuddy" data-desc="只用本机腾讯 CodeBuddy 命令行（微信扫码，WorkBuddy 同生态）">只用腾讯 CodeBuddy</option>
+                        <option value="auto" data-desc="先走下面的接口（默认 Magpie），不通再依次试腾讯 WorkBuddy、通义千问、Kimi、Codex、Claude、Ollama，都不行用关键词规则">自动</option>
+                        <option value="codebuddy" data-desc="只用腾讯 WorkBuddy 微信扫码账号额度（支持切换账号内置模型）">只用腾讯 WorkBuddy</option>
+                        <option value="qwen" data-desc="只用通义千问 Qwen 网页授权账号">只用通义千问 Qwen</option>
+                        <option value="kimi" data-desc="只用月之暗面 Kimi 网页授权账号">只用月之暗面 Kimi</option>
                         <option value="api" data-desc="只走下面填的接口，Magpie 或别家都行">只用接口</option>
                         <option value="codex" data-desc="只用本机 codex 命令">只用 codex</option>
                         <option value="claude" data-desc="只用本机 claude 命令">只用 claude</option>
@@ -710,38 +713,42 @@
                     </details>
                   </section>
 
-                  <!-- ② MCP 接入：让外部智能体通过 MCP 调用本工作台（放在模型接入下方） -->
+                  <!-- ② MCP 接入：让外部智能体通过 MCP 调用本工作台（默认折叠，给进阶用户） -->
                   <section class="panel">
-                    <h2>② MCP 接入（让外部智能体调用本工作台）</h2>
-                    <p class="panel-note">通过 MCP 接入后，可在 WorkBuddy、Codex、Antigravity、Trae、Claude Code、Cursor 里直接调用本工作台的 9 个 MCP 工具（搜视频、采评论、挑客户、写私信草稿），结果自动写回「客户库 → 待你确认」。</p>
-                    <div class="ag-hero">
-                      <div class="ag-hero-txt">
-                        <b>一键复制 MCP 接入指令</b>
-                        <p>复制这段 MCP 配置指令，直接发给 WorkBuddy、Codex、Antigravity、Trae 等任意支持 MCP 的智能体，它会自动备份原配置、写入 MCP 服务并测试连通。</p>
+                    <details class="mcp-advanced mcp-section-fold" id="mcpSectionDetails">
+                      <summary>
+                        <h2 style="margin:0;font-size:15px">② MCP 接入（让外部智能体遥控本工作台 · 给进阶用户）</h2>
+                      </summary>
+                      <p class="panel-note" style="margin-top:10px">通过 MCP 接入后，可在 WorkBuddy、Codex、Antigravity、Trae、Claude Code、Cursor 里直接调用本工作台的 9 个 MCP 工具（搜视频、采评论、挑客户、写私信草稿），结果自动写回「客户库 → 待你确认」。</p>
+                      <div class="ag-hero">
+                        <div class="ag-hero-txt">
+                          <b>一键复制 MCP 接入指令</b>
+                          <p>复制这段 MCP 配置指令，直接发给 WorkBuddy、Codex、Antigravity、Trae 等任意支持 MCP 的智能体，它会自动备份原配置、写入 MCP 服务并测试连通。</p>
+                        </div>
+                        <div class="ag-hero-acts">
+                          <button class="primary-btn" type="button" id="copyUnifiedMcpBtn">复制 MCP 接入指令</button>
+                          <button class="ghost-btn small" type="button" id="toggleUnifiedPromptBtn">看 MCP 指令</button>
+                        </div>
                       </div>
-                      <div class="ag-hero-acts">
-                        <button class="primary-btn" type="button" id="copyUnifiedMcpBtn">复制 MCP 接入指令</button>
-                        <button class="ghost-btn small" type="button" id="toggleUnifiedPromptBtn">看 MCP 指令</button>
+                      <div class="ag-prompt-box hidden" id="unifiedMcpPromptBox">正在生成本机 MCP 接入指令…</div>
+                      <div class="set-cap" id="mcpClientsCap">或直接点下方「一键写 MCP」（写入前自动备份原配置，不覆盖已有 MCP 服务）</div>
+                      <div class="ag-grid" id="mcpClientsGrid">
+                        <div class="panel-note" style="margin:0">正在扫描本机已安装的 MCP 客户端…</div>
                       </div>
-                    </div>
-                    <div class="ag-prompt-box hidden" id="unifiedMcpPromptBox">正在生成本机 MCP 接入指令…</div>
-                    <div class="set-cap" id="mcpClientsCap">或直接点下方「一键写 MCP」（写入前自动备份原配置，不覆盖已有 MCP 服务）</div>
-                    <div class="ag-grid" id="mcpClientsGrid">
-                      <div class="panel-note" style="margin:0">正在扫描本机已安装的 MCP 客户端…</div>
-                    </div>
-                    <div class="ag-flow">
-                      <b>MCP 零 Key 闭环（9 个工具）：</b>搜作品 → 采评论 → <b>拉待筛评论交给外部智能体自带大模型判</b> → <b>写回挑好的客户与草稿到工作台</b> → 你在工作台逐条确认发送（绝不自动群发）。
-                    </div>
-                    <details class="mcp-advanced" style="margin-top:14px">
-                      <summary><h3>高级：手动复制 MCP 配置（JSON / TOML / CLI）与新电脑部署</h3></summary>
-                      <div class="mcp-copy-list" id="mcpCopyList" style="margin-top:10px">
-                        <div class="mcp-copy-row"><div><strong>新电脑从 GitHub 部署</strong><span>还没装：粘给新电脑上的 AI，它会克隆仓库、装依赖、接好 MCP</span></div><button class="ghost-btn small" type="button" data-mcp-copy="deployPrompt">复制</button></div>
-                        <div class="mcp-copy-row"><div><strong>MCP JSON 配置</strong><span>WorkBuddy / Antigravity / Trae / Claude Code / Cursor</span></div><button class="ghost-btn small" type="button" data-mcp-copy="json">复制</button></div>
-                        <div class="mcp-copy-row"><div><strong>Codex MCP 配置（TOML）</strong><span>贴进 ~/.codex/config.toml</span></div><button class="ghost-btn small" type="button" data-mcp-copy="toml">复制</button></div>
-                        <div class="mcp-copy-row"><div><strong>Claude Code MCP 一行命令</strong><span>在终端里跑一次</span></div><button class="ghost-btn small" type="button" data-mcp-copy="claudeCmd">复制</button></div>
-                        <div class="mcp-copy-row"><div><strong>找不到 node 时用这个（完整路径 MCP JSON）</strong><span>node 写成这台电脑上的完整路径</span></div><button class="ghost-btn small" type="button" data-mcp-copy="jsonFullPath">复制</button></div>
+                      <div class="ag-flow">
+                        <b>MCP 零 Key 闭环（9 个工具）：</b>搜作品 → 采评论 → <b>拉待筛评论交给外部智能体自带大模型判</b> → <b>写回挑好的客户与草稿到工作台</b> → 你在工作台逐条确认发送（绝不自动群发）。
                       </div>
-                      <p class="panel-note" id="mcpPathNote">详细步骤见 <code>docs/MCP接入指南.md</code>。</p>
+                      <details class="mcp-advanced" style="margin-top:14px">
+                        <summary><h3>高级：手动复制 MCP 配置（JSON / TOML / CLI）与新电脑部署</h3></summary>
+                        <div class="mcp-copy-list" id="mcpCopyList" style="margin-top:10px">
+                          <div class="mcp-copy-row"><div><strong>新电脑从 GitHub 部署</strong><span>还没装：粘给新电脑上的 AI，它会克隆仓库、装依赖、接好 MCP</span></div><button class="ghost-btn small" type="button" data-mcp-copy="deployPrompt">复制</button></div>
+                          <div class="mcp-copy-row"><div><strong>MCP JSON 配置</strong><span>WorkBuddy / Antigravity / Trae / Claude Code / Cursor</span></div><button class="ghost-btn small" type="button" data-mcp-copy="json">复制</button></div>
+                          <div class="mcp-copy-row"><div><strong>Codex MCP 配置（TOML）</strong><span>贴进 ~/.codex/config.toml</span></div><button class="ghost-btn small" type="button" data-mcp-copy="toml">复制</button></div>
+                          <div class="mcp-copy-row"><div><strong>Claude Code MCP 一行命令</strong><span>在终端里跑一次</span></div><button class="ghost-btn small" type="button" data-mcp-copy="claudeCmd">复制</button></div>
+                          <div class="mcp-copy-row"><div><strong>找不到 node 时用这个（完整路径 MCP JSON）</strong><span>node 写成这台电脑上的完整路径</span></div><button class="ghost-btn small" type="button" data-mcp-copy="jsonFullPath">复制</button></div>
+                        </div>
+                        <p class="panel-note" id="mcpPathNote">详细步骤见 <code>docs/MCP接入指南.md</code>。</p>
+                      </details>
                     </details>
                   </section>
                 </section>
@@ -1097,6 +1104,32 @@
         <div class="modal-foot">
           <button class="ghost-btn" data-close-csv="1">取消</button>
           <button class="primary-btn" id="csvSubmitBtn">导入入库</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="aiLoginModal" role="dialog" aria-modal="true" aria-labelledby="aiLoginTitle">
+      <div class="modal-backdrop" data-close-ailogin="1"></div>
+      <div class="modal-card ai-login-card">
+        <div class="modal-head">
+          <h3 id="aiLoginTitle">扫码登录 AI 账号</h3>
+          <button class="icon-btn" data-close-ailogin="1" aria-label="关闭">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="modal-body ai-login-body">
+          <p class="ai-login-msg" id="aiLoginMsg">正在后台静默准备官方登录组件…</p>
+          <div class="ai-login-bar"><div class="ai-login-fill" id="aiLoginFill"></div></div>
+          <div class="ai-login-link-wrap hidden" id="aiLoginLinkWrap">
+            <a class="primary-btn small" id="aiLoginLink" href="#" target="_blank" rel="noopener noreferrer">打开官方登录页</a>
+            <small id="aiLoginHint">请在浏览器里完成微信扫码或短信授权，完成后这里会自动变为「已登录」。</small>
+          </div>
+          <p class="ai-login-err hidden" id="aiLoginErr"></p>
+        </div>
+        <div class="modal-foot">
+          <button class="ghost-btn small" id="aiLoginCancelBtn" type="button" data-close-ailogin="1">取消</button>
+          <button class="ghost-btn small hidden" id="aiLoginRetryBtn" type="button">重试</button>
+          <button class="primary-btn small" id="aiLoginCheckBtn" type="button">我已完成扫码，立即检测</button>
         </div>
       </div>
     </div>

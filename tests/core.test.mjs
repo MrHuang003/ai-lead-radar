@@ -10,7 +10,7 @@ import { isMonitorDue, isValidCronExpr } from "../src/engine/monitor-scheduler.m
 import { isValidXhsExePath } from "../lib/qr-login.mjs";
 import { runCliSafe } from "../lib/exec-safe.mjs";
 import { extractJson } from "../lib/ai.mjs";
-import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt } from "../src/engine/agent-connect.mjs";
+import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt, detectLocalBrains, getAccountLoginStatus } from "../src/engine/agent-connect.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -316,4 +316,19 @@ test("MCP server exposes 9 tools and completes zero-key fetch_pending -> save_sc
     closeDb();
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
   }
+});
+
+test("detectLocalBrains groups 4 main cards (WorkBuddy/Qwen/Kimi/Magpie) and 3 advanced cards", async () => {
+  const brains = await detectLocalBrains({ aiMode: "auto", apiBase: "http://127.0.0.1:3425/v1" });
+  const mainIds = brains.filter((b) => b.group === "main").map((b) => b.id);
+  const advIds = brains.filter((b) => b.group === "advanced").map((b) => b.id);
+  assert.deepEqual(mainIds, ["codebuddy", "qwen", "kimi", "magpie"]);
+  assert.deepEqual(advIds, ["codex", "claude", "ollama"]);
+  const wb = brains.find((b) => b.id === "codebuddy");
+  assert.equal(wb.recommended, true);
+  assert.equal(wb.authSupported, true);
+  assert.ok(Array.isArray(wb.models) && wb.models.length >= 3);
+  const st = getAccountLoginStatus("codebuddy");
+  assert.equal(st.ok, true);
+  assert.equal(st.provider, "codebuddy");
 });

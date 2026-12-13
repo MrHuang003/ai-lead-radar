@@ -1265,14 +1265,18 @@ function updateStatusBar() {
   const ai = state.providers || {};
   const mode = settings.aiMode || "auto";
   let text = "关键词规则";
-  if (mode === "codebuddy") text = "CodeBuddy";
+  if (mode === "codebuddy") text = "WorkBuddy";
+  else if (mode === "qwen") text = "通义千问";
+  else if (mode === "kimi") text = "Kimi";
   else if (mode === "ollama") text = "Ollama";
   else if (mode === "claude") text = "claude";
   else if (mode === "codex") text = "codex";
   else if (mode === "api") text = "API";
   else if (mode === "rules") text = "关键词规则";
   else if (String(settings.apiBase || "").trim() && ai.api) text = "API 可用";
-  else if (ai.codebuddy) text = "CodeBuddy 可用";
+  else if (ai.codebuddy) text = "WorkBuddy 可用";
+  else if (ai.qwen) text = "通义千问 可用";
+  else if (ai.kimi) text = "Kimi 可用";
   else if (ai.codex) text = "codex 可用";
   else if (ai.claude) text = "claude 可用";
   else if (ai.api) text = "API 可用";
@@ -3518,9 +3522,75 @@ function renderAgentsOverview() {
   }
 
   const brains = Array.isArray(data.brains) ? data.brains : [];
+  const mainBrains = brains.filter((b) => b.group !== "advanced");
+  const advBrains = brains.filter((b) => b.group === "advanced");
+  const shortModelLabel = (m) => {
+    const raw = String(m || "").split("/").pop().replace(/-(max|latest|preview)$/i, "");
+    return raw.replace(/[-_]+/g, " ");
+  };
+
   const brainGrid = $("#localBrainsGrid");
   if (brainGrid) {
-    brainGrid.innerHTML = brains
+    brainGrid.innerHTML = mainBrains
+      .map((b) => {
+        const connected = Boolean(b.loggedIn || (b.id === "magpie" && b.ready));
+        const dotCls = connected ? "ok" : "";
+        const tag = b.active
+          ? '<span class="ag-tag">正在用</span>'
+          : connected
+            ? '<span class="ag-tag">已登录</span>'
+            : b.recommended
+              ? '<span class="ag-tag rec">推荐</span>'
+              : '<span class="ag-tag mute">未登录</span>';
+
+        let btnHtml = "";
+        if (b.id === "magpie") {
+          btnHtml = b.ready
+            ? `<button class="${b.active ? "ghost-btn" : "primary-btn"} small ag-btn" type="button" data-brain-use="magpie">${b.active ? "已启用" : "切到这家"}</button>`
+            : `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测网关</button>`;
+        } else if (connected) {
+          btnHtml = `<button class="${b.active ? "ghost-btn" : "primary-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "已启用" : "切到这家"}</button>`;
+        } else {
+          btnHtml = `<button class="primary-btn small ag-btn" type="button" data-brain-login="${escapeHtml(b.id)}">${escapeHtml(b.loginMethod || "一键登录")}</button>`;
+        }
+
+        const models = Array.isArray(b.models) ? b.models : [];
+        let footLeft = '<span class="login-foot-tip">登录后自动拉取内置模型，左下角随时切换</span>';
+        if (connected && models.length) {
+          const curModel = b.activeModel || (b.id === "magpie" ? state.settings?.apiModel : "");
+          const topModels = curModel && models.includes(curModel)
+            ? [curModel, ...models.filter((m) => m !== curModel)].slice(0, 3)
+            : models.slice(0, 3);
+          footLeft = topModels
+            .map((m) => {
+              const isOn = b.active && m === curModel;
+              return `<button type="button" class="model-pill${isOn ? " on" : ""}" data-brain-model="${escapeHtml(b.id)}|${escapeHtml(m)}" title="${escapeHtml(m)}">${escapeHtml(shortModelLabel(m))}</button>`;
+            })
+            .join("");
+        } else if (b.id === "magpie" && !b.ready) {
+          footLeft = '<span class="login-foot-tip">启动本机 Magpie 后点右侧「检测网关」即连</span>';
+        }
+
+        return `<div class="login-card${connected ? " connected" : ""}" data-brain-card="${escapeHtml(b.id)}">
+          <div class="login-card-top">
+            <span class="ag-ico ${escapeHtml(b.icoClass || "mp")}" aria-hidden="true">${escapeHtml(b.ico || "AI")}</span>
+            <div class="ag-info">
+              <div class="ag-name"><i class="ag-dot ${dotCls}"></i>${escapeHtml(b.name)}${tag}</div>
+              <div class="ag-sub" title="${escapeHtml(b.sub || "")}">${escapeHtml(b.sub || "")}</div>
+            </div>
+          </div>
+          <div class="login-card-foot">
+            <div class="login-models-mini">${footLeft}</div>
+            ${btnHtml}
+          </div>
+        </div>`;
+      })
+      .join("");
+  }
+
+  const advGrid = $("#advancedBrainsGrid");
+  if (advGrid) {
+    advGrid.innerHTML = advBrains
       .map((b) => {
         const dotCls = b.ready ? "ok" : "";
         const tag = b.active
@@ -3528,16 +3598,9 @@ function renderAgentsOverview() {
           : b.ready
             ? '<span class="ag-tag">已就绪</span>'
             : '<span class="ag-tag mute">未装</span>';
-        let btnHtml = "";
-        if (b.id === "magpie") {
-          btnHtml = b.ready
-            ? `<button class="ghost-btn small ag-btn" type="button" data-brain-use="magpie">${b.active ? "展开选模型" : "一键启用"}</button>`
-            : `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测</button>`;
-        } else if (b.ready) {
-          btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "正在使用" : "设为默认"}</button>`;
-        } else {
-          btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
-        }
+        const btnHtml = b.ready
+          ? `<button class="ghost-btn small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "正在使用" : "设为默认"}</button>`
+          : `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
         return `<div class="ag-card${b.active ? " connected" : ""}" data-brain-card="${escapeHtml(b.id)}">
           <span class="ag-ico ${escapeHtml(b.icoClass || "ag")}" aria-hidden="true">${escapeHtml(b.ico || "AI")}</span>
           <div class="ag-info">
@@ -3548,6 +3611,118 @@ function renderAgentsOverview() {
         </div>`;
       })
       .join("");
+  }
+}
+
+let aiLoginTimer = null;
+let aiLoginProvider = "";
+
+function closeAiLoginModal({ cancelBackend = false } = {}) {
+  clearInterval(aiLoginTimer);
+  aiLoginTimer = null;
+  const prov = aiLoginProvider;
+  aiLoginProvider = "";
+  $("#aiLoginModal")?.classList.add("hidden");
+  if (cancelBackend && prov) {
+    api("/api/agents/login/cancel", { method: "POST", body: { provider: prov } }).catch(() => {});
+  }
+}
+
+function renderAiLoginState(st) {
+  if (!st) return;
+  $("#aiLoginMsg").textContent = st.message || "正在准备登录…";
+  $("#aiLoginFill").style.width = `${Math.max(8, Math.min(100, Number(st.progress || 12)))}%`;
+  const linkWrap = $("#aiLoginLinkWrap");
+  const link = $("#aiLoginLink");
+  const errEl = $("#aiLoginErr");
+  const retryBtn = $("#aiLoginRetryBtn");
+
+  if (st.authUrl && /^https:\/\/[^\s]+$/i.test(st.authUrl)) {
+    link.href = st.authUrl;
+    linkWrap.classList.remove("hidden");
+  } else {
+    linkWrap.classList.add("hidden");
+  }
+  if (st.phase === "error") {
+    errEl.textContent = st.error || "登录未完成，请重试。";
+    errEl.classList.remove("hidden");
+    retryBtn.classList.remove("hidden");
+  } else {
+    errEl.classList.add("hidden");
+    retryBtn.classList.add("hidden");
+  }
+}
+
+async function activateLoggedInProvider(provider) {
+  const brain = (state.agentsOverview?.brains || []).find((b) => b.id === provider);
+  const firstModel = brain?.models?.[0] || "";
+  const { settings } = await api("/api/settings", {
+    method: "POST",
+    body: { aiMode: provider, ...(firstModel ? { cliModel: firstModel } : {}) },
+  });
+  if (settings) state.settings = settings;
+  const sel = $("#setAiMode");
+  if (sel) {
+    sel.value = provider;
+    syncSelectLabel(sel);
+  }
+  window.onSettingsChanged?.();
+  updateStatusBar();
+  await loadAgentsOverview();
+}
+
+async function pollAiLoginOnce({ manual = false } = {}) {
+  if (!aiLoginProvider) return;
+  try {
+    const st = await api(`/api/agents/login/status?provider=${encodeURIComponent(aiLoginProvider)}`);
+    renderAiLoginState(st);
+    if (st.phase === "done" || st.loggedIn) {
+      const doneProv = aiLoginProvider;
+      closeAiLoginModal({ cancelBackend: false });
+      await activateLoggedInProvider(doneProv);
+      const label = doneProv === "codebuddy" ? "腾讯 WorkBuddy" : doneProv === "qwen" ? "通义千问 Qwen" : "月之暗面 Kimi";
+      toast(`${label} 登录成功！已自动启用，可在对话框左下角随时切换内置模型`);
+      return;
+    }
+    if (st.phase === "error") {
+      clearInterval(aiLoginTimer);
+      aiLoginTimer = null;
+    } else if (manual) {
+      toast("还没检测到登录完成，请先在浏览器扫码并点「同意授权」", "warn");
+    }
+  } catch (error) {
+    if (manual) toast(`查询状态失败：${error.message}`, "error");
+  }
+}
+
+async function openAiLoginModal(provider) {
+  const brain = (state.agentsOverview?.brains || []).find((b) => b.id === provider);
+  aiLoginProvider = provider;
+  $("#aiLoginTitle").textContent =
+    provider === "codebuddy" ? "微信扫码登录腾讯 WorkBuddy" : `网页授权登录 ${brain?.name || provider}`;
+  $("#aiLoginHint").textContent =
+    provider === "codebuddy"
+      ? "请用登过 WorkBuddy 的微信扫官方页二维码并点「同意授权」，完成后此处自动变绿。"
+      : "请在浏览器官方页完成扫码或短信验证登录，完成后此处自动变绿。";
+  $("#aiLoginErr").classList.add("hidden");
+  $("#aiLoginRetryBtn").classList.add("hidden");
+  $("#aiLoginLinkWrap").classList.add("hidden");
+  $("#aiLoginFill").style.width = "14%";
+  $("#aiLoginMsg").textContent = "正在后台静默检查官方登录组件（不弹黑框）…";
+  $("#aiLoginModal")?.classList.remove("hidden");
+  clearInterval(aiLoginTimer);
+  try {
+    const st = await api("/api/agents/login/start", { method: "POST", body: { provider } });
+    renderAiLoginState(st);
+    if (st.phase === "done" || st.loggedIn) {
+      closeAiLoginModal({ cancelBackend: false });
+      await activateLoggedInProvider(provider);
+      toast(`${brain?.name || provider} 已连通！`);
+      return;
+    }
+    aiLoginTimer = setInterval(() => pollAiLoginOnce({ manual: false }), 1500);
+  } catch (error) {
+    renderAiLoginState({ phase: "error", progress: 100, message: "启动登录失败", error: error.message });
   }
 }
 
@@ -3601,7 +3776,37 @@ function bindAgentsHub() {
       toast(`接入失败：${error.message}`, "error");
     }
   });
-  $("#localBrainsGrid")?.addEventListener("click", async (event) => {
+  const handleBrainGridClick = async (event) => {
+    const loginBtn = event.target.closest("[data-brain-login]");
+    if (loginBtn) {
+      await openAiLoginModal(loginBtn.dataset.brainLogin);
+      return;
+    }
+    const modelBtn = event.target.closest("[data-brain-model]");
+    if (modelBtn) {
+      const [id, model] = String(modelBtn.dataset.brainModel || "").split("|");
+      if (!id || !model) return;
+      try {
+        const body = id === "magpie"
+          ? { aiMode: "auto", apiBase: "http://127.0.0.1:3425/v1", apiModel: model }
+          : { aiMode: id, cliModel: model };
+        const { settings } = await api("/api/settings", { method: "POST", body });
+        if (settings) state.settings = settings;
+        if (id === "magpie" && $("#setApiModel")) $("#setApiModel").value = model;
+        const sel = $("#setAiMode");
+        if (sel) {
+          sel.value = body.aiMode;
+          syncSelectLabel(sel);
+        }
+        window.onSettingsChanged?.();
+        updateStatusBar();
+        await loadAgentsOverview();
+        toast(`已切换模型：${model.split("/").pop()}`);
+      } catch (error) {
+        toast(`切换模型失败：${error.message}`, "error");
+      }
+      return;
+    }
     const probeBtn = event.target.closest("[data-brain-probe]");
     if (probeBtn) {
       await probeMagpie({ manual: true });
@@ -3619,8 +3824,6 @@ function bindAgentsHub() {
     if (!useBtn) return;
     const id = useBtn.dataset.brainUse;
     if (id === "magpie") {
-      const adv = $("#aiAdvancedDetails");
-      if (adv) adv.open = true;
       await applyMagpie();
       await loadAgentsOverview();
       return;
@@ -3632,9 +3835,19 @@ function bindAgentsHub() {
     }
     const ok = await saveSettings({ silent: true });
     if (ok) {
-      toast(`已切换工作台默认 AI 为：${id === "codebuddy" ? "腾讯 CodeBuddy" : id === "ollama" ? "本地 Ollama" : id}`);
+      const names = { codebuddy: "腾讯 WorkBuddy", qwen: "通义千问 Qwen", kimi: "月之暗面 Kimi", ollama: "本地 Ollama" };
+      toast(`已切换工作台默认 AI 为：${names[id] || id}`);
       await loadAgentsOverview();
     }
+  };
+  $("#localBrainsGrid")?.addEventListener("click", handleBrainGridClick);
+  $("#advancedBrainsGrid")?.addEventListener("click", handleBrainGridClick);
+  $("#aiLoginModal")?.addEventListener("click", (event) => {
+    if (event.target.closest("[data-close-ailogin]")) closeAiLoginModal({ cancelBackend: true });
+  });
+  $("#aiLoginCheckBtn")?.addEventListener("click", () => pollAiLoginOnce({ manual: true }));
+  $("#aiLoginRetryBtn")?.addEventListener("click", () => {
+    if (aiLoginProvider) openAiLoginModal(aiLoginProvider);
   });
 }
 

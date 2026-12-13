@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { which } from "../../lib/exec-safe.mjs";
+import { spawn } from "node:child_process";
+import { which, spawnSafe, killProcessTree } from "../../lib/exec-safe.mjs";
 
 const SERVER_KEY = "ai-lead-radar";
 const MAGPIE_BASE = "http://127.0.0.1:3425";
@@ -284,24 +285,402 @@ async function probeOllamaQuick() {
   }
 }
 
-/** 扫描本机免填 API Key 可用的 AI 大脑 */
+const LOGIN_SPECS = {
+  codebuddy: {
+    id: "codebuddy",
+    name: "腾讯 WorkBuddy",
+    cmd: "codebuddy",
+    pkg: "@tencent-ai/codebuddy-code",
+    loginArgs: ["login"],
+    credDirs: [path.join(os.homedir(), ".codebuddy"), path.join(os.homedir(), ".workbuddy")],
+    credHints: /(auth|token|cred|session|user|account|login|oauth)/i,
+    defaultModels: ["DeepSeek-V4-Pro", "hunyuan-turbo", "GLM-5", "kimi-k2.8"],
+    defaultUrl: "https://copilot.tencent.com",
+    method: "微信扫码登录",
+  },
+  qwen: {
+    id: "qwen",
+    name: "通义千问 Qwen",
+    cmd: "qwen",
+    pkg: "@qwen-code/qwen-code@latest",
+    loginArgs: [],
+    credDirs: [path.join(os.homedir(), ".qwen")],
+    credHints: /(oauth|cred|token|auth|session)/i,
+    defaultModels: ["qwen3.5-plus", "qwen3-coder-plus", "qwen-max"],
+    defaultUrl: "https://chat.qwen.ai",
+    method: "网页扫码登录",
+  },
+  kimi: {
+    id: "kimi",
+    name: "月之暗面 Kimi",
+    cmd: "kimi",
+    pkg: "@moonshot-ai/kimi-code",
+    loginArgs: ["login"],
+    credDirs: [path.join(os.homedir(), ".kimi")],
+    credHints: /(auth|token|cred|session|oauth|config)/i,
+    defaultModels: ["kimi-k2.8", "kimi-k2.6"],
+    defaultUrl: "https://code.kimi.com",
+    method: "网页授权登录",
+  },
+};
+
+const activeLogins = new Map();
+
+function stripAnsi(s) {
+  return String(s || "").replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
+}
+
+function hasCredentialFiles(spec) {
+  for (const dir of spec.credDirs || []) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      const entries = fs.readdirSync(dir);
+      if (entries.some((name) => spec.credHints.test(name))) return true;
+    } catch {
+      /* ignore */
+    }
+  }
+  return false;
+}
+
+function readCodebuddyModels() {
+  const candidates = [
+    path.join(os.homedir(), ".codebuddy", "models.json"),
+    path.join(os.homedir(), ".workbuddy-ai", "models.json"),
+  ];
+  for (const p of candidates) {
+    if (!fs.existsSync(p)) continue;
+    try {
+      const json = JSON.parse(fs.readFileSync(p, "utf8"));
+      const arr = Array.isArray(json?.models) ? json.models : Array.isArray(json) ? json : [];
+      const ids = arr.map((m) => (typeof m === "string" ? m : m?.id || m?.name)).filter(Boolean);
+      if (ids.length) return [...new Set(ids)];
+    } catch {
+      /* ignore */
+    }
+  }
+  return LOGIN_SPECS.codebuddy.defaultModels;
+}
+
+function openExternalUrlSafe(url) {
+  if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) return false;
+  try {
+    if (process.platform === "win32") {
+      const child = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
+        windowsHide: true,
+        detached: true,
+        stdio: "ignore",
+      });
+      child.unref();
+      return true;
+    }
+    const opener = process.platform === "darwin" ? "open" : "xdg-open";
+    const child = spawn(opener, [url], { detached: true, stdio: "ignore" });
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function cleanupLoginTask(task) {
+  if (!task) return;
+  if (task.pollTimer) {
+    clearInterval(task.pollTimer);
+    task.pollTimer = null;
+  }
+  if (task.child?.pid) {
+    killProcessTree(task.child.pid);
+    task.child = null;
+  }
+}
+
+function publicLoginState(task, provider) {
+  const spec = LOGIN_SPECS[provider];
+  if (!task) {
+    const installed = spec ? Boolean(which(spec.cmd)) : false;
+    const loggedIn = spec ? installed && hasCredentialFiles(spec) : false;
+    return {
+      ok: true,
+      provider,
+      phase: loggedIn ? "done" : "idle",
+      progress: loggedIn ? 100 : 0,
+      message: loggedIn ? `${spec?.name || provider} 已登录` : "未开始登录",
+      authUrl: "",
+      installed,
+      loggedIn,
+      error: "",
+    };
+  }
+  return {
+    ok: true,
+    provider: task.provider,
+    phase: task.phase,
+    progress: task.progress,
+    message: task.message,
+    authUrl: task.authUrl || "",
+    installed: Boolean(spec && which(spec.cmd)),
+    loggedIn: task.phase === "done" || Boolean(spec && which(spec.cmd) && hasCredentialFiles(spec)),
+    error: task.error || "",
+  };
+}
+
+/** 后台静默安装官方组件并拉起官方浏览器扫码/授权登录（零黑框） */
+export function startAccountLogin(provider) {
+  const spec = LOGIN_SPECS[provider];
+  if (!spec) throw new Error(`不支持一键登录该渠道：${provider}`);
+
+  const prev = activeLogins.get(provider);
+  if (prev) cleanupLoginTask(prev);
+
+  const task = {
+    provider,
+    phase: "preparing",
+    progress: 12,
+    message: `正在检查 ${spec.name} 官方登录组件…`,
+    authUrl: "",
+    error: "",
+    child: null,
+    pollTimer: null,
+    openedBrowser: false,
+  };
+  activeLogins.set(provider, task);
+
+  const launchAuth = () => {
+    if (activeLogins.get(provider) !== task) return;
+    task.phase = "authorizing";
+    task.progress = 68;
+    task.message =
+      provider === "codebuddy"
+        ? "正在唤起腾讯官方微信扫码授权页，请在浏览器用登过 WorkBuddy 的微信扫一扫…"
+        : `正在唤起 ${spec.name} 官方网页授权，请在浏览器完成扫码或验证码登录…`;
+
+    const child = spawnSafe(spec.cmd, spec.loginArgs, { stdio: ["pipe", "pipe", "pipe"] });
+    task.child = child;
+    let combined = "";
+
+    const handleChunk = (buf) => {
+      const text = stripAnsi(buf.toString("utf8"));
+      combined += text;
+      const m = /https:\/\/[^\s"'<>)\]]+/i.exec(text);
+      if (m && !task.authUrl) {
+        task.authUrl = m[0].replace(/[.,;]+$/, "");
+        task.progress = 80;
+        if (!task.openedBrowser) {
+          task.openedBrowser = true;
+          openExternalUrlSafe(task.authUrl);
+        }
+        task.message =
+          provider === "codebuddy"
+            ? "已打开腾讯官方登录页，请微信扫码并点「同意授权」…"
+            : `已打开 ${spec.name} 官方登录页，请在页面点确认授权…`;
+      }
+    };
+
+    child.stdout?.on("data", handleChunk);
+    child.stderr?.on("data", handleChunk);
+
+    task.pollTimer = setInterval(() => {
+      if (activeLogins.get(provider) !== task) return clearInterval(task.pollTimer);
+      if (which(spec.cmd) && hasCredentialFiles(spec)) {
+        task.phase = "done";
+        task.progress = 100;
+        task.message = `${spec.name} 登录成功，已自动接通内置模型！`;
+        cleanupLoginTask(task);
+      }
+    }, 1500);
+
+    child.on("error", (err) => {
+      if (activeLogins.get(provider) !== task || task.phase === "done") return;
+      task.phase = "error";
+      task.error = `启动官方登录失败：${err.message}`;
+      task.message = task.error;
+      cleanupLoginTask(task);
+    });
+
+    child.on("close", (code) => {
+      if (activeLogins.get(provider) !== task || task.phase === "done") return;
+      if (code === 0 || hasCredentialFiles(spec)) {
+        task.phase = "done";
+        task.progress = 100;
+        task.message = `${spec.name} 登录成功！`;
+        cleanupLoginTask(task);
+      } else if (!task.authUrl) {
+        // 某些终端交互命令在非 TTY 下不会自弹链接，提供兜底提示
+        task.phase = "authorizing";
+        task.progress = 78;
+        task.authUrl = spec.defaultUrl;
+        task.message = `官方组件已就绪；若浏览器未自动打开，请点下方按钮打开官方页，或在终端跑一次 ${spec.cmd} 完成微信扫码。`;
+        if (task.pollTimer) {
+          clearInterval(task.pollTimer);
+          task.pollTimer = null;
+        }
+      }
+    });
+  };
+
+  if (which(spec.cmd)) {
+    launchAuth();
+  } else {
+    task.phase = "installing";
+    task.progress = 26;
+    task.message = `首次使用，后台正在静默准备 ${spec.name} 官方组件（约 10–30 秒，无黑框）…`;
+    const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
+    const installer = spawnSafe(npmCmd, ["install", "-g", spec.pkg, "--no-fund", "--no-audit"], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    task.child = installer;
+    let errTail = "";
+    installer.stderr?.on("data", (d) => {
+      errTail = `${errTail}${d.toString("utf8")}`.slice(-400);
+    });
+    installer.on("error", (err) => {
+      if (activeLogins.get(provider) !== task) return;
+      task.phase = "error";
+      task.error = `自动安装官方组件失败：${err.message}`;
+      task.message = task.error;
+      cleanupLoginTask(task);
+    });
+    installer.on("close", (code) => {
+      if (activeLogins.get(provider) !== task) return;
+      task.child = null;
+      if (code === 0 && which(spec.cmd)) {
+        task.progress = 58;
+        task.message = `${spec.name} 官方组件准备完成，正在拉起登录授权…`;
+        launchAuth();
+      } else {
+        task.phase = "error";
+        task.error = `官方组件下载未完成（退出码 ${code}），请检查网络后点重试。${errTail ? `（${errTail.trim().split("\n").slice(-1)[0]}）` : ""}`;
+        task.message = task.error;
+        cleanupLoginTask(task);
+      }
+    });
+  }
+
+  return publicLoginState(task, provider);
+}
+
+export function getAccountLoginStatus(provider) {
+  const spec = LOGIN_SPECS[provider];
+  if (!spec) throw new Error(`不支持查询该渠道：${provider}`);
+  const task = activeLogins.get(provider);
+  if (task && task.phase === "authorizing" && which(spec.cmd) && hasCredentialFiles(spec)) {
+    task.phase = "done";
+    task.progress = 100;
+    task.message = `${spec.name} 登录成功！`;
+    cleanupLoginTask(task);
+  }
+  return publicLoginState(task, provider);
+}
+
+export function cancelAccountLogin(provider) {
+  const task = activeLogins.get(provider);
+  if (task) {
+    cleanupLoginTask(task);
+    activeLogins.delete(provider);
+  }
+  return { ok: true, provider };
+}
+
+/** 扫描本机免填 API Key 可用的 AI 大脑：4 主卡（WorkBuddy / 通义千问 / Kimi / Magpie）+ 折叠高级（Codex / Claude / Ollama） */
 export async function detectLocalBrains(settings = {}) {
   const [magpie, ollama] = await Promise.all([probeMagpieQuick(), probeOllamaQuick()]);
   const hasCodebuddy = Boolean(which("codebuddy"));
+  const cbLoggedIn = hasCodebuddy && hasCredentialFiles(LOGIN_SPECS.codebuddy);
+  const hasQwen = Boolean(which("qwen"));
+  const qwenLoggedIn = hasQwen && hasCredentialFiles(LOGIN_SPECS.qwen);
+  const hasKimi = Boolean(which("kimi"));
+  const kimiLoggedIn = hasKimi && hasCredentialFiles(LOGIN_SPECS.kimi);
   const hasCodex = Boolean(which("codex"));
   const hasClaude = Boolean(which("claude"));
+
   const mode = settings.aiMode || "auto";
   const apiBase = String(settings.apiBase || "").trim();
   const usingMagpie = (mode === "api" || mode === "auto") && apiBase.startsWith(MAGPIE_BASE);
+  const cliModel = String(settings.cliModel || "").trim();
+  const cbModels = readCodebuddyModels();
 
   return [
     {
+      id: "codebuddy",
+      group: "main",
+      recommended: true,
+      authSupported: true,
+      loginMethod: "微信扫码登录",
+      name: "腾讯 WorkBuddy",
+      ico: "微",
+      icoClass: "wx",
+      installed: hasCodebuddy,
+      loggedIn: cbLoggedIn,
+      ready: hasCodebuddy,
+      active: mode === "codebuddy",
+      activeModel: mode === "codebuddy" ? cliModel || cbModels[0] : "",
+      sub: cbLoggedIn
+        ? `微信已授权 · 共享 WorkBuddy 同号额度${mode === "codebuddy" && cliModel ? ` · ${cliModel}` : ""}`
+        : hasCodebuddy
+          ? "官方组件已就绪，点按钮微信扫码即连通 WorkBuddy 额度"
+          : "微信扫一下，直接复用你 WorkBuddy 的免费/会员额度与内置模型",
+      models: cbModels,
+      installPrompt:
+        "请帮我在本机运行 npm install -g @tencent-ai/codebuddy-code 安装腾讯 WorkBuddy 同生态官方组件，装完后运行 codebuddy 引导我微信扫码登录。",
+    },
+    {
+      id: "qwen",
+      group: "main",
+      authSupported: true,
+      loginMethod: "网页扫码登录",
+      name: "通义千问 Qwen",
+      ico: "千",
+      icoClass: "qw",
+      installed: hasQwen,
+      loggedIn: qwenLoggedIn,
+      ready: hasQwen,
+      active: mode === "qwen",
+      activeModel: mode === "qwen" ? cliModel || LOGIN_SPECS.qwen.defaultModels[0] : "",
+      sub: qwenLoggedIn
+        ? "网页授权已连通 · 官方免费/套餐额度"
+        : hasQwen
+          ? "官方组件已就绪，点按钮跳转阿里云官方页授权登录"
+          : "自动跳转阿里云官方页扫码或短信验证登录，免填密钥",
+      models: LOGIN_SPECS.qwen.defaultModels,
+      installPrompt:
+        "请帮我在本机运行 npm install -g @qwen-code/qwen-code@latest 安装通义千问官方组件，装完后运行 qwen 完成 Qwen OAuth 网页授权。",
+    },
+    {
+      id: "kimi",
+      group: "main",
+      authSupported: true,
+      loginMethod: "网页授权登录",
+      name: "月之暗面 Kimi",
+      ico: "K",
+      icoClass: "km",
+      installed: hasKimi,
+      loggedIn: kimiLoggedIn,
+      ready: hasKimi,
+      active: mode === "kimi",
+      activeModel: mode === "kimi" ? cliModel || LOGIN_SPECS.kimi.defaultModels[0] : "",
+      sub: kimiLoggedIn
+        ? "官方授权已连通 · 支持长评论批处理"
+        : hasKimi
+          ? "官方组件已就绪，点按钮跳转 Kimi 官方页登录"
+          : "自动跳转 Kimi 官方页登录授权，免填密钥直接使用",
+      models: LOGIN_SPECS.kimi.defaultModels,
+      installPrompt:
+        "请帮我在本机运行 npm install -g @moonshot-ai/kimi-code 安装 Kimi 官方组件，装完后运行 kimi login 完成网页登录。",
+    },
+    {
       id: "magpie",
+      group: "main",
+      authSupported: false,
+      loginMethod: "检测网关",
       name: "Magpie 本机网关",
       ico: "MP",
-      icoClass: "ag",
+      icoClass: "mp",
+      installed: magpie.ok,
+      loggedIn: magpie.ok,
       ready: magpie.ok,
       active: usingMagpie && magpie.ok,
+      activeModel: usingMagpie ? settings.apiModel || "" : "",
       sub: magpie.ok
         ? `已连上（${magpie.models.length} 个模型）${settings.apiModel ? ` · ${settings.apiModel}` : ""}`
         : "本机未运行 Magpie（127.0.0.1:3425）",
@@ -309,41 +688,44 @@ export async function detectLocalBrains(settings = {}) {
       installPrompt: "",
     },
     {
-      id: "codebuddy",
-      name: "腾讯 CodeBuddy（微信扫码）",
-      ico: "腾",
-      icoClass: "cb",
-      ready: hasCodebuddy,
-      active: mode === "codebuddy",
-      sub: hasCodebuddy ? "本机已装，微信扫码即可免费用（WorkBuddy 同生态）" : "WorkBuddy 同生态官方命令行 · 微信扫码免费用",
-      installPrompt:
-        "请帮我在本机运行 npm install -g @tencent-ai/codebuddy-code 安装腾讯 CodeBuddy CLI，装完后运行 codebuddy 引导我用微信扫码登录。",
-    },
-    {
       id: "codex",
+      group: "advanced",
+      authSupported: false,
       name: "Codex 命令行",
       ico: "CX",
       icoClass: "cx",
+      installed: hasCodex,
+      loggedIn: hasCodex,
       ready: hasCodex,
       active: mode === "codex",
-      sub: hasCodex ? "本机已安装，免填 API Key" : "未检测到 codex 命令",
+      sub: hasCodex ? "本机已安装，开发者免填 API Key" : "未检测到 codex 命令",
+      models: [],
       installPrompt: "请帮我检查并安装 Codex CLI（npm install -g @openai/codex），装好后告诉我如何登录。",
     },
     {
       id: "claude",
+      group: "advanced",
+      authSupported: false,
       name: "Claude Code 命令行",
       ico: "CC",
       icoClass: "cc",
+      installed: hasClaude,
+      loggedIn: hasClaude,
       ready: hasClaude,
       active: mode === "claude",
-      sub: hasClaude ? "本机已安装，免填 API Key" : "未检测到 claude 命令",
+      sub: hasClaude ? "本机已安装，开发者免填 API Key" : "未检测到 claude 命令",
+      models: [],
       installPrompt: "请帮我安装 Claude Code CLI（npm install -g @anthropic-ai/claude-code），装好后引导我完成登录。",
     },
     {
       id: "ollama",
+      group: "advanced",
+      authSupported: false,
       name: "Ollama 本地免费模型",
       ico: "OL",
       icoClass: "ol",
+      installed: ollama.ok,
+      loggedIn: ollama.ok && ollama.models.length > 0,
       ready: ollama.ok && ollama.models.length > 0,
       active: mode === "ollama",
       sub: ollama.ok

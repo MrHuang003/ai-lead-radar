@@ -76,7 +76,15 @@ import {
   describeCommentFilters,
 } from "./src/engine/collect-filters.mjs";
 import { normalizeProfiles, profilesFromSettings, profileDraft, placesFor } from "./src/engine/search-plan.mjs";
-import { detectMcpClients, installMcpClient, buildUnifiedMcpPrompt, detectLocalBrains } from "./src/engine/agent-connect.mjs";
+import {
+  detectMcpClients,
+  installMcpClient,
+  buildUnifiedMcpPrompt,
+  detectLocalBrains,
+  startAccountLogin,
+  getAccountLoginStatus,
+  cancelAccountLogin,
+} from "./src/engine/agent-connect.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -921,6 +929,32 @@ app.post("/api/agents/mcp/connect", (req, res) => {
   }
 });
 
+app.post("/api/agents/login/start", (req, res) => {
+  const provider = String(req.body?.provider || "").trim();
+  if (!provider) return res.status(400).json({ error: "请指定要登录的 AI 账号。" });
+  try {
+    res.json(startAccountLogin(provider));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.get("/api/agents/login/status", (req, res) => {
+  const provider = String(req.query?.provider || "").trim();
+  if (!provider) return res.status(400).json({ error: "请指定要查询的 AI 账号。" });
+  try {
+    res.json(getAccountLoginStatus(provider));
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+app.post("/api/agents/login/cancel", (req, res) => {
+  const provider = String(req.body?.provider || "").trim();
+  if (!provider) return res.status(400).json({ error: "请指定要取消的 AI 账号。" });
+  res.json(cancelAccountLogin(provider));
+});
+
 app.post("/api/settings", (req, res) => {
   const body = req.body || {};
   const curSettings = getSettings();
@@ -932,6 +966,7 @@ app.post("/api/settings", (req, res) => {
     "apiBase",
     "apiKey",
     "apiModel",
+    "cliModel",
     "ollamaModel",
     "webhookUrl",
     "webhookType",
@@ -961,7 +996,7 @@ app.post("/api/settings", (req, res) => {
   if (patch.webhookType && !["auto", "feishu", "wecom", "dingtalk"].includes(patch.webhookType)) {
     return res.status(400).json({ error: "群机器人类型不对。" });
   }
-  if (body.aiMode && !["auto", "codebuddy", "claude", "codex", "ollama", "api", "rules"].includes(body.aiMode)) {
+  if (body.aiMode && !["auto", "codebuddy", "qwen", "kimi", "claude", "codex", "ollama", "api", "rules"].includes(body.aiMode)) {
     return res.status(400).json({ error: "AI 模式不对。" });
   }
   const DEFAULT_SEND_NUMS = { dailyLimit: 20, delayMin: 30, delayMax: 90 };

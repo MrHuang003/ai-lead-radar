@@ -1178,7 +1178,8 @@ const AiChat = (() => {
       .join(" ");
   }
   const modelChannel = (id) => (String(id).includes("/") ? String(id).split("/")[0] : "");
-  const apiMode = (s) => !["codebuddy", "codex", "claude", "ollama", "rules"].includes(s?.aiMode || "auto");
+  const CLI_MODEL_MODES = new Set(["codebuddy", "qwen", "kimi"]);
+  const apiMode = (s) => !["codebuddy", "qwen", "kimi", "codex", "claude", "ollama", "rules"].includes(s?.aiMode || "auto");
   let modelList = null;
 
   function syncModelName() {
@@ -1188,36 +1189,76 @@ const AiChat = (() => {
     const mode = s.aiMode || "auto";
     const name =
       mode === "codebuddy"
-        ? "CodeBuddy"
-        : mode === "ollama"
-          ? prettyModel(s.ollamaModel) || "Ollama"
-          : mode === "codex"
-            ? "Codex"
-            : mode === "claude"
-              ? "Claude"
-              : mode === "rules"
-                ? "关键词规则"
-                : prettyModel(s.apiModel) || "没选模型";
+        ? prettyModel(s.cliModel) || "WorkBuddy"
+        : mode === "qwen"
+          ? prettyModel(s.cliModel) || "通义千问"
+          : mode === "kimi"
+            ? prettyModel(s.cliModel) || "Kimi"
+            : mode === "ollama"
+              ? prettyModel(s.ollamaModel) || "Ollama"
+              : mode === "codex"
+                ? "Codex"
+                : mode === "claude"
+                  ? "Claude"
+                  : mode === "rules"
+                    ? "关键词规则"
+                    : prettyModel(s.apiModel) || "没选模型";
     if (el.textContent !== name) el.textContent = name;
     const vd = $("#aiModelVd");
     if (vd && typeof modelVendor === "function") {
-      const [k, , t] = modelVendor(apiMode(s) ? s.apiModel || "" : mode);
+      const target = apiMode(s) ? s.apiModel || "" : CLI_MODEL_MODES.has(mode) ? s.cliModel || mode : mode;
+      const [k, , t] = modelVendor(target);
       vd.className = `vd ${k}`;
       vd.textContent = t;
     }
-    $("#aiModelBtn").title = apiMode(s) ? `对话用的模型：${s.apiModel || "没选"}（点开换）` : "现在走本机命令行，在设置「AI 与模型」里换";
+    $("#aiModelBtn").title =
+      apiMode(s) || CLI_MODEL_MODES.has(mode)
+        ? `对话用的模型：${apiMode(s) ? s.apiModel || "没选" : s.cliModel || name}（点开换）`
+        : "现在走本机命令行，在设置「AI 与模型」里换";
   }
 
   async function openModelMenu() {
     const menu = $("#aiModelMenu");
     const s = state.settings || {};
-    const cur = s.apiModel || "";
+    const mode = s.aiMode || "auto";
     const head = '<div class="ai-model-h">对话用的模型</div>';
-    const foot = '<button type="button" class="ai-model-more" data-more="1">挑客户打分的模型、接口地址在「设置 → AI 与模型」里改</button>';
+    const foot = '<button type="button" class="ai-model-more" data-more="1">切换 AI 账号、挑客户打分模型在「设置 → AI 与模型」里改</button>';
     menu.classList.remove("hidden");
     $("#aiModelBtn").setAttribute("aria-expanded", "true");
+    if (CLI_MODEL_MODES.has(mode)) {
+      let overview = state.agentsOverview;
+      if (!overview) {
+        menu.innerHTML = `${head}<div class="ai-model-tip">正在读取账号内置模型…</div>${foot}`;
+        try {
+          overview = await api("/api/agents/overview");
+          state.agentsOverview = overview;
+        } catch {
+          overview = null;
+        }
+      }
+      const brain = (overview?.brains || []).find((b) => b.id === mode);
+      const list = Array.isArray(brain?.models) ? brain.models : [];
+      const cur = s.cliModel || list[0] || "";
+      const chName = mode === "codebuddy" ? "WorkBuddy" : mode === "qwen" ? "通义千问" : "Kimi";
+      if (!list.length) {
+        menu.innerHTML = `${head}<div class="ai-model-tip">未读到 ${escapeHtml(chName)} 内置模型，请先在设置里扫码登录。</div>${foot}`;
+        return;
+      }
+      menu.innerHTML =
+        head +
+        `<div class="ai-model-list">${list
+          .map((m) => {
+            const [k, , t] = modelVendor(m);
+            return `<button type="button" role="option" class="ai-model-opt${m === cur ? " on" : ""}" aria-selected="${m === cur}" data-cli-model="${escapeHtml(m)}"><span class="vd ${k}" aria-hidden="true">${t}</span><span class="nm">${escapeHtml(prettyModel(m))}</span><small>${escapeHtml(chName)}</small></button>`;
+          })
+          .join("")}</div>` +
+        foot;
+      menu.querySelector(".ai-model-opt.on")?.scrollIntoView({ block: "nearest" });
+      return;
+    }
+    const cur = s.apiModel || "";
     if (!apiMode(s)) {
-      menu.innerHTML = `${head}<div class="ai-model-tip">现在走本机命令行（${escapeHtml(s.aiMode)}），不经过接口，这里换不了。</div>${foot}`;
+      menu.innerHTML = `${head}<div class="ai-model-tip">现在走本机命令行（${escapeHtml(mode)}），不经过接口，这里换不了。</div>${foot}`;
       return;
     }
     if (!modelList) {
@@ -1269,6 +1310,19 @@ const AiChat = (() => {
     }
   }
 
+  async function pickCliModel(m) {
+    closeModelMenu();
+    if (!m || m === state.settings?.cliModel) return;
+    try {
+      const { settings } = await api("/api/settings", { method: "POST", body: { cliModel: m } });
+      if (settings) state.settings = settings;
+      syncModelName();
+      toast(`已切换内置模型：${prettyModel(m)}`);
+    } catch (error) {
+      toast(`模型没换成：${error.message}`, "error");
+    }
+  }
+
   function bindModelMenu() {
     const btn = $("#aiModelBtn");
     const menu = $("#aiModelMenu");
@@ -1279,6 +1333,8 @@ const AiChat = (() => {
     });
     menu.addEventListener("click", (e) => {
       e.stopPropagation();
+      const cliOpt = e.target.closest("[data-cli-model]");
+      if (cliOpt) return pickCliModel(cliOpt.dataset.cliModel);
       const opt = e.target.closest("[data-model]");
       if (opt) return pickModel(opt.dataset.model);
       if (e.target.closest("[data-more]")) {
