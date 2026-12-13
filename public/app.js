@@ -3557,16 +3557,15 @@ function renderAgentsOverview() {
         const models = Array.isArray(b.models) ? b.models : [];
         let footLeft = '<span class="login-foot-tip">登录后自动拉取内置模型，左下角随时切换</span>';
         if (connected && models.length) {
-          const curModel = b.activeModel || (b.id === "magpie" ? state.settings?.apiModel : "");
-          const topModels = curModel && models.includes(curModel)
-            ? [curModel, ...models.filter((m) => m !== curModel)].slice(0, 3)
-            : models.slice(0, 3);
-          footLeft = topModels
-            .map((m) => {
-              const isOn = b.active && m === curModel;
-              return `<button type="button" class="model-pill${isOn ? " on" : ""}" data-brain-model="${escapeHtml(b.id)}|${escapeHtml(m)}" title="${escapeHtml(m)}">${escapeHtml(shortModelLabel(m))}</button>`;
-            })
-            .join("");
+          const curModel = b.activeModel || (b.id === "magpie" ? state.settings?.apiModel : "") || models[0];
+          const primaryModel = models.includes(curModel) ? curModel : models[0];
+          const isOn = b.active && primaryModel === curModel;
+          const curPill = `<button type="button" class="model-pill${isOn ? " on" : ""}" data-brain-model="${escapeHtml(b.id)}|${escapeHtml(primaryModel)}" title="${escapeHtml(primaryModel)}">${escapeHtml(shortModelLabel(primaryModel))}</button>`;
+          const moreBtn =
+            models.length > 1
+              ? `<button type="button" class="model-pill model-more-btn" data-brain-more="${escapeHtml(b.id)}" aria-haspopup="listbox" aria-expanded="false">全部 ${models.length} 个<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6L6 7.6L9 4.6"/></svg></button>`
+              : "";
+          footLeft = curPill + moreBtn;
         } else if (b.id === "magpie" && !b.ready) {
           footLeft = '<span class="login-foot-tip">启动本机 Magpie 后点右侧「检测网关」即连</span>';
         }
@@ -3741,6 +3740,112 @@ async function copyTextWithFeedback(text, label) {
   }
 }
 
+let brainPopState = { brainId: "", trigger: null };
+
+function closeBrainModelPop() {
+  const pop = $("#brainModelPop");
+  if (pop) pop.classList.add("hidden");
+  if (brainPopState.trigger) brainPopState.trigger.setAttribute("aria-expanded", "false");
+  brainPopState = { brainId: "", trigger: null };
+}
+
+function renderBrainModelPopList(query = "") {
+  const listEl = $("#brainModelPopList");
+  if (!listEl || !brainPopState.brainId) return;
+  const brain = (state.agentsOverview?.brains || []).find((b) => b.id === brainPopState.brainId);
+  const all = Array.isArray(brain?.models) ? brain.models : [];
+  const q = String(query || "").trim().toLowerCase();
+  const cur =
+    brainPopState.brainId === "magpie"
+      ? state.settings?.apiModel || ""
+      : state.settings?.aiMode === brainPopState.brainId
+        ? state.settings?.cliModel || all[0] || ""
+        : "";
+  const order = typeof VENDOR_ORDER !== "undefined" ? VENDOR_ORDER : [];
+  const filtered = all
+    .filter((m) => !q || m.toLowerCase().includes(q) || (typeof modelVendor === "function" && modelVendor(m)[1].toLowerCase().includes(q)))
+    .sort((a, b) => {
+      if (typeof modelVendor !== "function") return a.localeCompare(b);
+      const va = order.indexOf(modelVendor(a)[1]);
+      const vb = order.indexOf(modelVendor(b)[1]);
+      return va - vb || a.localeCompare(b);
+    });
+  if (!filtered.length) {
+    listEl.innerHTML = '<div class="brain-model-pop-empty">没有匹配的模型</div>';
+    return;
+  }
+  listEl.innerHTML = filtered
+    .map((m) => {
+      const [k, , t] = typeof modelVendor === "function" ? modelVendor(m) : ["fx", "其他", "模"];
+      const ch = m.includes("/") ? m.split("/")[0] : brain?.name || "";
+      const label = m.split("/").pop().replace(/-(max|latest|preview)$/i, "").replace(/[-_]+/g, " ");
+      const on = m === cur;
+      return `<button type="button" role="option" class="ai-model-opt${on ? " on" : ""}" aria-selected="${on}" data-pop-model="${escapeHtml(brainPopState.brainId)}|${escapeHtml(m)}"><span class="vd ${k}" aria-hidden="true">${t}</span><span class="nm" title="${escapeHtml(m)}">${escapeHtml(label)}</span><small>${escapeHtml(ch)}</small></button>`;
+    })
+    .join("");
+  listEl.querySelector(".ai-model-opt.on")?.scrollIntoView({ block: "nearest" });
+}
+
+function openBrainModelPop(brainId, trigger) {
+  const pop = $("#brainModelPop");
+  const search = $("#brainModelSearch");
+  if (!pop || !trigger) return;
+  if (!pop.classList.contains("hidden") && brainPopState.brainId === brainId) {
+    closeBrainModelPop();
+    return;
+  }
+  closeBrainModelPop();
+  brainPopState = { brainId, trigger };
+  trigger.setAttribute("aria-expanded", "true");
+  if (search) search.value = "";
+  renderBrainModelPopList("");
+  const listEl = $("#brainModelPopList");
+  if (listEl) listEl.style.maxHeight = "270px";
+  pop.classList.remove("hidden");
+
+  const r = trigger.getBoundingClientRect();
+  const pw = pop.offsetWidth || 286;
+  const spaceBelow = window.innerHeight - r.bottom - 14;
+  const spaceAbove = r.top - 14;
+  const left = Math.max(12, Math.min(r.left, window.innerWidth - pw - 12));
+  if (spaceBelow >= 210 || spaceBelow >= spaceAbove) {
+    if (listEl) listEl.style.maxHeight = `${Math.max(140, Math.min(270, Math.floor(spaceBelow - 56)))}px`;
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(r.bottom + 6)}px`;
+  } else {
+    if (listEl) listEl.style.maxHeight = `${Math.max(140, Math.min(270, Math.floor(spaceAbove - 56)))}px`;
+    const ph = pop.offsetHeight || 260;
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.max(12, Math.round(r.top - ph - 6))}px`;
+  }
+  setTimeout(() => search?.focus(), 20);
+}
+
+async function selectBrainModel(id, model) {
+  if (!id || !model) return;
+  closeBrainModelPop();
+  try {
+    const body =
+      id === "magpie"
+        ? { aiMode: "auto", apiBase: "http://127.0.0.1:3425/v1", apiModel: model }
+        : { aiMode: id, cliModel: model };
+    const { settings } = await api("/api/settings", { method: "POST", body });
+    if (settings) state.settings = settings;
+    if (id === "magpie" && $("#setApiModel")) $("#setApiModel").value = model;
+    const sel = $("#setAiMode");
+    if (sel) {
+      sel.value = body.aiMode;
+      syncSelectLabel(sel);
+    }
+    window.onSettingsChanged?.();
+    updateStatusBar();
+    await loadAgentsOverview();
+    toast(`已切换模型：${model.split("/").pop()}`);
+  } catch (error) {
+    toast(`切换模型失败：${error.message}`, "error");
+  }
+}
+
 function bindAgentsHub() {
   $("#refreshAgentsBtn")?.addEventListener("click", () => loadAgentsOverview({ manual: true }));
   $("#copyUnifiedMcpBtn")?.addEventListener("click", async () => {
@@ -3777,34 +3882,22 @@ function bindAgentsHub() {
     }
   });
   const handleBrainGridClick = async (event) => {
+    const moreBtn = event.target.closest("[data-brain-more]");
+    if (moreBtn) {
+      event.stopPropagation();
+      openBrainModelPop(moreBtn.dataset.brainMore, moreBtn);
+      return;
+    }
     const loginBtn = event.target.closest("[data-brain-login]");
     if (loginBtn) {
+      closeBrainModelPop();
       await openAiLoginModal(loginBtn.dataset.brainLogin);
       return;
     }
     const modelBtn = event.target.closest("[data-brain-model]");
     if (modelBtn) {
       const [id, model] = String(modelBtn.dataset.brainModel || "").split("|");
-      if (!id || !model) return;
-      try {
-        const body = id === "magpie"
-          ? { aiMode: "auto", apiBase: "http://127.0.0.1:3425/v1", apiModel: model }
-          : { aiMode: id, cliModel: model };
-        const { settings } = await api("/api/settings", { method: "POST", body });
-        if (settings) state.settings = settings;
-        if (id === "magpie" && $("#setApiModel")) $("#setApiModel").value = model;
-        const sel = $("#setAiMode");
-        if (sel) {
-          sel.value = body.aiMode;
-          syncSelectLabel(sel);
-        }
-        window.onSettingsChanged?.();
-        updateStatusBar();
-        await loadAgentsOverview();
-        toast(`已切换模型：${model.split("/").pop()}`);
-      } catch (error) {
-        toast(`切换模型失败：${error.message}`, "error");
-      }
+      await selectBrainModel(id, model);
       return;
     }
     const probeBtn = event.target.closest("[data-brain-probe]");
@@ -3842,6 +3935,28 @@ function bindAgentsHub() {
   };
   $("#localBrainsGrid")?.addEventListener("click", handleBrainGridClick);
   $("#advancedBrainsGrid")?.addEventListener("click", handleBrainGridClick);
+  $("#brainModelSearch")?.addEventListener("input", (e) => renderBrainModelPopList(e.target.value));
+  $("#brainModelPopList")?.addEventListener("click", async (e) => {
+    const opt = e.target.closest("[data-pop-model]");
+    if (!opt) return;
+    const [id, model] = String(opt.dataset.popModel || "").split("|");
+    await selectBrainModel(id, model);
+  });
+  $("#brainModelPop")?.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", (e) => {
+    if (!$("#brainModelPop")?.classList.contains("hidden") && !e.target.closest("#brainModelPop") && !e.target.closest("[data-brain-more]")) {
+      closeBrainModelPop();
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("#brainModelPop")?.classList.contains("hidden")) {
+      e.stopPropagation();
+      closeBrainModelPop();
+    }
+  }, true);
+  $(".settings-panels")?.addEventListener("scroll", () => {
+    if (!$("#brainModelPop")?.classList.contains("hidden")) closeBrainModelPop();
+  });
   $("#aiLoginModal")?.addEventListener("click", (event) => {
     if (event.target.closest("[data-close-ailogin]")) closeAiLoginModal({ cancelBackend: true });
   });

@@ -263,10 +263,8 @@ async function probeMagpieQuick() {
     const resp = await fetch(`${MAGPIE_BASE}/v1/models`, { signal: AbortSignal.timeout(2200) });
     if (!resp.ok) return { ok: false, models: [] };
     const json = await resp.json().catch(() => null);
-    const models = (json?.data || [])
-      .map((m) => m?.id)
-      .filter((id) => typeof id === "string" && (/^(trae-cn|codearts|workbuddy|codex)\//.test(id) || /^group\//.test(id)))
-      .sort();
+    const list = Array.isArray(json?.data) ? json.data : Array.isArray(json?.models) ? json.models : [];
+    const models = [...new Set(list.map((m) => (typeof m === "string" ? m : m?.id || m?.name)).filter(Boolean).map(String))].sort();
     return { ok: true, models };
   } catch {
     return { ok: false, models: [] };

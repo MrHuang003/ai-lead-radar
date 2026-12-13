@@ -1134,6 +1134,13 @@
       </div>
     </div>
 
+    <div class="brain-model-pop hidden" id="brainModelPop" role="listbox" aria-label="选择内置模型">
+      <div class="brain-model-pop-head">
+        <input class="sb-search" id="brainModelSearch" type="text" placeholder="搜模型，如 deepseek / glm / 豆包" autocomplete="off" spellcheck="false" />
+      </div>
+      <div class="brain-model-pop-list" id="brainModelPopList"></div>
+    </div>
+
     <div class="toast hidden" id="toast"></div>
     <div class="undo-toast hidden" id="undoToast" role="status"><span id="undoText"></span><button type="button" id="undoBtn">撤销</button></div>
     <script src="/appearance.js"></script>

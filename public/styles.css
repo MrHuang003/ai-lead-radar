@@ -4702,6 +4702,33 @@ html.theme-dark .undo-toast button { color: var(--accent); }
   color: var(--accent);
   font-weight: 600;
 }
+.model-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: none;
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--m-line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+}
+.model-more-btn svg { transition: transform .18s ease; }
+.model-more-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+.brain-model-pop {
+  position: fixed;
+  z-index: 260;
+  width: 286px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, .22), 0 0 0 .5px var(--m-line);
+  animation: aiModelPop .18s var(--ease-out);
+}
+.brain-model-pop.hidden { display: none; }
+.brain-model-pop-head { padding: 2px 2px 6px; }
+.brain-model-pop-head .sb-search { width: 100%; box-sizing: border-box; }
+.brain-model-pop-list { max-height: 270px; overflow-y: auto; scrollbar-width: thin; }
+.brain-model-pop-empty { padding: 14px 8px; text-align: center; font-size: 12px; color: var(--t3); }
 .ag-tag.rec {
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   color: var(--accent);
