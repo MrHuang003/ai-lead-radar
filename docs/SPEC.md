@@ -421,6 +421,15 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - `POST /api/trash/restore`：body `{ undo }`，把这次删掉的作品和评论原样插回。撤销凭证只存在内存里，10 分钟后失效，重启服务也会失效。
 - 前端（2026-12-12 方案 A）：评论池每页 50 条、作品库每页 50 个（走 `/api/works?limit=&offset=`）、客户库每页 20 个（接口仍一次返回全部，前端分页，「今天先发」按全部客户算）。三处工具条都吸在顶栏下面，右边放「1–50 / 513 ‹ ›」，表格底下另有完整页码；勾选后工具条原地变成「已选 N · 全选这一页 · 删除」，每行右边悬停出小垃圾桶删单条。
 
+### 5.8 苹果 1:1 外观体系、统一收展动效与设置页重排（2026-12-13）
+
+- **独立外观引擎（`public/appearance.js`）**：按《苹果极简风 UI 与交互动效 1 比 1 复刻规范》落地，全部偏好写入 `localStorage["aiLeadAppearance"]`（同时缓存解析后的 CSS 变量，由 `index.html` `<head>` 内联脚本在首屏绘制前同步注入，彻底防闪白），并保持 `localStorage["aiLeadTheme"]` 向后兼容：
+  - **18 套主题**：6 套浅色（`cloud` / `green` / `paper` / `iris` / `sea` / `teal`）× 3 档护眼亮度（`standard` / `soft` / `eye` 默认）＋ 12 套暗夜莫兰迪（`deep` / `soft` × 6 种低饱和哑光点缀）；切换走 `document.startViewTransition` 520ms 圆形扩散。
+  - **4 档 macOS 毛玻璃材质**：`solid` / `soft` / `standard`（默认）/ `vivid`，联动三色主题径向光斑（`.glow`）与顶部镜面高光细边。
+  - **7 档焦点胶囊微动效**（`none` / `rim` 默认 / `pulse` / `sheen` / `edge` / `aurora` / `breath`）与 **5 档全站字体大小**（`compact 92%` ～ `xlarge 118%`，仅作用于内容层，不缩放 `100vh` 外壳）。
+- **右侧 AI 栏统一 320ms 收展动画**：废除 `display: none` 硬切；宽屏（`>= 1281px`）始终维持三栏网格，在 `.app` 上定义 `--chat-slot-w: calc(var(--chat-w, 350px) + 10px)`（收起态 `0px`），避免挂在 `:root` 导致拖宽后的 `--chat-w` 失效；展开静息态内部容器 `min-width: 0; width: 100%` 防 `zoom` 与拖宽裁切发送键，仅在 `.ai-moving` / `.ai-collapsed` 320ms 过渡期按 `calc(var(--chat-w) / var(--ui-zoom))` 锁宽并暂关毛玻璃保 60fps；半屏/窄屏（`<= 1280px`）采用与左侧抽屉镜像的 `translate3d` 抽屉滑入滑出；中缝抓手支持双击还原 `350px`。
+- **设置页重组**：新增「界面外观」专页（并接入 `Ctrl+K` Spotlight）；「AI 与模型」固定为 **「① AI 模型接入（本工作台对话、挑客、写稿）」在上（含高级 API 与多模型打分）**、**「② MCP 接入（让外部智能体调用本工作台）」在下（直白标明 MCP，含复制 MCP 指令、一键写 MCP 与手工 JSON/TOML/CLI 折叠区）**；切换设置页签自动将 `.settings-panels.scrollTop` 归零。
+
 ## 六、AI 分片并发筛选流水线规范
 
 - AI 链路顺序（2026-12-12）：`aiMode=auto` 且填了 `apiBase` 时，挑客户（`runAi`）、拆爆款仿写（`src/engine/viral.mjs`）、对话（`runChat`）都先走接口（默认本机 Magpie，用 `apiModel`），不通再按 codex → claude（→ rules）退；没填 `apiBase` 仍先试命令行。
@@ -454,16 +463,18 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 ---
 
-## 八、MCP Server 工具契约（v1.1）
+## 八、MCP Server 工具契约（v1.2 · 9 个工具）
 
-对外暴露标准 Model Context Protocol（stdio 传输）服务，供 Claude Code / Codex / Cursor 等 AI 代理直接编排工作台：
+对外暴露标准 Model Context Protocol（stdio 传输）服务，供 WorkBuddy / Codex / Antigravity / Trae / Claude Code / Cursor 等 AI 代理直接编排工作台（支持用外部智能体自带大模型完成零 Key 挑客闭环）：
 
 | 工具名 | 用途 | 关键入参 | 返回摘要 |
 | --- | --- | --- | --- |
 | `radar_get_status` | 查看工作台存储统计与适配器状态 | 无 | 作品/评论/线索总数、适配器列表与业务配置 |
 | `radar_search_works` | 按关键词采集作品入库 | `platform`, `keyword`, `limit`，可选 `publishDays`, `sortType`, `contentType`, `minComments` | 新增作品数与作品 ID 列表 |
 | `radar_collect_comments` | 采集指定作品的评论 | `workIds[]`, `limitPerWork`，可选 `sinceDays`, `locations`, `includeWords`, `excludeWords` | 新增评论数与跳过重复数 |
-| `radar_score_comments` | 触发 AI 分片筛选 | `workIds[]` 或 `allPending` | 扫描条数、新增高/中意向客户数 |
+| `radar_fetch_pending_comments` | 零 Key 挑客第 1 步：黑名单过滤后拉待筛评论与业务设定给外部智能体自判 | `workIds[]`（可选）, `limit`（5–120）, `sinceDays`（可选） | 业务介绍、过滤噪音数与精简待判评论列表 |
+| `radar_save_scored_leads` | 零 Key 挑客第 2 步：按 `commentId` 回填并将外部智能体挑出的客户与草稿写入「待你确认」 | `leads[]`, `scannedCommentIds[]`, `provider`（可选） | 写入客户数与标记已阅评论数 |
+| `radar_score_comments` | 触发后端 AI 分片筛选 | `workIds[]` 或 `allPending` | 扫描条数、新增高/中意向客户数 |
 | `radar_list_leads` | 查询本地线索池 | `intentLevel`, `status`, `keyword`, `limit` | 结构化线索列表（含草稿与主页链接） |
 | `radar_prepare_outreach` | 把挑好的客户和草稿送进工作台「待你确认」（`status = review`），不发送任何消息 | `leadIds[]`, `drafts{}`（可选） | 送达条数、跳过原因 |
 | `radar_notify_leads` | 将指定线索推至群机器人或飞书表 | `leadIds[]`, `channel` | 推送成功/跳过统计 |

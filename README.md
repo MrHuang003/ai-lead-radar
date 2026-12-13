@@ -30,7 +30,8 @@
 
 - **本地优先，数据不出本机**：所有评论、线索与配置均保存在本地 `data/` 目录（默认已被 `.gitignore` 忽略），不上传云端。
 - **插件化数据源架构**：通过统一适配器契约接入合规本地浏览器工具（抖音 `shuadouyin` / 小红书 `xiaohongshu-mcp`）、TikHub 免登录通道及通用 CSV 评论表格导入（见 [docs/SPEC.md](./docs/SPEC.md)）。
-- **四级 AI 兜底链**：`auto` 模式下配置了接口地址（默认兼容本机 Magpie）时先走 OpenAI 兼容接口，不通自动降级 `codex` CLI → `claude` CLI → 关键词规则，并提供「复制给 AI」一键导出。
+- **双向免 Key 智能体与多级 AI 兜底**：工作台内支持 Magpie、腾讯 CodeBuddy CLI（微信扫码）、Codex CLI、Claude CLI、本机 Ollama、自定义 API（支持多模型共同打分）及关键词规则自动兜底；对外内置 9 工具标准 MCP Server，在「账号与设置 → AI 与模型 → ② MCP 接入」可一键写入 WorkBuddy / Codex / Antigravity / Trae / Claude Code / Cursor 配置，实现用外部智能体自带大模型零 Key 挑客写稿。
+- **苹果极简风与 4 档 macOS 毛玻璃**：内置 18 套护眼主题（6 浅色 × 3 档护眼亮度＋12 套暗夜莫兰迪）、4 档毛玻璃与联动光斑、7 档焦点微动效、5 档字号缩放及左右侧栏 320ms 统一收展动效（见「账号与设置 → 界面外观」）。
 - **人在回路安全护栏**：默认演练模式、人工逐条改稿确认、30–90 秒随机间隔、单号每日上限 20 条与异常熔断。
 - **爆款结构拆解**：提取标题套路、开头钩子与评论区高频痛点，生成只学结构不抄原文的创作模板。
 
@@ -65,10 +66,11 @@ claude mcp add ai-lead-radar --scope user -- \
 
 MCP 能搜作品、采评论、挑客户、把稿子送进「待你确认」，但不能发送。扫码登录和确认发送都要回工作台网页做。其他客户端写法见 [docs/MCP接入指南.md](./docs/MCP接入指南.md)。
 
-### 语法自检
+### 语法自检与单元测试
 
 ```bash
 npm run check
+npm test
 ```
 
 ---

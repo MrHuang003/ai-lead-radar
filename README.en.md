@@ -32,7 +32,8 @@ Advanced: to call the workbench from your own AI client, add it as an MCP server
 
 - **Local-First Privacy**: All comments, leads, and settings stay on your machine under `data/` (ignored by `.gitignore`).
 - **Pluggable Adapter Architecture**: Standard adapter interface for compliant local browser tools (currently `shuadouyin` / `dy`) and generic CSV/Excel imports (see [docs/SPEC.md](./docs/SPEC.md)).
-- **4-Tier AI Fallback**: In `auto` mode, uses your configured OpenAI-compatible API first (e.g., local Magpie), then automatically falls back across `codex` CLI → `claude` CLI → keyword rules, with one-click prompt copy.
+- **Bidirectional Zero-Key Agent Hub & Multi-Tier AI Fallback**: Automatically detects and switches between local zero-key brains (Magpie, Tencent CodeBuddy CLI, Codex CLI, Claude CLI, Ollama), custom OpenAI-compatible APIs (with multi-model consensus scoring), and local keyword rules; ships a 9-tool stdio MCP server with one-click MCP setup for WorkBuddy, Codex, Antigravity, Trae, Claude Code, and Cursor.
+- **Apple Minimalist UI & 4-Level Liquid Glass**: 18 eye-care themes (6 light × 3 brightness tones + 12 dark Morandi palettes), 4-level macOS frosted glass with theme-linked ambient orbs, 7 focus micro-animations, 5 font-size presets, and unified 320ms sidebar/AI-drawer collapse animations.
 - **Human-in-the-Loop Guardrails**: Default dry-run mode, manual draft review, 30–90s randomized delay, daily quota cap (default 20/day), and circuit breaker on rate limits.
 - **Viral Breakdown**: Extracts title patterns, opening hooks, and audience pain points into reusable templates.
 
@@ -54,10 +55,11 @@ npm start
 
 Open `http://127.0.0.1:4173` in your browser.
 
-### Syntax Check
+### Syntax Check & Unit Tests
 
 ```bash
 npm run check
+npm test
 ```
 
 ---
