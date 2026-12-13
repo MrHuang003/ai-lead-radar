@@ -4081,7 +4081,7 @@ html.theme-dark .vd.km { background: #48484a; }
 /* ============================================================
    第十轮：AI 对话框（去掉三档；输入框照金的AI助理：上面打字，下面左 +、右发送 / 打断）
    ============================================================ */
-.ai-head { display: grid; grid-template-columns: 72px minmax(0, 1fr) 72px; align-items: center; position: relative; }
+.ai-head { display: grid; grid-template-columns: 72px minmax(0, 1fr) 72px; align-items: center; position: relative; z-index: 20; overflow: visible; }
 .ai-head #aiCollapseBtn { justify-self: start; }
 .ai-head-title { justify-content: center; gap: 6px; min-width: 0; }
 .ai-head-title small { font-size: 11.5px; font-weight: 400; color: var(--t3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 130px; }
@@ -4089,7 +4089,7 @@ html.theme-dark .vd.km { background: #48484a; }
 .ai-head-acts { justify-self: end; display: flex; gap: 2px; transition: opacity .18s ease .16s; }
 .ai-head-acts .icon-btn { width: 32px; height: 32px; color: var(--t2); }
 .ai-head-acts .icon-btn.on { color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
-.ai-panel.collapsed .ai-head { display: flex; }
+.ai-panel.collapsed .ai-head { display: flex; overflow: hidden; }
 .ai-panel.collapsed .ai-head-acts, .ai-panel.collapsed .ai-hist { opacity: 0; pointer-events: none; transition: opacity .09s ease; }
 .ai-panel.collapsed .ai-head-acts { position: absolute; }
 /* 历史会话 */
