@@ -552,6 +552,12 @@ export class SendQueueEngine {
       chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
       chat = this.findChatForLead(chats, lead);
       if (!chat) {
+        // 新建会话同步到列表偶发有延迟，等 1.5 秒复查一次再决定是否兜底回评论
+        await this.deps.sleep(1500);
+        chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
+        chat = this.findChatForLead(chats, lead);
+      }
+      if (!chat) {
         return this.fallbackReplyComment(item, lead, rt, "对方暂无法建立私信会话", account);
       }
     }

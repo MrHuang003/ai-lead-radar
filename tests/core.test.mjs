@@ -354,3 +354,57 @@ test("normalizeReasoningEffort and buildCompletionPayload pass reasoning_effort 
   assert.equal(buildCompletionPayload(base, { reasoningEffort: "medium" }).reasoning_effort, "medium");
   assert.equal(buildCompletionPayload(base, { reasoningEffort: "low" }).reasoning_effort, "low");
 });
+
+test("SendQueueEngine re-checks listChats after unconfirmed openProfileDm before falling back to comment reply", async () => {
+  resetMemoryDb();
+  upsertWorks([{ id: "douyin:v2", platform: "douyin", platformWorkId: "v2", title: "测试视频2", workUrl: "https://www.douyin.com/video/v2" }]);
+  upsertComments([{ id: "douyin:c2", workId: "douyin:v2", platform: "douyin", platformCommentId: "c2", authorName: "新客户", content: "请问怎么办理" }]);
+  const [lead] = addLeads([
+    {
+      id: "lead_dm_unconfirmed",
+      platform: "douyin",
+      nickname: "新客户",
+      secUid: "sec_new_dm",
+      commentId: "douyin:c2",
+      videoId: "v2",
+      comment: "请问怎么办理",
+      draft: "你好，我可以帮你测算一下方案",
+      score: 92,
+    },
+  ]);
+
+  let listCalls = 0;
+  let sentChatId = null;
+  let fallbackCalled = false;
+  const engine = new SendQueueEngine({
+    getSettings: () => ({ dailyLimit: 20, delayMin: 1, delayMax: 1, dryRun: false }),
+    pickAccount: () => ({ account: { id: "douyin:1", slot: 1, nickname: "主号" } }),
+    ensureDyBrowser: async () => {},
+    openProfile: async () => {},
+    followUser: async () => {},
+    openProfileDm: async () => ({ ok: true, unconfirmed: true }),
+    listChats: async () => {
+      listCalls += 1;
+      // 第1次（点私信前）无会话；第2次（刚点完）同步延迟；第3次（1.5s复查）已出现会话
+      return listCalls >= 3 ? [{ id: "secuid:sec_new_dm", name: "新客户" }] : [];
+    },
+    sendChat: async (chatId) => {
+      sentChatId = chatId;
+      return { ok: true };
+    },
+    dyReply: async () => {
+      fallbackCalled = true;
+      return { ok: true };
+    },
+    sleep: async () => {},
+  });
+
+  engine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun: false, action: "dm", platform: "douyin" });
+  while (engine.running || engine.queue.length) {
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  assert.equal(listCalls, 3);
+  assert.equal(sentChatId, "secuid:sec_new_dm");
+  assert.equal(fallbackCalled, false);
+  assert.equal(engine.history[0]?.status, "done");
+});
