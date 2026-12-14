@@ -356,7 +356,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 - `leads.status`：`new` 待联系、`review` AI 拟好稿待你确认、`contacted` 已联系、`replied` 已回复、`won` 已成交、`ignored` 不联系。`PATCH /api/leads/:id` 接受上述状态，并支持独立更新 `draftMessage`、`replyDraft` 与清空 `sendStatus`（`null` / `""`）。
 - 触达聚合与筛选：`listLeads` / `getLead` 实时聚合 `send_logs` 返回 `dmSentAt`、`replySentAt`、`dmCount`、`replyCount`、`lastErrorAction`，支持 `status=dm_sent|reply_sent|both_sent`；`getLeadCounts()` 返回 `dmSent`、`replySent`。
-- 发送成功后状态改为 `contacted`（原 `replied` / `won` 保持不变）；允许对同一客户追发私信或追发评论并在顶部实心主色胶囊累计次数（`×2 / ×3`），仅保留同条在队防连点去重保护；单通道胶囊自动按跨日格式化（当天 `HH:mm`、今年跨日 `MM-DD`、跨年 `YYYY-MM-DD`，悬停看完整月日时分），双通道同时触达时自动切紧凑态（`已私信`＋`已回评`，追发带 `×N`），卡片右上角分数固定同行不掉行；发送中进度条原地覆盖在话术框位置（`.lead-work-area`）且网格采用 `align-items: start`，发信时卡片总高零变化、不撑高邻居卡。
+- 发送成功后状态改为 `contacted`（原 `replied` / `won` 保持不变）；允许对同一客户追发私信或追发评论并在顶部实心主色胶囊累计次数（`×2 / ×3`），仅保留同条在队防连点去重保护；单通道胶囊自动按跨日格式化（当天 `HH:mm`、今年跨日 `MM-DD`、跨年 `YYYY-MM-DD`，悬停看完整月日时分），双通道同时触达时自动切紧凑态（`已私信`＋`已回评`，追发带 `×N`），卡片右上角分数固定同行不掉行；发送中进度条原地覆盖在话术框位置（`.lead-work-area`）且网格采用 `align-items: start`，发信时卡片总高零变化、不撑高邻居卡，并采用全站三态语义进度色（等待暖琥珀 `#D97706 → #F59E0B`、执行活氧蓝 `#007AFF → #06B6D4`、完成翠绿 `#16A34A → #22C55E`、熔断警戒红 `#DC2626`，暗夜自适应）；顶部 `#queueBanner` 升级为按需露头极简状态条（去重复长进度条，单发且卡片在视野内自动隐藏，连发/离屏/熔断时同步三态色露头并带「回到这张卡」与「取消」按钮）。
 - 安全取消状态机（`POST /api/queue/:id/cancel`）：支持按队列项 ID 或 `leadId` 取消；30–90 秒等待期可毫秒级唤醒中断，执行期在每步边界及按下真实发送键前再次校验，取消后不发出消息、不扣今日额度、不写失败日志、不污染 `leads.send_status`，归档状态为 `cancelled`。
 
 ### 5.2c MCP 接入配置（`GET /api/mcp/config`）

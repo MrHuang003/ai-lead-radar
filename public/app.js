@@ -2490,34 +2490,45 @@ function activeDraftTabFor(lead) {
 }
 
 function computeLiveItemProgress(item) {
-  if (!item) return { pct: 0, timer: "", phase: "" };
+  if (!item) return { pct: 0, timer: "", phase: "", stateKey: "run" };
   const isDone = item.status === "done";
-  if (isDone) return { pct: 100, timer: "", phase: item.phase || (item.action === "reply" ? "回复评论已发出" : "私信已发出") };
+  if (isDone) {
+    return {
+      pct: 100,
+      timer: "",
+      phase: item.phase || (item.action === "reply" ? "回复评论已发出" : "私信已发出"),
+      stateKey: "done",
+    };
+  }
   let pct = Math.max(8, Math.min(96, Number(item.progress) || 12));
   let timer = "";
   let phase = item.phase || "排队中";
   if (item.cancelRequested) {
-    return { pct, timer: "", phase: item.phase || "正在安全取消（绝不发出消息）…" };
+    return { pct, timer: "", phase: item.phase || "正在安全取消（绝不发出消息）…", stateKey: "wait" };
   }
-  if (item.waitEndsAt && item.waitEndsAt > Date.now()) {
+  const waitingTimer = Boolean(item.waitEndsAt && item.waitEndsAt > Date.now());
+  if (waitingTimer) {
     const leftSec = Math.max(1, Math.ceil((item.waitEndsAt - Date.now()) / 1000));
     const total = Math.max(leftSec, Number(item.waitTotalSec) || 60);
     const ratio = Math.max(0, Math.min(1, (total - leftSec) / total));
     pct = Math.round(15 + ratio * 22);
-    timer = `剩 ${leftSec} 秒`;
-    phase = "拟人化随机等待（防风控）";
+    timer = `剩 ${leftSec}s`;
+    phase = "防风控随机等待中…";
+    return { pct, timer, phase, stateKey: "wait" };
   }
-  return { pct, timer, phase };
+  const stepIdx = Number(item.stepIndex) || 0;
+  const isWaiting = item.status === "queued" || (stepIdx === 0 && /排队|等待/.test(phase));
+  return { pct, timer, phase, stateKey: isWaiting ? "wait" : "run" };
 }
 
 function buildSendProgressHtml(item) {
   const isReply = item.action === "reply";
   const isDone = item.status === "done";
   const isCancelling = Boolean(item.cancelRequested && !isDone);
-  const { pct, timer, phase } = computeLiveItemProgress(item);
+  const { pct, timer, phase, stateKey } = computeLiveItemProgress(item);
   const stepIdx = isDone ? 4 : Number(item.stepIndex) || 0;
   const steps = isReply ? ["排队等待", "跳回视频", "定位评论", "发出回复"] : ["排队等待", "关注核验", "建立会话", "发出私信"];
-  const kindLabel = isReply ? "回评论" : "发私信";
+  const kindLabel = isDone ? "已完成" : stateKey === "wait" ? "等间隔" : isReply ? "回评论" : "发私信";
   const stepHtml = steps
     .map((label, idx) => {
       const done = isDone || idx < stepIdx;
@@ -2527,7 +2538,7 @@ function buildSendProgressHtml(item) {
     })
     .join("");
   return `
-    <div class="send-prog-box ${isDone ? "done" : ""} ${isCancelling ? "cancelling" : ""}" data-prog-box="${escapeHtml(item.leadId)}" data-prog-action="${escapeHtml(item.action)}">
+    <div class="send-prog-box st-${stateKey} ${isDone ? "done" : ""} ${isCancelling ? "cancelling" : ""}" data-prog-box="${escapeHtml(item.leadId)}" data-prog-action="${escapeHtml(item.action)}">
       <div class="send-prog-top">
         <span class="send-prog-phase">
           <span class="send-prog-spinner">${isDone ? SF_CHECK_MINI : ""}</span>
@@ -2553,12 +2564,21 @@ function updateSendProgressDom(slot, item) {
     return;
   }
   const isDone = item.status === "done";
+  const isReply = item.action === "reply";
   const isCancelling = Boolean(item.cancelRequested && !isDone);
-  const { pct, timer, phase } = computeLiveItemProgress(item);
+  const { pct, timer, phase, stateKey } = computeLiveItemProgress(item);
   const stepIdx = isDone ? 4 : Number(item.stepIndex) || 0;
 
   box.classList.toggle("done", isDone);
   box.classList.toggle("cancelling", isCancelling);
+  box.classList.toggle("st-wait", stateKey === "wait");
+  box.classList.toggle("st-run", stateKey === "run");
+  box.classList.toggle("st-done", stateKey === "done");
+  const kindEl = box.querySelector(".send-kind-tag");
+  if (kindEl) {
+    const nextLabel = isDone ? "已完成" : stateKey === "wait" ? "等间隔" : isReply ? "回评论" : "发私信";
+    if (kindEl.textContent !== nextLabel) kindEl.textContent = nextLabel;
+  }
   const spin = box.querySelector(".send-prog-spinner");
   if (spin) {
     if (isDone && !spin.querySelector("svg")) spin.innerHTML = SF_CHECK_MINI;
@@ -2666,8 +2686,18 @@ function patchLeadLiveDom() {
     const live = state.leadSendMap.get(lead.id);
     const card = slot.closest(".lead-card");
     if (card) {
+      const st = live ? computeLiveItemProgress(live).stateKey : "";
       card.classList.toggle("is-sending", Boolean(live && live.status !== "done"));
       card.classList.toggle("just-sent", Boolean(live && live.status === "done"));
+      card.classList.toggle("st-wait", st === "wait");
+      card.classList.toggle("st-run", st === "run");
+      card.querySelectorAll(".lead-act-btn.sending-now").forEach((b) => {
+        b.classList.toggle("st-wait", st === "wait");
+        b.classList.toggle("st-run", st === "run");
+        if (st === "wait") b.textContent = "等待中…";
+        else if (live?.action === "reply") b.textContent = "回评中…";
+        else if (live?.action === "dm") b.textContent = "私信中…";
+      });
     }
     if (live) {
       updateSendProgressDom(slot, live);
@@ -2768,6 +2798,34 @@ function syncLeadStatCardsUi() {
   }
 }
 
+function isLeadCardInViewport(leadId) {
+  if (!leadId || state.activeTab !== "leads") return false;
+  const el = document.querySelector(`#leadList .lead-card[data-id="${CSS.escape(leadId)}"]`);
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  return r.height > 0 && r.bottom > 90 && r.top < window.innerHeight - 50;
+}
+
+function locateLeadCard(leadId) {
+  if (!leadId) return;
+  const idx = state.leads.findIndex((l) => l.id === leadId);
+  if (idx >= 0) {
+    const targetPage = Math.floor(idx / LEAD_PAGE);
+    if (state.leadPage !== targetPage) {
+      state.leadPage = targetPage;
+      renderLeads();
+    }
+  }
+  requestAnimationFrame(() => {
+    const card = document.querySelector(`#leadList .lead-card[data-id="${CSS.escape(leadId)}"]`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+    card.classList.add("locate-flash");
+    setTimeout(() => card.classList.remove("locate-flash"), 1400);
+    if (state.lastQueueState) setTimeout(() => renderQueueBanner(state.lastQueueState), 420);
+  });
+}
+
 function renderQueueBanner(qState) {
   const banner = $("#queueBanner");
   if (!banner || !qState) return;
@@ -2776,35 +2834,46 @@ function renderQueueBanner(qState) {
   const paused = Boolean(qState.paused);
   if (!paused && !queued) {
     banner.classList.add("hidden");
-    banner.classList.remove("paused");
+    banner.classList.remove("paused", "st-wait", "st-run");
+    return;
+  }
+  const cur = queue[0];
+  const cardVisible = cur ? isLeadCardInViewport(cur.leadId) : false;
+  // 按需露头：单条发送且卡片就在视野内时自动隐藏，彻底消除上下两条重复进度条
+  if (!paused && queued === 1 && cardVisible) {
+    banner.classList.add("hidden");
+    banner.classList.remove("paused", "st-wait", "st-run");
     return;
   }
   banner.classList.remove("hidden");
   banner.classList.toggle("paused", paused);
   const pctEl = $("#queueBannerPct");
-  const trackEl = $("#queueBannerTrack");
-  const fillEl = $("#queueBannerFill");
   const cancelBtn = $("#cancelQueueBtn");
+  const locateBtn = $("#locateQueueBtn");
   if (paused) {
+    banner.classList.remove("st-wait", "st-run");
     $("#queueBannerText").textContent = `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条，处理完验证码或限流后再恢复）`;
     if (pctEl) pctEl.textContent = "已暂停";
-    if (trackEl) trackEl.classList.add("hidden");
     if (cancelBtn) cancelBtn.classList.add("hidden");
+    if (locateBtn) locateBtn.classList.add("hidden");
   } else {
-    const cur = queue[0];
     const kindCn = cur?.action === "reply" ? "回评论" : "发私信";
-    const { pct, timer, phase } = computeLiveItemProgress(cur);
-    const tail = queued > 1 ? ` · 队列共 ${queued} 条` : "";
+    const { pct, timer, phase, stateKey } = computeLiveItemProgress(cur);
+    banner.classList.toggle("st-wait", stateKey === "wait");
+    banner.classList.toggle("st-run", stateKey !== "wait");
+    const tail = queued > 1 ? ` · 队列共 ${queued} 条` : !cardVisible ? " · 目标卡在视野外" : "";
     $("#queueBannerText").textContent = `正在给「${cur?.nickname || "客户"}」${kindCn} · ${phase}${timer ? `（${timer}）` : ""}${tail}`;
     if (pctEl) pctEl.textContent = `${pct}%`;
-    if (trackEl) trackEl.classList.remove("hidden");
-    if (fillEl) fillEl.style.width = `${pct}%`;
+    if (locateBtn && cur) {
+      locateBtn.classList.toggle("hidden", cardVisible);
+      locateBtn.dataset.leadId = cur.leadId;
+    }
     if (cancelBtn && cur) {
       cancelBtn.classList.remove("hidden");
       cancelBtn.dataset.queueId = cur.id;
       cancelBtn.dataset.leadId = cur.leadId;
       cancelBtn.disabled = Boolean(cur.cancelRequested);
-      cancelBtn.textContent = cur.cancelRequested ? "安全取消中…" : "取消发送";
+      cancelBtn.textContent = cur.cancelRequested ? "取消中…" : "取消发送";
     }
   }
   $("#resumeQueueBtn").classList.toggle("hidden", !paused);
@@ -2928,12 +2997,13 @@ function buildLeadSendBtnsHtml(lead) {
   const isXhs = lead.platform === "xhs";
   const tab = activeDraftTabFor(lead);
   const live = state.leadSendMap.get(lead.id);
+  const st = live ? computeLiveItemProgress(live).stateKey : "";
   const replySending = live && live.action === "reply" && live.status !== "done";
   const dmSending = live && live.action === "dm" && live.status !== "done";
-  const replyCls = replySending ? "sending-now" : tab === "reply" ? "active-send" : "secondary-send";
-  const dmCls = dmSending ? "sending-now" : tab === "dm" ? "active-send" : "secondary-send";
-  const replyLabel = replySending ? "回评中…" : "回评论";
-  const dmLabel = dmSending ? "私信中…" : "发私信";
+  const replyCls = replySending ? `sending-now st-${st}` : tab === "reply" ? "active-send" : "secondary-send";
+  const dmCls = dmSending ? `sending-now st-${st}` : tab === "dm" ? "active-send" : "secondary-send";
+  const replyLabel = replySending ? (st === "wait" ? "等待中…" : "回评中…") : "回评论";
+  const dmLabel = dmSending ? (st === "wait" ? "等待中…" : "私信中…") : "发私信";
   const replyBtn = `<button type="button" class="lead-act-btn ${replyCls}" data-lead-action="sendReply" data-id="${lead.id}">${replyLabel}</button>`;
   const dmBtn = isXhs
     ? ""
@@ -2969,7 +3039,8 @@ function renderLeads() {
       const today = firstIds.has(lead.id);
       const divider = lead.id === lastFirst && moreNew ? '<div class="lead-today-line">今天额度到这里，下面的明天接着联系</div>' : "";
       const live = state.leadSendMap.get(lead.id);
-      const sendCls = live ? (live.status === "done" ? " just-sent" : " is-sending") : "";
+      const liveSt = live ? computeLiveItemProgress(live).stateKey : "";
+      const sendCls = live ? (live.status === "done" ? " just-sent" : ` is-sending st-${liveSt}`) : "";
       const scoreTitle = `意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分，客户库按它从高到低排。${lead.aiProvider ? (String(lead.aiProvider).startsWith("综合 ") ? `几个模型一起打的：${lead.aiProvider}。综合分 50 以上才进客户库。` : String(lead.aiProvider).includes(" · ") ? `几个模型各给的分：${lead.aiProvider}。` : `这条由 ${lead.aiProvider} 打分，55 分以上才进客户库。`) : ""}`;
       const statusSel = `<select class="lead-status-select compact" data-lead-status="${lead.id}" aria-label="跟进状态" title="跟进状态：对方回了就改成已回复，成交了改成已成交">${LEAD_STATUS_OPTIONS.map(([v, t]) => `<option value="${v}" ${lead.status === v ? "selected" : ""}>${t}</option>`).join("")}</select>`;
 
@@ -5657,6 +5728,7 @@ function bindEvents() {
   bindPagers(["#leadPagerTop", "#leadPager"], (p) => {
     state.leadPage = p;
     renderLeads();
+    if (state.lastQueueState) renderQueueBanner(state.lastQueueState);
     scrollToList($("#leadList"), $("#leadToolbar"));
   });
   bindCommentPool();
@@ -5887,6 +5959,20 @@ function bindEvents() {
     const btn = event.currentTarget;
     cancelLeadSend(btn.dataset.queueId || "", btn.dataset.leadId || "");
   });
+  $("#locateQueueBtn")?.addEventListener("click", (event) => {
+    locateLeadCard(event.currentTarget.dataset.leadId || "");
+  });
+  let queueScrollRaf = 0;
+  const onQueueViewportScroll = () => {
+    if (queueScrollRaf || state.activeTab !== "leads") return;
+    if (!(state.lastQueueState?.queue || []).length) return;
+    queueScrollRaf = requestAnimationFrame(() => {
+      queueScrollRaf = 0;
+      if (state.lastQueueState) renderQueueBanner(state.lastQueueState);
+    });
+  };
+  document.querySelector(".main")?.addEventListener("scroll", onQueueViewportScroll, { passive: true });
+  window.addEventListener("scroll", onQueueViewportScroll, { passive: true });
 
   let searchTimer = null;
   $("#leadSearch").addEventListener("input", (event) => {

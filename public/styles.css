@@ -6678,3 +6678,251 @@ html.theme-dark .send-step.active {
   visibility: hidden;
   pointer-events: none;
 }
+
+/* ============================================================
+   苹果三态语义进度色系统（暖琥珀等待 → 活氧蓝执行 → 翠绿完成 / 警戒红熔断）
+   与 18 套皮肤解耦，暗夜模式自适应，可直接跨项目复用
+   ============================================================ */
+:root {
+  --prog-wait-a: #d97706;
+  --prog-wait-b: #f59e0b;
+  --prog-wait-ink: #9a4a06;
+  --prog-wait-bg: rgba(245, 158, 11, 0.12);
+  --prog-wait-bd: rgba(217, 119, 6, 0.34);
+  --prog-wait-track: rgba(217, 119, 6, 0.16);
+
+  --prog-run-a: #007aff;
+  --prog-run-b: #06b6d4;
+  --prog-run-ink: #0360a8;
+  --prog-run-bg: rgba(0, 122, 255, 0.10);
+  --prog-run-bd: rgba(0, 122, 255, 0.32);
+  --prog-run-track: rgba(0, 122, 255, 0.16);
+
+  --prog-done-a: #16a34a;
+  --prog-done-b: #22c55e;
+  --prog-done-ink: #15733a;
+  --prog-done-bg: rgba(22, 163, 74, 0.12);
+  --prog-done-bd: rgba(22, 163, 74, 0.36);
+  --prog-done-track: rgba(22, 163, 74, 0.18);
+
+  --prog-err-a: #dc2626;
+  --prog-err-ink: #b91c1c;
+  --prog-err-bg: rgba(220, 38, 38, 0.11);
+  --prog-err-bd: rgba(220, 38, 38, 0.34);
+}
+html.theme-dark {
+  --prog-wait-a: #f59e0b;
+  --prog-wait-b: #fbbf24;
+  --prog-wait-ink: #fde68a;
+  --prog-wait-bg: rgba(245, 158, 11, 0.17);
+  --prog-wait-bd: rgba(251, 191, 36, 0.38);
+  --prog-wait-track: rgba(251, 191, 36, 0.22);
+
+  --prog-run-a: #38bdf8;
+  --prog-run-b: #22d3ee;
+  --prog-run-ink: #bae6fd;
+  --prog-run-bg: rgba(56, 189, 248, 0.16);
+  --prog-run-bd: rgba(56, 189, 248, 0.38);
+  --prog-run-track: rgba(56, 189, 248, 0.22);
+
+  --prog-done-a: #22c55e;
+  --prog-done-b: #34d399;
+  --prog-done-ink: #bbf7d0;
+  --prog-done-bg: rgba(34, 197, 94, 0.17);
+  --prog-done-bd: rgba(52, 211, 153, 0.40);
+  --prog-done-track: rgba(52, 211, 153, 0.22);
+
+  --prog-err-a: #f87171;
+  --prog-err-ink: #fecaca;
+  --prog-err-bg: rgba(248, 113, 113, 0.16);
+  --prog-err-bd: rgba(248, 113, 113, 0.38);
+}
+
+/* 顶部按需极简状态条（去重复长进度条，同步三态色） */
+.queue-banner {
+  padding: 7px 12px;
+  border-radius: 12px;
+  margin-bottom: 8px;
+  transition: background-color .28s ease, box-shadow .28s ease;
+}
+.queue-banner .queue-banner-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.queue-banner.st-wait {
+  background: color-mix(in srgb, var(--prog-wait-bg) 100%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--prog-wait-bd);
+}
+.queue-banner.st-wait .queue-live-dot { background: var(--prog-wait-b); }
+.queue-banner.st-wait .queue-live-dot::after { background: var(--prog-wait-b); opacity: .28; }
+.queue-banner.st-wait .queue-banner-text,
+.queue-banner.st-wait .queue-banner-pct { color: var(--prog-wait-ink); }
+.queue-banner.st-wait .queue-banner-pct {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--prog-wait-track);
+  font-size: 11.5px;
+}
+
+.queue-banner.st-run {
+  background: color-mix(in srgb, var(--prog-run-bg) 100%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--prog-run-bd);
+}
+.queue-banner.st-run .queue-live-dot { background: var(--prog-run-a); }
+.queue-banner.st-run .queue-live-dot::after { background: var(--prog-run-a); opacity: .28; }
+.queue-banner.st-run .queue-banner-text,
+.queue-banner.st-run .queue-banner-pct { color: var(--prog-run-ink); }
+.queue-banner.st-run .queue-banner-pct {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--prog-run-track);
+  font-size: 11.5px;
+}
+
+.queue-banner.paused {
+  background: color-mix(in srgb, var(--prog-err-bg) 100%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--prog-err-bd);
+}
+.queue-banner.paused .queue-live-dot { background: var(--prog-err-a); }
+.queue-banner.paused .queue-banner-text,
+.queue-banner.paused .queue-banner-pct { color: var(--prog-err-ink); }
+
+.queue-locate-btn {
+  border: 0;
+  border-radius: 99px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 .5px var(--m-line);
+  white-space: nowrap;
+  transition: transform .15s ease, filter .15s ease;
+}
+.queue-locate-btn:hover { filter: brightness(.96); }
+.queue-locate-btn:active { transform: scale(.96); }
+
+/* 卡片外框与原地覆盖进度盒：三态语义着色（含暗夜高优先级） */
+.lead-card.is-sending.st-wait {
+  box-shadow: var(--shadow-card), inset 0 0 0 1.25px var(--prog-wait-bd);
+}
+.lead-card.is-sending.st-run {
+  box-shadow: var(--shadow-card), inset 0 0 0 1.25px var(--prog-run-bd);
+}
+.lead-card.just-sent {
+  box-shadow:
+    0 12px 30px -12px color-mix(in srgb, var(--prog-done-a) 44%, transparent),
+    inset 0 0 0 1.5px var(--prog-done-bd);
+}
+.lead-card.locate-flash {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--prog-run-a) 35%, transparent),
+    inset 0 0 0 1.5px var(--prog-run-a);
+}
+
+/* ① 等待态：暖琥珀金 */
+.send-prog-box.st-wait,
+.lead-compact-card .lead-work-area > .lead-live-slot:has(.send-prog-box) .send-prog-box.st-wait {
+  background: color-mix(in srgb, var(--prog-wait-bg) 100%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--prog-wait-bd);
+  transition: background-color .36s ease, box-shadow .36s ease;
+}
+.send-prog-box.st-wait .send-prog-spinner {
+  border-color: var(--prog-wait-track);
+  border-top-color: var(--prog-wait-a);
+}
+.send-prog-box.st-wait .send-kind-tag,
+.send-prog-box.st-wait .send-prog-timer {
+  background: var(--prog-wait-track);
+  color: var(--prog-wait-ink);
+}
+.send-prog-box.st-wait .send-prog-phase,
+.send-prog-box.st-wait .send-prog-pct,
+html.theme-dark .send-prog-box.st-wait .send-prog-pct,
+.send-prog-box.st-wait .send-step.active,
+html.theme-dark .send-prog-box.st-wait .send-step.active {
+  color: var(--prog-wait-ink);
+}
+.send-prog-box.st-wait .send-prog-track { background: var(--prog-wait-track); }
+.send-prog-box.st-wait .send-prog-fill {
+  background: linear-gradient(90deg, var(--prog-wait-a), var(--prog-wait-b));
+}
+.send-prog-box.st-wait .send-step.active i {
+  background: var(--prog-wait-a);
+  color: #fff;
+  box-shadow: 0 0 0 2.5px var(--prog-wait-track);
+}
+
+/* ② 执行态：苹果活氧蓝→湖青渐变 */
+.send-prog-box.st-run,
+.lead-compact-card .lead-work-area > .lead-live-slot:has(.send-prog-box) .send-prog-box.st-run {
+  background: color-mix(in srgb, var(--prog-run-bg) 100%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--prog-run-bd);
+  transition: background-color .36s ease, box-shadow .36s ease;
+}
+.send-prog-box.st-run .send-prog-spinner {
+  border-color: var(--prog-run-track);
+  border-top-color: var(--prog-run-a);
+}
+.send-prog-box.st-run .send-kind-tag,
+.send-prog-box.st-run .send-prog-timer {
+  background: var(--prog-run-track);
+  color: var(--prog-run-ink);
+}
+.send-prog-box.st-run .send-prog-phase,
+.send-prog-box.st-run .send-prog-pct,
+html.theme-dark .send-prog-box.st-run .send-prog-pct,
+.send-prog-box.st-run .send-step.active,
+html.theme-dark .send-prog-box.st-run .send-step.active {
+  color: var(--prog-run-ink);
+}
+.send-prog-box.st-run .send-prog-track { background: var(--prog-run-track); }
+.send-prog-box.st-run .send-prog-fill {
+  background: linear-gradient(90deg, var(--prog-run-a), var(--prog-run-b));
+}
+.send-prog-box.st-run .send-step.done { color: var(--prog-run-ink); }
+.send-prog-box.st-run .send-step.done i { background: var(--prog-run-a); color: #fff; }
+.send-prog-box.st-run .send-step.active i {
+  background: var(--prog-run-b);
+  color: #fff;
+  box-shadow: 0 0 0 2.5px var(--prog-run-track);
+}
+
+/* ③ 完成态：苹果翠绿 */
+.send-prog-box.st-done,
+.lead-compact-card .lead-work-area > .lead-live-slot:has(.send-prog-box) .send-prog-box.st-done {
+  background: color-mix(in srgb, var(--prog-done-bg) 100%, var(--card));
+  box-shadow: inset 0 0 0 1px var(--prog-done-bd);
+  transition: background-color .36s ease, box-shadow .36s ease;
+}
+.send-prog-box.st-done .send-prog-spinner {
+  background: var(--prog-done-a);
+  color: #fff;
+}
+.send-prog-box.st-done .send-kind-tag {
+  background: var(--prog-done-track);
+  color: var(--prog-done-ink);
+}
+.send-prog-box.st-done .send-prog-phase,
+.send-prog-box.st-done .send-prog-pct,
+html.theme-dark .send-prog-box.st-done .send-prog-pct,
+.send-prog-box.st-done .send-step.done {
+  color: var(--prog-done-ink);
+}
+.send-prog-box.st-done .send-prog-track { background: var(--prog-done-track); }
+.send-prog-box.st-done .send-prog-fill {
+  background: linear-gradient(90deg, var(--prog-done-a), var(--prog-done-b));
+}
+.send-prog-box.st-done .send-step.done i { background: var(--prog-done-a); color: #fff; }
+
+/* 底部按钮发送中同步三态柔雾色 */
+.lead-act-btn.sending-now.st-wait {
+  background: var(--prog-wait-bg);
+  color: var(--prog-wait-ink);
+}
+.lead-act-btn.sending-now.st-run {
+  background: var(--prog-run-bg);
+  color: var(--prog-run-ink);
+}
