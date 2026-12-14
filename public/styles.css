@@ -5657,3 +5657,701 @@ html.theme-dark .side-settings-btn.active {
   justify-content: center;
   padding: 10px 0;
 }
+
+/* ============================================================
+   客户库升级：紧凑三列卡 / 极密列表、双通道话术左右对齐、发送进度条与主色白字已发送胶囊
+   ============================================================ */
+.queue-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.queue-banner.paused {
+  background: color-mix(in srgb, var(--crit) 10%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crit) 28%, transparent);
+}
+.queue-banner-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.queue-banner-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+.queue-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: none;
+  position: relative;
+}
+.queue-banner:not(.paused) .queue-live-dot::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 34%, transparent);
+  animation: leadDotPulse 1.5s ease-out infinite;
+}
+.queue-banner.paused .queue-live-dot { background: var(--crit); }
+.queue-banner-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.queue-banner-pct {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.queue-banner.paused .queue-banner-pct { color: var(--crit); }
+.queue-banner-track {
+  height: 4px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  overflow: hidden;
+}
+.queue-banner-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: var(--accent);
+  transition: width .42s cubic-bezier(.22, 1, .36, 1);
+}
+
+/* 卡片 / 列表 视图切换胶囊 */
+.lead-view-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--t1) 6%, transparent);
+  flex: none;
+  margin-left: auto;
+}
+#leadToolbar > .tb-pager { margin-left: 0; }
+.lead-view-btn {
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 4px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color .16s ease, color .16s ease;
+}
+.lead-view-btn.active {
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 650;
+  box-shadow: 0 1px 6px -2px rgba(0, 0, 0, .18);
+}
+
+/* 客户库两种密度网格 */
+.lead-list.mode-compact {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px;
+}
+.lead-list.mode-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+@media (max-width: 520px) {
+  .lead-list.mode-compact { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 紧凑客户卡 & 极密列表卡（取消旧版 contacted 整卡发灰） */
+.lead-card.lead-compact-card,
+.lead-card.lead-row-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: var(--shadow-card), inset 0 0 0 .5px var(--m-line);
+  transition: box-shadow .24s ease, transform .2s ease;
+}
+.lead-card.lead-row-card {
+  padding: 9px 12px;
+  border-radius: 12px;
+}
+.lead-card.lead-compact-card.contacted,
+.lead-card.lead-row-card.contacted {
+  opacity: 1;
+}
+.lead-card.lead-compact-card.ignored,
+.lead-card.lead-row-card.ignored {
+  opacity: .56;
+}
+.lead-card.is-sending {
+  animation: leadCardBreath 2.2s ease-in-out infinite;
+}
+.lead-card.just-sent {
+  box-shadow:
+    0 12px 30px -12px color-mix(in srgb, var(--accent) 48%, transparent),
+    inset 0 0 0 1.5px var(--accent);
+}
+
+.lead-c-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.lead-c-head .lead-name,
+.lead-row-line1 .lead-name {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.lead-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  flex-wrap: wrap;
+}
+.lead-sent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: #fff;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px -4px color-mix(in srgb, var(--accent) 62%, transparent);
+  animation: leadPillPop .34s cubic-bezier(.22, 1, .36, 1);
+}
+.lead-sent-pill svg { width: 10px; height: 10px; flex: none; }
+
+.lead-c-score {
+  margin-left: auto;
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 1px;
+  cursor: help;
+}
+.lead-c-score.hi { color: var(--accent); }
+.lead-c-score small { font-size: 10px; font-weight: 500; color: var(--t2); }
+
+.lead-c-quote {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--inner));
+  border-left: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lead-c-meta {
+  font-size: 11px;
+  color: var(--t2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lead-live-slot:empty { display: none; }
+
+/* 话术双通道小盒：左「评论话术」｜右「私信话术」 */
+.lead-draft-box {
+  border-radius: 10px;
+  background: var(--inner);
+  box-shadow: inset 0 0 0 .5px var(--m-line);
+  overflow: hidden;
+  transition: box-shadow .18s ease, background-color .18s ease;
+}
+.lead-draft-box:focus-within {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-tint);
+}
+.lead-draft-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 6px 2px;
+  border-bottom: .5px solid color-mix(in srgb, var(--t1) 6%, transparent);
+}
+.lead-draft-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--t1) 6%, transparent);
+  flex: none;
+}
+.lead-draft-tab {
+  border: 0;
+  background: transparent;
+  color: var(--t2);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 550;
+  padding: 2px 7px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .16s ease, color .16s ease;
+}
+.lead-draft-tab.on {
+  background: var(--card);
+  color: var(--accent);
+  font-weight: 650;
+  box-shadow: 0 1px 4px -1px rgba(0, 0, 0, .16);
+}
+.lead-draft-tip {
+  font-size: 10px;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lead-draft-input {
+  display: block;
+  width: 100%;
+  min-height: 36px;
+  height: 38px;
+  padding: 5px 8px 6px;
+  border: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--t2);
+  resize: none;
+  transition: height .2s var(--ease-out), color .18s ease;
+}
+.lead-draft-input.tall,
+.lead-draft-input:focus {
+  height: 70px;
+  color: var(--ink);
+  outline: none;
+}
+
+/* 底部动作条与双向高亮按钮（左「回评论」｜右「发私信」） */
+.lead-c-acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.lead-c-acts-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+.lead-act-btn {
+  border: 0;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+  color: var(--t2);
+  background: color-mix(in srgb, var(--t1) 6%, transparent);
+  white-space: nowrap;
+  transition: background-color .18s ease, color .18s ease, box-shadow .18s ease, transform .15s ease;
+}
+.lead-act-btn:hover { background: color-mix(in srgb, var(--t1) 11%, transparent); color: var(--ink); }
+.lead-act-btn:active { transform: scale(.96); }
+.lead-act-btn.secondary-send {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+  padding: 5px 9px;
+}
+.lead-act-btn.secondary-send:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.lead-act-btn.active-send {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+  padding: 5px 10px;
+  box-shadow: 0 3px 10px -5px color-mix(in srgb, var(--accent) 68%, transparent);
+}
+.lead-act-btn.active-send:hover { filter: brightness(1.07); }
+.lead-act-btn.sending-now {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-weight: 650;
+  padding: 5px 9px;
+  pointer-events: none;
+}
+.lead-act-btn.sent-done {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+  padding: 5px 8px;
+}
+.lead-status-select.compact {
+  padding: 4px 6px;
+  font-size: 11px;
+  border-radius: 8px;
+  min-width: 0;
+}
+
+/* 极密列表行 */
+.lead-row-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lead-row-score {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--t1) 7%, transparent);
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.lead-row-score.hi {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.lead-row-mid {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lead-row-line1 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.lead-row-line2 {
+  font-size: 11.5px;
+  color: var(--t2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lead-row-line2 b { color: var(--ink); font-weight: 500; }
+.lead-row-right {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+/* 可操作纯中文报错条 + 演练轻提示 */
+.lead-err-bar {
+  padding: 6px 8px 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--crit) 11%, var(--inner));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crit) 24%, transparent);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+.lead-err-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--crit);
+  flex: none;
+}
+.lead-err-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--crit);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lead-err-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+.lead-err-retry {
+  border: 0;
+  border-radius: 99px;
+  padding: 3px 9px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  color: #fff;
+  background: var(--accent);
+  white-space: nowrap;
+  transition: filter .16s ease, transform .15s ease;
+}
+.lead-err-retry:hover { filter: brightness(1.07); }
+.lead-err-retry:active { transform: scale(.95); }
+.lead-err-clear {
+  width: 21px;
+  height: 21px;
+  border: 0;
+  border-radius: 99px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+  color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 13%, transparent);
+}
+.lead-err-clear:hover { background: color-mix(in srgb, var(--crit) 24%, transparent); }
+.lead-dry-note {
+  font-size: 11px;
+  color: var(--t2);
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--t1) 5%, transparent);
+}
+
+/* 卡片内实时发送进度条面板 */
+.send-prog-box {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--inner));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  animation: leadProgEnter .24s cubic-bezier(.22, 1, .36, 1);
+}
+.send-prog-box.done {
+  background: color-mix(in srgb, var(--accent) 14%, var(--inner));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
+}
+.send-prog-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.send-prog-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.send-kind-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  flex: none;
+}
+.send-prog-spinner {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-top-color: var(--accent);
+  animation: leadSpin .75s linear infinite;
+  flex: none;
+}
+.send-prog-box.done .send-prog-spinner {
+  border: 0;
+  animation: leadPillPop .32s cubic-bezier(.22, 1, .36, 1);
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 9px;
+  font-weight: 800;
+}
+.send-prog-box.done .send-prog-spinner::after { content: "✓"; }
+.send-prog-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.send-prog-timer {
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.send-prog-pct {
+  font-weight: 700;
+  color: var(--accent);
+  min-width: 30px;
+  text-align: right;
+}
+.send-prog-track {
+  position: relative;
+  height: 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  overflow: hidden;
+}
+.send-prog-fill {
+  position: relative;
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 78%, #fff), var(--accent));
+  transition: width .42s cubic-bezier(.22, 1, .36, 1);
+  overflow: hidden;
+}
+.send-prog-box:not(.done) .send-prog-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .48), transparent);
+  animation: leadBarShimmer 1.35s ease-in-out infinite;
+}
+.send-prog-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.send-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.send-step i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  flex: none;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-size: 8.5px;
+  font-weight: 700;
+  background: color-mix(in srgb, var(--t1) 9%, transparent);
+  color: var(--t2);
+}
+.send-step.active { color: var(--accent); font-weight: 600; }
+.send-step.active i {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+.send-step.done { color: var(--ink); }
+.send-step.done i { background: var(--accent); color: #fff; }
+
+html.theme-dark .lead-sent-pill,
+html.theme-dark .lead-act-btn.active-send,
+html.theme-dark .lead-err-retry {
+  background: color-mix(in srgb, var(--accent) 88%, #ffffff);
+  color: #ffffff;
+}
+html.theme-dark .lead-draft-tab.on,
+html.theme-dark .lead-act-btn.secondary-send,
+html.theme-dark .lead-act-btn.sent-done,
+html.theme-dark .lead-c-score.hi,
+html.theme-dark .lead-row-score.hi,
+html.theme-dark .send-prog-pct,
+html.theme-dark .send-step.active {
+  color: color-mix(in srgb, var(--accent) 62%, #ffffff);
+}
+
+@keyframes leadDotPulse {
+  0% { transform: scale(.85); opacity: .85; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@keyframes leadBarShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+@keyframes leadPillPop {
+  0% { opacity: 0; transform: scale(.72) translateY(2px); }
+  65% { opacity: 1; transform: scale(1.07) translateY(0); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes leadCardBreath {
+  0%, 100% {
+    box-shadow: 0 8px 24px -12px color-mix(in srgb, var(--accent) 30%, transparent),
+                inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 42%, transparent);
+  }
+  50% {
+    box-shadow: 0 12px 30px -10px color-mix(in srgb, var(--accent) 48%, transparent),
+                inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 72%, transparent);
+  }
+}
+@keyframes leadSpin { to { transform: rotate(360deg); } }
+@keyframes leadProgEnter { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .lead-card.is-sending,
+  .send-prog-spinner,
+  .send-prog-fill::after,
+  .queue-live-dot::after,
+  .lead-sent-pill,
+  .send-prog-box {
+    animation: none !important;
+  }
+}

@@ -95,6 +95,7 @@ export function getDb(customPath) {
   db.exec(fs.readFileSync(schemaPath, "utf8"));
   ensureColumn(db, "send_logs", "action", "TEXT NOT NULL DEFAULT 'dm'"); // dm 私信 / reply 回复评论
   ensureColumn(db, "monitors", "channel", "TEXT NOT NULL DEFAULT 'local'"); // 监控走哪条通道：local 本地 / tikhub
+  ensureColumn(db, "leads", "reply_draft", "TEXT NOT NULL DEFAULT ''"); // 公开评论区回复话术（与私信 draft_message 分开存）
   db.exec("CREATE INDEX IF NOT EXISTS idx_send_logs_lead_action ON send_logs(lead_id, mode, result, action)");
   db.exec("CREATE INDEX IF NOT EXISTS idx_send_logs_acct_action ON send_logs(account_alias, action, mode, result, created_at DESC)");
   dbInstance = db;
@@ -627,7 +628,48 @@ export function updateBatch(id, patch) {
 
 /* ---------------- leads ---------------- */
 
-function rowToLead(row) {
+function loadLeadSendMeta(db, leadIds) {
+  const map = new Map();
+  if (!Array.isArray(leadIds) || !leadIds.length) return map;
+  const unique = [...new Set(leadIds.map(String))];
+  for (let i = 0; i < unique.length; i += 400) {
+    const chunk = unique.slice(i, i + 400);
+    const ph = placeholders(chunk.length);
+    const sentRows = db
+      .prepare(
+        `SELECT lead_id, action, MAX(created_at) AS last_at
+           FROM send_logs
+          WHERE lead_id IN (${ph}) AND mode = 'real' AND result IN ('sent', 'uncertain')
+          GROUP BY lead_id, action`,
+      )
+      .all(...chunk);
+    for (const r of sentRows) {
+      const cur = map.get(r.lead_id) || { dmSentAt: null, replySentAt: null, lastErrorAction: null };
+      if (r.action === "reply") cur.replySentAt = r.last_at;
+      else cur.dmSentAt = r.last_at;
+      map.set(r.lead_id, cur);
+    }
+    const errRows = db
+      .prepare(
+        `SELECT lead_id, action
+           FROM send_logs
+          WHERE id IN (
+            SELECT MAX(id) FROM send_logs
+             WHERE lead_id IN (${ph}) AND result IN ('failed', 'blocked')
+             GROUP BY lead_id
+          )`,
+      )
+      .all(...chunk);
+    for (const r of errRows) {
+      const cur = map.get(r.lead_id) || { dmSentAt: null, replySentAt: null, lastErrorAction: null };
+      cur.lastErrorAction = r.action === "reply" ? "reply" : "dm";
+      map.set(r.lead_id, cur);
+    }
+  }
+  return map;
+}
+
+function rowToLead(row, meta = null) {
   if (!row) return null;
   return {
     id: row.id,
@@ -647,11 +689,15 @@ function rowToLead(row) {
     score: row.score,
     reason: row.reason || "",
     draft: row.draft_message || "",
+    replyDraft: row.reply_draft || "",
     aiProvider: row.ai_provider || "",
     status: row.status,
     followStatus: row.follow_status,
     sendStatus: row.send_status,
     sentAt: row.sent_at,
+    dmSentAt: meta?.dmSentAt || null,
+    replySentAt: meta?.replySentAt || null,
+    lastErrorAction: meta?.lastErrorAction || null,
     note: row.note || "",
     createdAt: row.created_at,
   };
@@ -686,12 +732,14 @@ export function listLeads({ status = "", intentLevel = "", platform = "", q = ""
     params.push(platform);
   }
   if (q) {
-    where.push("(author_name LIKE ? OR comment_text LIKE ? OR draft_message LIKE ? OR keyword LIKE ?)");
+    where.push("(author_name LIKE ? OR comment_text LIKE ? OR draft_message LIKE ? OR reply_draft LIKE ? OR keyword LIKE ?)");
     const like = `%${q}%`;
-    params.push(like, like, like, like);
+    params.push(like, like, like, like, like);
   }
   const sql = `SELECT * FROM leads ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY score DESC, created_at DESC`;
-  return db.prepare(sql).all(...params).map(rowToLead);
+  const rows = db.prepare(sql).all(...params);
+  const metaMap = loadLeadSendMeta(db, rows.map((r) => r.id));
+  return rows.map((r) => rowToLead(r, metaMap.get(r.id)));
 }
 
 export function addLeads(leads) {
@@ -701,9 +749,9 @@ export function addLeads(leads) {
     INSERT OR IGNORE INTO leads (
       id, platform, author_uid, author_name, author_url, ip_location, comment_id, work_id,
       batch_id, keyword, video_title, video_url, comment_text, intent_level, intent_tag,
-      score, reason, draft_message, ai_provider, status, follow_status, send_status,
+      score, reason, draft_message, reply_draft, ai_provider, status, follow_status, send_status,
       sent_at, note, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
   const dupNoUidStmt = db.prepare(
@@ -743,6 +791,7 @@ export function addLeads(leads) {
         Number(lead.score) || 0,
         String(lead.reason || ""),
         String(lead.draft || ""),
+        String(lead.replyDraft || ""),
         String(lead.aiProvider || ""),
         String(lead.status || "new"),
         lead.followStatus || null,
@@ -766,7 +815,10 @@ export function addLeads(leads) {
 
 export function getLead(id) {
   const db = getDb();
-  return rowToLead(db.prepare("SELECT * FROM leads WHERE id = ?").get(id));
+  const row = db.prepare("SELECT * FROM leads WHERE id = ?").get(id);
+  if (!row) return null;
+  const metaMap = loadLeadSendMeta(db, [row.id]);
+  return rowToLead(row, metaMap.get(row.id));
 }
 
 export function updateLead(id, patch) {
@@ -776,6 +828,7 @@ export function updateLead(id, patch) {
   db.prepare(
     `UPDATE leads SET
       draft_message = ?,
+      reply_draft = ?,
       status = ?,
       follow_status = ?,
       send_status = ?,
@@ -785,6 +838,7 @@ export function updateLead(id, patch) {
      WHERE id = ?`,
   ).run(
     patch.draft !== undefined ? patch.draft : current.draft_message,
+    patch.replyDraft !== undefined ? patch.replyDraft : current.reply_draft,
     patch.status !== undefined ? patch.status : current.status,
     patch.followStatus !== undefined ? patch.followStatus : current.follow_status,
     patch.sendStatus !== undefined ? patch.sendStatus : current.send_status,

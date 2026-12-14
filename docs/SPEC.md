@@ -178,7 +178,8 @@ CREATE TABLE IF NOT EXISTS leads (
   intent_tag TEXT DEFAULT '',       -- 问价 | 比选 | 找地址 | 想报名 | 其他
   score INTEGER NOT NULL DEFAULT 0, -- 0-100
   reason TEXT DEFAULT '',           -- AI 判定理由（<= 30 字）
-  draft_message TEXT DEFAULT '',    -- 个性化首条私信草稿
+  draft_message TEXT DEFAULT '',    -- 个性化首条私信草稿（1 对 1 私聊）
+  reply_draft TEXT DEFAULT '',      -- 公开评论区答疑回复草稿（与私信分开存）
   ai_provider TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'new', -- new | contacted | ignored | converted
   follow_status TEXT DEFAULT NULL,

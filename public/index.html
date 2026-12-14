@@ -422,7 +422,16 @@
             </div>
           </div>
           <div class="queue-banner hidden" id="queueBanner">
-            <div class="queue-banner-text" id="queueBannerText"></div>
+            <div class="queue-banner-main">
+              <div class="queue-banner-row">
+                <span class="queue-live-dot"></span>
+                <div class="queue-banner-text" id="queueBannerText"></div>
+                <span class="queue-banner-pct" id="queueBannerPct"></span>
+              </div>
+              <div class="queue-banner-track" id="queueBannerTrack">
+                <div class="queue-banner-fill" id="queueBannerFill"></div>
+              </div>
+            </div>
             <div class="works-actions">
               <button class="primary-btn small hidden" id="resumeQueueBtn">解除熔断并继续</button>
             </div>
@@ -448,6 +457,10 @@
               <button class="ghost-btn small" id="exportLeadsBtn">导出线索 CSV</button>
               <button class="ghost-btn small" id="exportSendReportBtn">演练/发送日志</button>
               <button class="ghost-btn small" id="pushLeadsWebhookBtn">推送群提醒</button>
+            </div>
+            <div class="lead-view-seg" id="leadViewToggle" role="group" aria-label="切换客户展示密度">
+              <button type="button" class="lead-view-btn active" data-view="cards" title="紧凑卡片（一屏 6～9 个）">卡片</button>
+              <button type="button" class="lead-view-btn" data-view="rows" title="极密列表（一屏 9～11 个）">列表</button>
             </div>
             <div class="tb-pager" id="leadPagerTop"></div>
           </div>

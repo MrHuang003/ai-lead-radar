@@ -19,6 +19,8 @@ const INLINE_REPLACEMENTS = [
   [/\bEADDRINUSE\b/gi, "端口已被其他程序占用"],
   [/\bENOENT\b/gi, "找不到对应的文件或程序"],
   [/\bEACCES\b|\bEPERM\b/gi, "没有权限访问该文件或目录"],
+  [/Expected one user profile header,\s*found 0/gi, "抖音主页加载偏慢，未识别到主页头部，请重试"],
+  [/Current work identity is missing,\s*ambiguous or different/gi, "抖音页面还没切到目标视频，请重试"],
 ];
 
 function extractRawText(input) {

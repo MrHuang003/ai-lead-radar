@@ -409,6 +409,7 @@ async function _runChunkedScoringPipeline({
           score,
           reason: String(raw.reason || "").trim(),
           draft: String(raw.draft || "").trim(),
+          replyDraft: String(raw.reply_draft || raw.replyDraft || "").trim(),
           aiProvider: raw._votes || provider,
         });
       }

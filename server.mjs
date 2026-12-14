@@ -584,6 +584,8 @@ app.patch("/api/leads/:id", (req, res) => {
   if (!lead) return res.status(404).json({ error: "客户不存在" });
   const patch = {};
   if (typeof req.body?.draft === "string") patch.draft = req.body.draft.slice(0, 500);
+  if (typeof req.body?.replyDraft === "string") patch.replyDraft = req.body.replyDraft.slice(0, 500);
+  if (req.body?.sendStatus === "" || req.body?.sendStatus === null) patch.sendStatus = null;
   // 跟进状态：new 待联系 / review AI 拟好稿待你确认 / contacted 已联系 / replied 已回复 / won 已成交 / ignored 不联系
   if (LEAD_STATUSES.includes(req.body?.status)) patch.status = req.body.status;
   res.json({ lead: updateLead(lead.id, patch) });
@@ -592,9 +594,8 @@ app.patch("/api/leads/:id", (req, res) => {
 const LEAD_STATUSES = ["new", "review", "contacted", "replied", "won", "ignored"];
 
 app.post("/api/leads/:id/confirm", (req, res) => {
-  const lead = getLead(req.params.id);
+  let lead = getLead(req.params.id);
   if (!lead) return res.status(404).json({ error: "客户不存在" });
-  if (!lead.draft.trim()) return res.status(400).json({ error: "发送内容是空的。" });
   const settings = getSettings();
   const platform = PLATFORMS.includes(lead.platform) ? lead.platform : "douyin";
   // action：dm 私信 / reply 回复评论；小红书只能回复评论
@@ -602,6 +603,12 @@ app.post("/api/leads/:id/confirm", (req, res) => {
   if (!PLATFORM_ACTIONS[platform].includes(action)) {
     return res.status(400).json({ error: `${PLATFORM_NAMES[platform]}不支持${ACTION_NAMES[action] || action}。` });
   }
+  const draftPatch = {};
+  if (typeof req.body?.draft === "string") draftPatch.draft = req.body.draft.slice(0, 500);
+  if (typeof req.body?.replyDraft === "string") draftPatch.replyDraft = req.body.replyDraft.slice(0, 500);
+  if (Object.keys(draftPatch).length) lead = updateLead(lead.id, draftPatch);
+  const effectiveText = action === "reply" ? String(lead.replyDraft || lead.draft || "").trim() : String(lead.draft || "").trim();
+  if (!effectiveText) return res.status(400).json({ error: action === "reply" ? "评论回复内容是空的。" : "私信内容是空的。" });
   const dryRun = req.body?.dryRun === undefined ? settings.dryRun : Boolean(req.body.dryRun);
   // 同一位客户、同一种联系方式只发一次，防止重复骚扰
   if (!dryRun) {
@@ -628,6 +635,9 @@ app.post("/api/leads/:id/confirm", (req, res) => {
           : null,
       });
     }
+  }
+  if (lead.sendStatus && String(lead.sendStatus).startsWith("error")) {
+    updateLead(lead.id, { sendStatus: null });
   }
   const item = sendEngine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun, action, platform });
   res.json({ queued: true, item, paused: sendEngine.paused, pauseReason: sendEngine.pauseReason });

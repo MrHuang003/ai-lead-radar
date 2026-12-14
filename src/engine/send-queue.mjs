@@ -3,6 +3,22 @@ import { getSettings, getLead, updateLead, addSend, sendsToday, getDb, updateAcc
 import { listChats, followUser, openProfile, openProfileDm, sendChat, replyComment } from "../../lib/dy.mjs";
 import { ensureHiddenDyBrowser, stopDyBrowser } from "../../lib/qr-login.mjs";
 import { pickAccount, accountRuntime, xhsReplyComment, xhsFollowUser, dailyLimitOf, PLATFORM_ACTIONS, ACTION_NAMES, PLATFORM_NAMES } from "./accounts.mjs";
+import { humanizeError } from "./error-text.mjs";
+
+const PROFILE_LOAD_TRANSIENT_RE = /selector_changed|Expected one user profile header/i;
+
+function isProfileLoadTransientError(error) {
+  if (!error) return false;
+  if (typeof error === "object" && error.code === "selector_changed") return true;
+  const text = typeof error === "string" ? error : String(error.message || "");
+  return PROFILE_LOAD_TRANSIENT_RE.test(text);
+}
+
+export function messageTextForAction(lead, action = "dm") {
+  if (!lead) return "";
+  if (action === "reply") return String(lead.replyDraft || lead.draft || "").trim();
+  return String(lead.draft || "").trim();
+}
 
 const BROWSER_TRANSIENT_CODES = new Set(["browser_not_running", "browser_unavailable", "chrome_not_found", "busy", "timeout"]);
 const BROWSER_LOST_CODES = new Set(["browser_not_running", "browser_unavailable"]);
@@ -152,6 +168,10 @@ export class SendQueueEngine {
       requestId: crypto.randomUUID(),
       status: "queued",
       phase: this.paused ? "等待解除熔断" : "排队",
+      progress: 8,
+      stepIndex: 0,
+      waitEndsAt: null,
+      waitTotalSec: 0,
       enqueuedAt: new Date().toISOString(),
       accountId: "",
       accountName: "",
@@ -161,6 +181,14 @@ export class SendQueueEngine {
     this.queue.push(item);
     if (!this.paused) this.process();
     return item;
+  }
+
+  setProgress(item, phase, progress, stepIndex, extra = {}) {
+    item.phase = phase;
+    item.progress = progress;
+    item.stepIndex = stepIndex;
+    item.waitEndsAt = extra.waitEndsAt ?? null;
+    item.waitTotalSec = extra.waitTotalSec ?? 0;
   }
 
   pause(reason = "已手动暂停队列") {
@@ -264,19 +292,31 @@ export class SendQueueEngine {
               const min = Math.max(1, Number(settings.delayMin) || 30);
               const max = Math.max(min, Number(settings.delayMax) || 90);
               const wait = Math.round((min + Math.random() * (max - min)) * 1000);
-              item.phase = `拟人化等待 ${Math.round(wait / 1000)} 秒`;
+              const waitSec = Math.max(1, Math.round(wait / 1000));
+              this.setProgress(item, `拟人化随机等待 ${waitSec} 秒`, 18, 0, {
+                waitEndsAt: Date.now() + wait,
+                waitTotalSec: waitSec,
+              });
               await this.deps.sleep(wait);
+              item.waitEndsAt = null;
+              item.waitTotalSec = 0;
             }
             if (this.paused) {
               item.status = "queued";
-              item.phase = "已暂停";
+              this.setProgress(item, "已暂停", 10, 0);
               break;
             }
             // 等待期结束后重读最新客户资料，感知改稿 / 改不联系 / 已被其他途径发过
             const freshLead = this.deps.getLead(item.leadId);
-            if (!freshLead || freshLead.status === "ignored" || !String(freshLead.draft || "").trim()) {
+            const sendText = messageTextForAction(freshLead, item.action);
+            if (!freshLead || freshLead.status === "ignored" || !sendText) {
               item.status = "done";
-              item.phase = !freshLead ? "客户已删除，已跳过" : freshLead.status === "ignored" ? "已标记不联系，已跳过" : "草稿已清空，已跳过";
+              this.setProgress(
+                item,
+                !freshLead ? "客户已删除，已跳过" : freshLead.status === "ignored" ? "已标记不联系，已跳过" : "发送内容已清空，已跳过",
+                100,
+                4,
+              );
               this.queue.shift();
               this.archive(item);
               continue;
@@ -284,7 +324,7 @@ export class SendQueueEngine {
             const alreadySent = this.deps.lastRealSend?.(freshLead.id, item.action);
             if (alreadySent) {
               item.status = "done";
-              item.phase = `之前已${actionName}过，已防重跳过`;
+              this.setProgress(item, `之前已${actionName}过，已防重跳过`, 100, 4);
               this.queue.shift();
               this.archive(item);
               continue;
@@ -293,6 +333,7 @@ export class SendQueueEngine {
             const result = typeof sendOutcome === "string" ? sendOutcome : sendOutcome.result;
             const actualAction = typeof sendOutcome === "object" && sendOutcome?.actualAction ? sendOutcome.actualAction : item.action;
             const actualActionName = ACTION_NAMES[actualAction] || actionName;
+            const actualText = messageTextForAction(freshLead, actualAction);
             this.lastSendAt = Date.now();
             this.deps.addSend({
               id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -303,7 +344,7 @@ export class SendQueueEngine {
               nickname: freshLead.nickname,
               at: new Date().toISOString(),
               mode: "real",
-              text: freshLead.draft,
+              text: actualText,
               result,
               error: typeof sendOutcome === "object" && sendOutcome?.note ? sendOutcome.note : "",
             });
@@ -312,16 +353,20 @@ export class SendQueueEngine {
             this.deps.updateLead(freshLead.id, { sendStatus: "sent", sentAt: new Date().toISOString(), status: keep ? freshLead.status : "contacted" });
             item.status = "done";
             item.actualAction = actualAction;
-            if (typeof sendOutcome === "object" && sendOutcome?.note) {
-              item.phase = sendOutcome.note;
-            } else {
-              item.phase = result === "uncertain" ? `${actualActionName}已发出，平台还没确认送达` : `${actualActionName}已发出`;
-            }
+            const donePhase =
+              typeof sendOutcome === "object" && sendOutcome?.note
+                ? sendOutcome.note
+                : result === "uncertain"
+                  ? `${actualActionName}已发出，平台还没确认送达`
+                  : `${actualActionName}已发出`;
+            this.setProgress(item, donePhase, 100, 4);
           }
           this.queue.shift();
           this.archive(item);
         } catch (error) {
           const breaker = !item.dryRun && isCircuitBreakerError(error);
+          const cleanError = humanizeError(error, { context: "server", fallback: error?.message || "发送失败，请重试" });
+          const failText = messageTextForAction(lead, item.action);
           this.deps.addSend({
             id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
             leadId: lead.id,
@@ -331,29 +376,29 @@ export class SendQueueEngine {
             nickname: lead.nickname,
             at: new Date().toISOString(),
             mode: item.dryRun ? "dry" : "real",
-            text: lead.draft,
+            text: failText,
             result: breaker ? "blocked" : "failed",
-            error: error.message,
+            error: cleanError,
           });
-          this.deps.updateLead(lead.id, { sendStatus: `error: ${error.message}` });
+          this.deps.updateLead(lead.id, { sendStatus: `error:${item.action}:${cleanError}` });
 
           if (breaker) {
             // 触发熔断时把当前未发出的客户留在队头，重登/换号解除熔断后自动续发不丢单
             item.status = "queued";
-            item.error = error.message;
+            item.error = cleanError;
             item.code = error.code || null;
-            item.phase = "已熔断暂停，重登或解除后自动续发";
+            this.setProgress(item, "已熔断暂停，重登或解除后自动续发", item.progress || 20, item.stepIndex || 0);
             const loginLost = isLoginExpiredError(error);
             if (account) {
               this.deps.updateAccount(
                 account.id,
                 loginLost
                   ? { loginStatus: "expired" }
-                  : { limitedAt: new Date().toISOString(), limitedReason: error.message.slice(0, 200) },
+                  : { limitedAt: new Date().toISOString(), limitedReason: cleanError.slice(0, 200) },
               );
             }
             this.paused = true;
-            this.pauseReason = `触发自动熔断（${item.accountName || "当前号"}）：${error.message}`;
+            this.pauseReason = `触发自动熔断（${item.accountName || "当前号"}）：${cleanError}`;
             this.pausedAt = new Date().toISOString();
             if (loginLost) {
               const slot = account?.slot || 1;
@@ -367,15 +412,17 @@ export class SendQueueEngine {
                 accountId: account?.id || `${item.platform}:${slot}`,
                 accountName: item.accountName || `${PLATFORM_NAMES[item.platform] || item.platform}第 ${slot} 个号`,
                 pending: this.queue.length + this.waiting.length,
-                message: error.message,
+                message: cleanError,
                 at: new Date().toISOString(),
               };
             }
             break;
           }
           item.status = "error";
-          item.error = error.message;
+          item.error = cleanError;
           item.code = error.code || null;
+          item.waitEndsAt = null;
+          item.waitTotalSec = 0;
           this.queue.shift();
           this.archive(item);
         }
@@ -386,21 +433,22 @@ export class SendQueueEngine {
   }
 
   dryRun(item, lead) {
+    const text = messageTextForAction(lead, item.action);
     const plan =
       item.action === "dm"
         ? [
             `1. 打开 ${lead.profileUrl || "对方主页"}`,
             "2. 关注对方",
             `3. 找到和「${lead.nickname}」的私信会话（没有就先手动点一次私信）`,
-            `4. 发送：${lead.draft}`,
+            `4. 发送：${text}`,
           ]
         : item.platform === "xhs"
           ? [
               `1. 打开「${lead.nickname}」主页并关注对方`,
               `2. 打开来源笔记「${lead.videoTitle || lead.videoId}」`,
-              `3. 找到「${lead.nickname}」的评论「${lead.comment}」并回复：${lead.draft}`,
+              `3. 找到「${lead.nickname}」的评论「${lead.comment}」并回复：${text}`,
             ]
-          : [`1. 打开来源视频「${lead.videoTitle || lead.videoId}」`, `2. 找到「${lead.nickname}」的评论「${lead.comment}」`, `3. 回复：${lead.draft}`];
+          : [`1. 打开来源视频「${lead.videoTitle || lead.videoId}」`, `2. 找到「${lead.nickname}」的评论「${lead.comment}」`, `3. 回复：${text}`];
     this.deps.addSend({
       id: `send_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       leadId: lead.id,
@@ -409,12 +457,12 @@ export class SendQueueEngine {
       nickname: lead.nickname,
       at: new Date().toISOString(),
       mode: "dry",
-      text: lead.draft,
+      text,
       result: "planned",
     });
     this.deps.updateLead(lead.id, { sendStatus: "dry-run" });
     item.status = "done";
-    item.phase = "演练完成，没有真的发";
+    this.setProgress(item, "演练完成，没有真的发", 100, 4);
     item.plan = plan;
   }
 
@@ -456,12 +504,13 @@ export class SendQueueEngine {
         throw new Error(`${reason || "对方不接受私信"}，且当前号今天的评论回复额度已满（${usedReply}/${limit}），为防风控已停止兜底。`);
       }
     }
-    item.phase = "对方不接私信，自动改回评论";
+    this.setProgress(item, "对方不接私信，自动改回评论", 80, 2);
+    const replyText = messageTextForAction(lead, "reply");
     const data = await this.runDyStep(rt, () =>
       this.deps.dyReply(
         target.workId,
         { platformCommentId: target.commentId, author: target.author, text: target.text },
-        lead.draft,
+        replyText,
         crypto.randomUUID(),
         rt.stateDir,
       ),
@@ -482,7 +531,7 @@ export class SendQueueEngine {
       const followTarget = { authorUid: target.authorUid || lead.secUid || "", profileUrl: lead.profileUrl || "" };
       let followNote = "";
       if (followTarget.authorUid || followTarget.profileUrl) {
-        item.phase = "关注对方";
+        this.setProgress(item, "关注对方", 46, 1);
         try {
           const f = await this.deps.xhsFollow(account, followTarget);
           if (f?.ok) {
@@ -498,48 +547,65 @@ export class SendQueueEngine {
           followNote = "关注未成功，仍已完成";
         }
       }
-      item.phase = "回复评论";
-      await this.deps.xhsReply(account, target, lead.draft);
+      this.setProgress(item, "正在发出公开回复…", 84, 3);
+      await this.deps.xhsReply(account, target, messageTextForAction(lead, "reply"));
       return {
         result: "sent",
         actualAction: "reply",
         note: followNote ? `${followNote}回复评论` : "回复评论已发出",
       };
     }
-    item.phase = "准备抖音号";
+    this.setProgress(item, "准备抖音号", 36, 1);
     await this.deps.ensureDyBrowser(rt.home, { requireDy: true });
     if (item.action === "reply") {
       const target = this.deps.getReplyTarget(lead.id) || {};
       if (!target.workId) throw new Error("这位客户的来源视频没存下来，没法回复。");
-      item.phase = "回复评论";
+      this.setProgress(item, "正在跳回原视频并定位评论…", 68, 2);
+      const replyText = messageTextForAction(lead, "reply");
       const data = await this.runDyStep(rt, () =>
         this.deps.dyReply(
           target.workId,
           { platformCommentId: target.commentId, author: target.author, text: target.text },
-          lead.draft,
+          replyText,
           item.requestId,
           rt.stateDir,
         ),
       );
+      this.setProgress(item, "正在确认回复发出…", 92, 3);
       return /uncertain/i.test(JSON.stringify(data || {})) ? "uncertain" : "sent";
     }
-    item.phase = "关注对方";
     if (!lead.secUid) throw new Error("这条客户记录没有用户 ID，没法关注和私信。");
-    try {
-      await this.runDyStep(rt, () => this.deps.openProfile(lead.secUid, rt.stateDir));
-      await this.runDyStep(rt, () => this.deps.followUser(lead.secUid, rt.stateDir));
-      this.deps.updateLead(lead.id, { followStatus: "followed" });
-    } catch (error) {
-      this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
-      const wrapped = new Error(`关注失败：${error.message}`);
-      wrapped.code = error.code || null;
-      throw wrapped;
+    if (lead.followStatus === "followed") {
+      this.setProgress(item, "已关注过对方，跳过关注", 50, 1);
+    } else {
+      this.setProgress(item, "正在打开主页并关注对方", 48, 1);
+      const runFollow = async () => {
+        await this.runDyStep(rt, () => this.deps.openProfile(lead.secUid, rt.stateDir));
+        await this.runDyStep(rt, () => this.deps.followUser(lead.secUid, rt.stateDir));
+      };
+      try {
+        try {
+          await runFollow();
+        } catch (firstErr) {
+          if (!isProfileLoadTransientError(firstErr)) throw firstErr;
+          this.setProgress(item, "对方主页加载较慢，自动重试一次…", 52, 1);
+          await this.deps.sleep(2000);
+          await runFollow();
+        }
+        this.deps.updateLead(lead.id, { followStatus: "followed" });
+      } catch (error) {
+        this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
+        const cleanReason = humanizeError(error, { context: "server", fallback: error.message });
+        const wrapped = new Error(`关注失败：${cleanReason}`);
+        wrapped.code = error.code || null;
+        throw wrapped;
+      }
     }
-    item.phase = "找会话";
+    this.setProgress(item, "正在查找私信会话", 66, 2);
     let chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
     let chat = this.findChatForLead(chats, lead);
     if (!chat) {
-      item.phase = "打开对方私信";
+      this.setProgress(item, "正在主页点私信建立会话", 74, 2);
       try {
         await this.runDyStep(rt, () => this.deps.openProfileDm(lead.secUid, rt.home));
       } catch (error) {
@@ -548,7 +614,7 @@ export class SendQueueEngine {
         }
         throw error;
       }
-      item.phase = "找会话";
+      this.setProgress(item, "正在核验新建私信会话", 82, 2);
       chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
       chat = this.findChatForLead(chats, lead);
       if (!chat) {
@@ -561,9 +627,9 @@ export class SendQueueEngine {
         return this.fallbackReplyComment(item, lead, rt, "对方暂无法建立私信会话", account);
       }
     }
-    item.phase = "发私信";
+    this.setProgress(item, "正在发送私信内容…", 90, 3);
     try {
-      await this.runDyStep(rt, () => this.deps.sendChat(chat.id, lead.draft, item.requestId, rt.stateDir));
+      await this.runDyStep(rt, () => this.deps.sendChat(chat.id, messageTextForAction(lead, "dm"), item.requestId, rt.stateDir));
       return "sent";
     } catch (error) {
       if (isDmNotAllowedError(error)) {

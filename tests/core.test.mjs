@@ -408,3 +408,107 @@ test("SendQueueEngine re-checks listChats after unconfirmed openProfileDm before
   assert.equal(fallbackCalled, false);
   assert.equal(engine.history[0]?.status, "done");
 });
+
+test("SQLite replyDraft + dmSentAt/replySentAt aggregation, and SendQueueEngine skips follow for followed lead & retries selector_changed", async () => {
+  resetMemoryDb();
+  upsertWorks([{ id: "douyin:v3", platform: "douyin", platformWorkId: "v3", title: "测试视频3", workUrl: "https://www.douyin.com/video/v3" }]);
+  upsertComments([{ id: "douyin:c3", workId: "douyin:v3", platform: "douyin", platformCommentId: "c3", authorName: "老客户", content: "线下在哪办？" }]);
+  const [lead] = addLeads([
+    {
+      id: "lead_dual_1",
+      platform: "douyin",
+      nickname: "老客户",
+      secUid: "sec_dual_1",
+      commentId: "douyin:c3",
+      videoId: "v3",
+      comment: "线下在哪办？",
+      draft: "你好，这是私信话术",
+      replyDraft: "合肥有线下网点，这是评论区答疑话术",
+      followStatus: "followed",
+      sendStatus: "error:dm:Expected one user profile header, found 0",
+      score: 94,
+    },
+  ]);
+
+  assert.equal(lead.replyDraft, "合肥有线下网点，这是评论区答疑话术");
+  const cleared = updateLead(lead.id, { sendStatus: null, replyDraft: "更新后的评论话术" });
+  assert.equal(cleared.sendStatus, null);
+  assert.equal(cleared.replyDraft, "更新后的评论话术");
+
+  // 1. 已关注客户发私信应跳过 openProfile / followUser，直接查会话发送
+  let profileCalls = 0;
+  let followCalls = 0;
+  let sentDmText = "";
+  let sentReplyText = "";
+  const engine = new SendQueueEngine({
+    getSettings: () => ({ dailyLimit: 20, delayMin: 1, delayMax: 1, dryRun: false }),
+    pickAccount: () => ({ account: { id: "douyin:1", slot: 1, nickname: "主号" } }),
+    ensureDyBrowser: async () => {},
+    openProfile: async () => {
+      profileCalls += 1;
+    },
+    followUser: async () => {
+      followCalls += 1;
+    },
+    listChats: async () => [{ id: "secuid:sec_dual_1", name: "老客户" }],
+    sendChat: async (_cid, text) => {
+      sentDmText = text;
+      return { ok: true };
+    },
+    dyReply: async (_wid, _c, text) => {
+      sentReplyText = text;
+      return { ok: true };
+    },
+    sleep: async () => {},
+  });
+
+  engine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun: false, action: "dm", platform: "douyin" });
+  while (engine.running || engine.queue.length) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(profileCalls, 0);
+  assert.equal(followCalls, 0);
+  assert.equal(sentDmText, "你好，这是私信话术");
+
+  // 2. 同一客户再发回评论应使用 replyDraft，且聚合查询同时返回 dmSentAt 和 replySentAt
+  engine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun: false, action: "reply", platform: "douyin" });
+  while (engine.running || engine.queue.length) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(sentReplyText, "更新后的评论话术");
+
+  const updated = getLead(lead.id);
+  assert.ok(updated.dmSentAt);
+  assert.ok(updated.replySentAt);
+
+  // 3. 未关注客户首次 openProfile 报 selector_changed 应自动重试 1 次并成功
+  const [lead2] = addLeads([
+    {
+      id: "lead_retry_profile",
+      platform: "douyin",
+      nickname: "慢加载客户",
+      secUid: "sec_slow",
+      comment: "怎么申请",
+      draft: "你好，我可以帮你测算",
+      score: 88,
+    },
+  ]);
+  let openAttempts = 0;
+  const engine2 = new SendQueueEngine({
+    getSettings: () => ({ dailyLimit: 20, delayMin: 1, delayMax: 1, dryRun: false }),
+    pickAccount: () => ({ account: { id: "douyin:1", slot: 1, nickname: "主号" } }),
+    ensureDyBrowser: async () => {},
+    openProfile: async () => {
+      openAttempts += 1;
+      if (openAttempts === 1) {
+        const e = new Error("Expected one user profile header, found 0");
+        e.code = "selector_changed";
+        throw e;
+      }
+    },
+    followUser: async () => {},
+    listChats: async () => [{ id: "secuid:sec_slow", name: "慢加载客户" }],
+    sendChat: async () => ({ ok: true }),
+    sleep: async () => {},
+  });
+  engine2.enqueue({ leadId: lead2.id, nickname: lead2.nickname, dryRun: false, action: "dm", platform: "douyin" });
+  while (engine2.running || engine2.queue.length) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(openAttempts, 2);
+  assert.equal(engine2.history[0]?.status, "done");
+});

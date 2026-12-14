@@ -14,6 +14,11 @@ const state = {
   workSig: null,
   leadPage: 0,
   leadSig: null,
+  leadViewMode: localStorage.getItem("aiLeadViewMode") || "cards",
+  leadDraftTabs: new Map(),
+  leadExpandedRowId: null,
+  leadSendMap: new Map(), // leadId -> { id, action, phase, progress, stepIndex, waitEndsAt, waitTotalSec, status, doneAt }
+  lastQueueState: null,
   lastWorkIdx: null,
   failedWorkIds: [],
   workSyncedFilter: "",
@@ -2394,9 +2399,212 @@ async function runAnalyze(batchId) {
 
 /* ---------------- leads ---------------- */
 
-async function loadLeads() {
+const LEAD_CHECK_SVG =
+  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>';
+
+let leadQueuePollTimer = null;
+let leadCountdownTimer = null;
+
+function fmtShortTime(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return fmtDate(iso).slice(-5);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+function parseLeadError(lead) {
+  const raw = String(lead?.sendStatus || "").trim();
+  if (!raw || !raw.startsWith("error")) return null;
+  let action = lead?.lastErrorAction === "reply" ? "reply" : "dm";
+  let msg = raw;
+  const typed = /^error:(dm|reply):([\s\S]*)$/i.exec(raw);
+  if (typed) {
+    action = typed[1].toLowerCase();
+    msg = typed[2].trim();
+  } else {
+    msg = raw.replace(/^error:\s*/i, "").trim();
+  }
+  const clean = typeof window.humanizeError === "function" ? window.humanizeError(msg, { context: "server", fallback: msg || "发送未完成，请重试" }) : msg;
+  const cleanText = clean.replace(/Expected one user profile header,\s*found 0/gi, "抖音主页加载偏慢，未识别到主页头部").replace(/Current work identity is missing,\s*ambiguous or different/gi, "抖音页面未切到目标视频");
+  if (lead?.platform === "xhs") action = "reply";
+  return {
+    action,
+    prefix: action === "reply" ? "回评论未完成" : "私信未完成",
+    text: cleanText,
+  };
+}
+
+function activeDraftTabFor(lead) {
+  if (!lead || lead.platform === "xhs") return "reply";
+  if (state.leadDraftTabs.has(lead.id)) return state.leadDraftTabs.get(lead.id);
+  const err = parseLeadError(lead);
+  if (err?.action === "reply") return "reply";
+  if (lead.dmSentAt && !lead.replySentAt) return "reply";
+  return "dm";
+}
+
+function computeLiveItemProgress(item) {
+  if (!item) return { pct: 0, timer: "", phase: "" };
+  const isDone = item.status === "done";
+  if (isDone) return { pct: 100, timer: "", phase: item.phase || (item.action === "reply" ? "回复评论已发出" : "私信已发出") };
+  let pct = Math.max(8, Math.min(96, Number(item.progress) || 12));
+  let timer = "";
+  let phase = item.phase || "排队中";
+  if (item.waitEndsAt && item.waitEndsAt > Date.now()) {
+    const leftSec = Math.max(1, Math.ceil((item.waitEndsAt - Date.now()) / 1000));
+    const total = Math.max(leftSec, Number(item.waitTotalSec) || 60);
+    const ratio = Math.max(0, Math.min(1, (total - leftSec) / total));
+    pct = Math.round(15 + ratio * 22);
+    timer = `剩 ${leftSec} 秒`;
+    phase = "拟人化随机等待（防风控）";
+  }
+  return { pct, timer, phase };
+}
+
+function buildSendProgressHtml(item) {
+  const isReply = item.action === "reply";
+  const isDone = item.status === "done";
+  const { pct, timer, phase } = computeLiveItemProgress(item);
+  const stepIdx = isDone ? 4 : Number(item.stepIndex) || 0;
+  const steps = isReply ? ["排队等待", "跳回视频", "定位评论", "发出回复"] : ["排队等待", "关注核验", "建立会话", "发出私信"];
+  const kindLabel = isReply ? "回评论" : "发私信";
+  const stepHtml = steps
+    .map((label, idx) => {
+      const cls = isDone || idx < stepIdx ? "done" : idx === stepIdx ? "active" : "";
+      const mark = isDone || idx < stepIdx ? "✓" : String(idx + 1);
+      return `<span class="send-step ${cls}"><i>${mark}</i>${label}</span>`;
+    })
+    .join("");
+  return `
+    <div class="send-prog-box ${isDone ? "done" : ""}">
+      <div class="send-prog-top">
+        <span class="send-prog-phase">
+          <span class="send-prog-spinner"></span>
+          <span class="send-kind-tag">${kindLabel}</span>
+          <span>${escapeHtml(phase)}</span>
+        </span>
+        <span class="send-prog-meta">
+          ${timer ? `<span class="send-prog-timer">${escapeHtml(timer)}</span>` : ""}
+          <span class="send-prog-pct">${pct}%</span>
+        </span>
+      </div>
+      <div class="send-prog-track"><div class="send-prog-fill" style="width:${pct}%"></div></div>
+      <div class="send-prog-steps">${stepHtml}</div>
+    </div>`;
+}
+
+function buildLeadLiveSlotHtml(lead) {
+  const live = state.leadSendMap.get(lead.id);
+  if (live) return buildSendProgressHtml(live);
+  const err = parseLeadError(lead);
+  if (err) {
+    const retryLabel = err.action === "reply" ? "重试回评" : "重试私信";
+    const fullText = `${err.prefix}：${err.text}`;
+    return `
+      <div class="lead-err-bar">
+        <span class="lead-err-dot"></span>
+        <span class="lead-err-txt" title="${escapeHtml(fullText)}">${escapeHtml(fullText)}</span>
+        <span class="lead-err-acts">
+          <button type="button" class="lead-err-retry" data-lead-action="retry" data-send-kind="${err.action}" data-id="${lead.id}">${retryLabel}</button>
+          <button type="button" class="lead-err-clear" data-lead-action="clearError" data-id="${lead.id}" title="清除这条失败记录" aria-label="清除错误">×</button>
+        </span>
+      </div>`;
+  }
+  if (lead.sendStatus === "dry-run" && !lead.dmSentAt && !lead.replySentAt) {
+    return `<div class="lead-dry-note">演练过，未真发（去设置「发送红线」关演练即可真发）</div>`;
+  }
+  return "";
+}
+
+function syncLeadSendMapFromQueue(qState) {
+  if (!qState) return;
+  state.lastQueueState = qState;
+  const activeIds = new Set();
+  for (const item of qState.queue || []) {
+    if (!item?.leadId) continue;
+    activeIds.add(item.leadId);
+    state.leadSendMap.set(item.leadId, { ...item });
+  }
+  const now = Date.now();
+  // 清理已经离开 queue 的条目（保留刚完成 1.4 秒的高光动画）
+  for (const [leadId, prev] of [...state.leadSendMap.entries()]) {
+    if (activeIds.has(leadId)) continue;
+    if (prev.status === "done" && prev.doneAt && now - prev.doneAt < 1400) continue;
+    const finished = (qState.recent || []).find((r) => r.id === prev.id);
+    if (finished && finished.status === "done" && !prev.doneAt) {
+      state.leadSendMap.set(leadId, { ...finished, progress: 100, stepIndex: 4, doneAt: now });
+      setTimeout(() => {
+        const cur = state.leadSendMap.get(leadId);
+        if (cur && cur.id === finished.id && cur.status === "done") {
+          state.leadSendMap.delete(leadId);
+          loadState();
+          loadLeads({ silent: true });
+        }
+      }, 1350);
+    } else {
+      state.leadSendMap.delete(leadId);
+    }
+  }
+  ensureLeadQueueLiveTimers();
+}
+
+function patchLeadLiveDom() {
+  for (const lead of state.leads) {
+    const slot = document.querySelector(`[data-live-slot="${CSS.escape(lead.id)}"]`);
+    if (!slot) continue;
+    const live = state.leadSendMap.get(lead.id);
+    const card = slot.closest(".lead-card");
+    if (card) {
+      card.classList.toggle("is-sending", Boolean(live && live.status !== "done"));
+      card.classList.toggle("just-sent", Boolean(live && live.status === "done"));
+    }
+    if (live) {
+      slot.innerHTML = buildSendProgressHtml(live);
+    }
+  }
+  if (state.lastQueueState) renderQueueBanner(state.lastQueueState);
+}
+
+function ensureLeadQueueLiveTimers() {
+  const hasActive = (state.lastQueueState?.queue || []).length > 0 || [...state.leadSendMap.values()].some((x) => x.status !== "done");
+  if (hasActive) {
+    if (!leadCountdownTimer) {
+      leadCountdownTimer = setInterval(() => {
+        patchLeadLiveDom();
+      }, 1000);
+    }
+    if (!leadQueuePollTimer) {
+      leadQueuePollTimer = setInterval(async () => {
+        try {
+          const qState = await api("/api/queue");
+          const prevActive = state.leadSendMap.size;
+          syncLeadSendMapFromQueue(qState);
+          renderQueueBanner(qState);
+          patchLeadLiveDom();
+          if (prevActive > 0 && (qState.queue || []).length === 0 && !state.leadSendMap.size) {
+            await loadState();
+            await loadLeads({ silent: true });
+          }
+        } catch {
+          /* ignore */
+        }
+      }, 1400);
+    }
+  } else {
+    if (leadCountdownTimer) {
+      clearInterval(leadCountdownTimer);
+      leadCountdownTimer = null;
+    }
+    if (leadQueuePollTimer) {
+      clearInterval(leadQueuePollTimer);
+      leadQueuePollTimer = null;
+    }
+  }
+}
+
+async function loadLeads(options = {}) {
   const listEl = $("#leadList");
-  showSkeleton(listEl, 5);
+  if (!options.silent) showSkeleton(listEl, 5);
   try {
     const params = new URLSearchParams();
     if (state.leadStatus) params.set("status", state.leadStatus);
@@ -2414,6 +2622,7 @@ async function loadLeads() {
       state.leadPage = 0;
     }
     if (accts) state.accounts = accts;
+    syncLeadSendMapFromQueue(qState);
     renderLeads();
     renderQueueBanner(qState);
     animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
@@ -2421,7 +2630,7 @@ async function loadLeads() {
     animateNumber($("#statContacted"), state.counts.contacted || 0);
     if ($("#statWon")) animateNumber($("#statWon"), state.counts.won || 0);
   } catch (error) {
-    clearSkeleton(listEl);
+    if (!options.silent) clearSkeleton(listEl);
     toast(`加载客户库失败：${error.message}`, "error");
   }
 }
@@ -2429,7 +2638,8 @@ async function loadLeads() {
 function renderQueueBanner(qState) {
   const banner = $("#queueBanner");
   if (!banner || !qState) return;
-  const queued = (qState.queue || []).length;
+  const queue = qState.queue || [];
+  const queued = queue.length;
   const paused = Boolean(qState.paused);
   if (!paused && !queued) {
     banner.classList.add("hidden");
@@ -2438,9 +2648,23 @@ function renderQueueBanner(qState) {
   }
   banner.classList.remove("hidden");
   banner.classList.toggle("paused", paused);
-  $("#queueBannerText").textContent = paused
-    ? `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条，处理完验证码或限流后再恢复）`
-    : `发送队列运行中：剩余 ${queued} 条，严格按 ${fmtDelayRange()}拟人化间隔执行`;
+  const pctEl = $("#queueBannerPct");
+  const trackEl = $("#queueBannerTrack");
+  const fillEl = $("#queueBannerFill");
+  if (paused) {
+    $("#queueBannerText").textContent = `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条，处理完验证码或限流后再恢复）`;
+    if (pctEl) pctEl.textContent = "已暂停";
+    if (trackEl) trackEl.classList.add("hidden");
+  } else {
+    const cur = queue[0];
+    const kindCn = cur?.action === "reply" ? "回评论" : "发私信";
+    const { pct, timer, phase } = computeLiveItemProgress(cur);
+    const tail = queued > 1 ? ` · 队列共 ${queued} 条` : "";
+    $("#queueBannerText").textContent = `正在给「${cur?.nickname || "客户"}」${kindCn} · ${phase}${timer ? `（${timer}）` : ""}${tail}`;
+    if (pctEl) pctEl.textContent = `${pct}%`;
+    if (trackEl) trackEl.classList.remove("hidden");
+    if (fillEl) fillEl.style.width = `${pct}%`;
+  }
   $("#resumeQueueBtn").classList.toggle("hidden", !paused);
 }
 
@@ -2497,8 +2721,82 @@ function todayFirstIds() {
   return new Set(state.leads.filter((l) => l.status === "new").slice(0, n).map((l) => l.id));
 }
 
+function syncLeadViewButtons() {
+  const seg = $("#leadViewToggle");
+  if (!seg) return;
+  seg.querySelectorAll("[data-view]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.view === state.leadViewMode);
+  });
+}
+
+function buildLeadBadgesHtml(lead, today) {
+  const pills = [];
+  if (lead.dmSentAt) {
+    pills.push(`<span class="lead-sent-pill" title="已真实发送私信">${LEAD_CHECK_SVG}已私信 · ${escapeHtml(fmtShortTime(lead.dmSentAt))}</span>`);
+  }
+  if (lead.replySentAt) {
+    const timePart = lead.dmSentAt ? "" : ` · ${escapeHtml(fmtShortTime(lead.replySentAt))}`;
+    pills.push(`<span class="lead-sent-pill" title="已真实回复原评论">${LEAD_CHECK_SVG}已回评${timePart}</span>`);
+  }
+  if (!pills.length && lead.sendStatus === "sent" && lead.sentAt) {
+    pills.push(`<span class="lead-sent-pill">${LEAD_CHECK_SVG}已发送 · ${escapeHtml(fmtShortTime(lead.sentAt))}</span>`);
+  }
+  if (!pills.length && today) {
+    pills.push('<span class="lead-today" title="按分数排在前面、今天额度够发，建议今天先联系">今天先发</span>');
+  }
+  if (!pills.length && lead.status === "review") {
+    pills.push('<span class="tag intent">待确认</span>');
+  }
+  return pills.length ? `<span class="lead-badges">${pills.join("")}</span>` : "";
+}
+
+/** 话术盒：左「评论话术」｜右「私信话术」，与底部左「回评论」｜右「发私信」一一垂直对齐 */
+function buildLeadDraftBoxHtml(lead, forceTall = false) {
+  const isXhs = lead.platform === "xhs";
+  const tab = activeDraftTabFor(lead);
+  const val = tab === "reply" ? lead.replyDraft || "" : lead.draft || "";
+  const placeholder =
+    tab === "reply"
+      ? "写一条公开评论区答疑回复（留空直接点「回评论」将沿用私信内容）"
+      : "写给对方的第一条私信（礼貌自然，不群发感）";
+  const tip = tab === "reply" ? "公开答疑口气，不硬广" : "1对1私聊，直切需求";
+  return `
+    <div class="lead-draft-box">
+      <div class="lead-draft-tabs">
+        <div class="lead-draft-seg">
+          <button type="button" class="lead-draft-tab ${tab === "reply" ? "on" : ""}" data-lead-action="draftTab" data-tab="reply" data-id="${lead.id}">评论话术</button>
+          ${isXhs ? "" : `<button type="button" class="lead-draft-tab ${tab === "dm" ? "on" : ""}" data-lead-action="draftTab" data-tab="dm" data-id="${lead.id}">私信话术</button>`}
+        </div>
+        <span class="lead-draft-tip">${tip}</span>
+      </div>
+      <textarea class="lead-draft-input${forceTall ? " tall" : ""}" data-draft="${lead.id}" data-draft-kind="${tab}" rows="2" placeholder="${placeholder}">${escapeHtml(val)}</textarea>
+    </div>`;
+}
+
+/** 底部双发送按钮：左「回评论」｜右「发私信」，高亮状态与话术页签双向实时联动 */
+function buildLeadSendBtnsHtml(lead) {
+  const isXhs = lead.platform === "xhs";
+  const tab = activeDraftTabFor(lead);
+  const live = state.leadSendMap.get(lead.id);
+  const replySending = live && live.action === "reply" && live.status !== "done";
+  const dmSending = live && live.action === "dm" && live.status !== "done";
+  const replyCls = replySending ? "sending-now" : tab === "reply" ? "active-send" : lead.replySentAt ? "sent-done" : "secondary-send";
+  const dmCls = dmSending ? "sending-now" : tab === "dm" ? "active-send" : lead.dmSentAt ? "sent-done" : "secondary-send";
+  const replyLabel = replySending ? "回评中…" : lead.replySentAt ? "已回评" : "回评论";
+  const dmLabel = dmSending ? "私信中…" : lead.dmSentAt ? "已私信" : "发私信";
+  const replyBtn = `<button type="button" class="lead-act-btn ${replyCls}" data-lead-action="sendReply" data-id="${lead.id}" ${lead.replySentAt && !state.settings?.dryRun ? 'title="之前已回复过这位客户"' : ""}>${replyLabel}</button>`;
+  const dmBtn = isXhs
+    ? ""
+    : `<button type="button" class="lead-act-btn ${dmCls}" data-lead-action="sendDm" data-id="${lead.id}" ${lead.dmSentAt && !state.settings?.dryRun ? 'title="之前已私信过这位客户"' : ""}>${dmLabel}</button>`;
+  return `${replyBtn}${dmBtn}`;
+}
+
 function renderLeads() {
   const list = $("#leadList");
+  syncLeadViewButtons();
+  const isRows = state.leadViewMode === "rows";
+  list.classList.toggle("mode-compact", !isRows);
+  list.classList.toggle("mode-rows", isRows);
   const pages = Math.max(1, Math.ceil(state.leads.length / LEAD_PAGE));
   state.leadPage = Math.min(state.leadPage || 0, pages - 1);
   renderPagers({ top: "#leadPagerTop", bottom: "#leadPager", page: state.leadPage, total: state.leads.length, per: LEAD_PAGE, unit: "个" });
@@ -2514,66 +2812,156 @@ function renderLeads() {
   const firstIds = todayFirstIds();
   const lastFirst = [...firstIds].pop();
   const moreNew = state.leads.some((l) => l.status === "new" && !firstIds.has(l.id));
-  list.innerHTML = state.leads
-    .slice(state.leadPage * LEAD_PAGE, (state.leadPage + 1) * LEAD_PAGE)
+  const slice = state.leads.slice(state.leadPage * LEAD_PAGE, (state.leadPage + 1) * LEAD_PAGE);
+
+  list.innerHTML = slice
     .map((lead) => {
-      const note = statusLabel(lead);
       const today = firstIds.has(lead.id);
       const divider = lead.id === lastFirst && moreNew ? '<div class="lead-today-line">今天额度到这里，下面的明天接着联系</div>' : "";
+      const live = state.leadSendMap.get(lead.id);
+      const sendCls = live ? (live.status === "done" ? " just-sent" : " is-sending") : "";
+      const scoreTitle = `意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分，客户库按它从高到低排。${lead.aiProvider ? (String(lead.aiProvider).startsWith("综合 ") ? `几个模型一起打的：${lead.aiProvider}。综合分 50 以上才进客户库。` : String(lead.aiProvider).includes(" · ") ? `几个模型各给的分：${lead.aiProvider}。` : `这条由 ${lead.aiProvider} 打分，55 分以上才进客户库。`) : ""}`;
+      const statusSel = `<select class="lead-status-select compact" data-lead-status="${lead.id}" aria-label="跟进状态" title="跟进状态：对方回了就改成已回复，成交了改成已成交">${LEAD_STATUS_OPTIONS.map(([v, t]) => `<option value="${v}" ${lead.status === v ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+
+      if (isRows) {
+        const expanded = state.leadExpandedRowId === lead.id;
+        const tab = activeDraftTabFor(lead);
+        const previewDraft = tab === "reply" ? lead.replyDraft || lead.draft || "" : lead.draft || "";
+        return `
+        <article class="lead-card lead-row-card ${lead.status}${sendCls}" data-id="${lead.id}">
+          <div class="lead-row-top">
+            <div class="lead-row-score${lead.score >= 80 ? " hi" : ""}" title="${escapeHtml(scoreTitle)}">${lead.score}</div>
+            <div class="lead-row-mid">
+              <div class="lead-row-line1">
+                ${platformBadge(lead.platform)}
+                <span class="lead-name">${escapeHtml(lead.nickname)}</span>
+                <span class="tag intent">${escapeHtml(lead.intent)}</span>
+                ${buildLeadBadgesHtml(lead, today)}
+              </div>
+              <div class="lead-row-line2" title="${escapeHtml(lead.comment)}"><b>“${escapeHtml(lead.comment)}”</b> · ${tab === "reply" ? "评" : "私"}：${escapeHtml(previewDraft || "（未填话术）")}</div>
+            </div>
+            <div class="lead-row-right">
+              <button type="button" class="lead-act-btn" data-lead-action="toggleEdit" data-id="${lead.id}">${expanded ? "收起话术" : "改话术"}</button>
+              ${lead.secUid || lead.profileUrl ? `<button type="button" class="lead-act-btn" data-lead-action="openProfile" data-id="${lead.id}">主页</button>` : ""}
+              ${statusSel}
+              ${buildLeadSendBtnsHtml(lead)}
+            </div>
+          </div>
+          <div class="lead-live-slot" data-live-slot="${lead.id}">${buildLeadLiveSlotHtml(lead)}</div>
+          ${expanded ? buildLeadDraftBoxHtml(lead, true) : ""}
+        </article>${divider}`;
+      }
+
       return `
-      <article class="lead-card ${lead.status}" data-id="${lead.id}">
-        <div class="lead-main">
-          <div class="lead-top">
-            ${platformBadge(lead.platform)}
-            <span class="lead-name">${escapeHtml(lead.nickname)}</span>
-            <span class="tag intent">${escapeHtml(lead.intent)}</span>
-            <span class="tag">${escapeHtml(lead.keyword)}</span>
-            <div class="lead-score${lead.score >= 80 ? " hi" : ""}" title="意向分 ${lead.score}：AI 读评论判断买的可能性，0–100 分，客户库按它从高到低排。${lead.aiProvider ? (String(lead.aiProvider).startsWith("综合 ") ? `几个模型一起打的：${escapeHtml(lead.aiProvider)}。综合分 50 以上才进客户库。` : String(lead.aiProvider).includes(" · ") ? `几个模型各给的分：${escapeHtml(lead.aiProvider)}。` : `这条由 ${escapeHtml(lead.aiProvider)} 打分，55 分以上才进客户库。`) : ""}"><b>${lead.score}</b><small>意向分</small><i style="--s:${Math.max(0, Math.min(100, lead.score))}%"></i></div>
-            ${today ? '<span class="lead-today" title="按分数排在前面、今天额度够发，建议今天先联系；发之前仍要你确认">今天先发</span>' : ""}
-            <span class="lead-video" title="${escapeHtml(lead.videoTitle)}">${escapeHtml(lead.videoTitle || "来源视频")}</span>
-          </div>
-          <div class="lead-quote">“${escapeHtml(lead.comment)}”</div>
-          <div class="lead-reason">AI 理由：${escapeHtml(lead.reason || "判断为潜在客户")}</div>
-          ${note ? `<div class="status-note ${note.ok ? "ok" : ""}">${escapeHtml(note.text)}</div>` : ""}
+      <article class="lead-card lead-compact-card ${lead.status}${sendCls}" data-id="${lead.id}">
+        <div class="lead-c-head">
+          ${platformBadge(lead.platform)}
+          <span class="lead-name" title="${escapeHtml(lead.nickname)}">${escapeHtml(lead.nickname)}</span>
+          ${buildLeadBadgesHtml(lead, today)}
+          <span class="lead-c-score${lead.score >= 80 ? " hi" : ""}" title="${escapeHtml(scoreTitle)}">${lead.score}<small>分</small></span>
         </div>
-        <div class="lead-draft">
-          <textarea data-draft="${lead.id}" rows="3">${escapeHtml(lead.draft)}</textarea>
-          <div class="lead-actions">
-            <button class="mini-btn grow" data-lead-action="copy" data-id="${lead.id}">复制草稿</button>
-            ${lead.secUid || lead.profileUrl ? `<button class="mini-btn" data-lead-action="openProfile" data-id="${lead.id}">开主页</button>` : ""}
-            <select class="lead-status-select" data-lead-status="${lead.id}" aria-label="跟进状态" title="跟进状态：对方回了就改成已回复，成交了改成已成交">
-              ${LEAD_STATUS_OPTIONS.map(([v, t]) => `<option value="${v}" ${lead.status === v ? "selected" : ""}>${t}</option>`).join("")}
-            </select>
-            <button class="mini-btn" data-lead-action="send" data-id="${lead.id}">确认发送</button>
-          </div>
+        <div class="lead-c-quote" title="${escapeHtml(lead.comment)}">“${escapeHtml(lead.comment)}”</div>
+        <div class="lead-c-meta" title="${escapeHtml(`${lead.reason || "判断为潜在客户"} · ${lead.videoTitle || ""}`)}">AI：${escapeHtml(lead.reason || "判断为潜在客户")}</div>
+        <div class="lead-live-slot" data-live-slot="${lead.id}">${buildLeadLiveSlotHtml(lead)}</div>
+        ${buildLeadDraftBoxHtml(lead, false)}
+        <div class="lead-c-acts">
+          <button type="button" class="lead-act-btn" data-lead-action="copy" data-id="${lead.id}" title="复制当前选中的话术">复制</button>
+          ${lead.secUid || lead.profileUrl ? `<button type="button" class="lead-act-btn" data-lead-action="openProfile" data-id="${lead.id}">主页</button>` : ""}
+          ${statusSel}
+          <span class="lead-c-acts-right">${buildLeadSendBtnsHtml(lead)}</span>
         </div>
       </article>${divider}`;
     })
     .join("");
 }
 
-async function saveDraft(id, value) {
+async function saveDraft(id, value, kind = "dm") {
   try {
-    const { lead } = await api(`/api/leads/${id}`, { method: "PATCH", body: { draft: value } });
+    const body = kind === "reply" ? { replyDraft: value } : { draft: value };
+    const { lead } = await api(`/api/leads/${id}`, { method: "PATCH", body });
     const local = state.leads.find((l) => l.id === id);
-    if (local) local.draft = lead.draft;
+    if (local) {
+      local.draft = lead.draft;
+      local.replyDraft = lead.replyDraft;
+    }
   } catch (error) {
     toast(error.message, "error");
   }
 }
 
-function openSendModal(id) {
+async function quickSendLead(id, action) {
+  const lead = state.leads.find((l) => l.id === id);
+  if (!lead) return;
+  const act = lead.platform === "xhs" ? "reply" : action === "reply" ? "reply" : "dm";
+  if (lead.platform !== "xhs") state.leadDraftTabs.set(id, act);
+
+  // 先读取页面上当前输入框里最新修改的话术（防还没触发 change 事件）
+  const activeTa = document.querySelector(`textarea[data-draft="${CSS.escape(id)}"][data-draft-kind="${act}"]`);
+  const body = { action: act, dryRun: Boolean(state.settings?.dryRun) };
+  if (activeTa) {
+    const val = activeTa.value.trim();
+    if (act === "reply") {
+      body.replyDraft = val;
+      lead.replyDraft = val;
+    } else {
+      body.draft = val;
+      lead.draft = val;
+    }
+  }
+  const effectiveText = act === "reply" ? String(lead.replyDraft || lead.draft || "").trim() : String(lead.draft || "").trim();
+  if (!effectiveText) {
+    toast(act === "reply" ? "请先填写评论话术再发送" : "请先填写私信话术再发送", "warn");
+    renderLeads();
+    return;
+  }
+
+  try {
+    const { item } = await api(`/api/leads/${id}/confirm`, { method: "POST", body });
+    if (lead.sendStatus && String(lead.sendStatus).startsWith("error")) lead.sendStatus = null;
+    state.leadSendMap.set(id, { ...item });
+    state.lastQueueState = {
+      ...(state.lastQueueState || {}),
+      queue: [...(state.lastQueueState?.queue || []).filter((q) => q.id !== item.id), item],
+    };
+    renderLeads();
+    renderQueueBanner(state.lastQueueState);
+    ensureLeadQueueLiveTimers();
+    const kindCn = act === "reply" ? "回评论" : "发私信";
+    toast(body.dryRun ? `已加入演练队列（${kindCn}，不会真发）` : `已加入${kindCn}队列，卡片上可实时看进度`);
+    followQueue(item.id);
+  } catch (error) {
+    if (error.status === 429 && error.data?.authAlert) {
+      handleSendAuthAlert(error.data.authAlert, { force: true });
+    } else {
+      toast(error.message, "error");
+    }
+  }
+}
+
+async function clearLeadError(id) {
+  try {
+    const { lead } = await api(`/api/leads/${id}`, { method: "PATCH", body: { sendStatus: "" } });
+    const local = state.leads.find((l) => l.id === id);
+    if (local && lead) local.sendStatus = lead.sendStatus;
+    renderLeads();
+    toast("已清除该条报错记录");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+function openSendModal(id, preferredAction = "") {
   const lead = state.leads.find((l) => l.id === id);
   if (!lead) return;
   state.currentLead = lead;
   $("#modalName").textContent = lead.nickname;
   $("#modalComment").textContent = `“${lead.comment}”`;
-  $("#modalDraft").value = lead.draft;
   $("#modalDelay").textContent = `${state.settings.delayMin}–${state.settings.delayMax}`;
   $("#modalDryRun").checked = Boolean(state.settings.dryRun);
-  // 抖音：私信 / 回复评论；小红书没有私信，只能回复评论
-  const actions = lead.platform === "xhs" ? ["reply"] : ["dm", "reply"];
-  state.sendAction = actions[0];
+  // 抖音：回复评论 / 私信（左评右私与卡片对齐）；小红书没有私信，只能回复评论
+  const actions = lead.platform === "xhs" ? ["reply"] : ["reply", "dm"];
+  state.sendAction = preferredAction && actions.includes(preferredAction) ? preferredAction : activeDraftTabFor(lead);
+  $("#modalDraft").value = state.sendAction === "reply" ? lead.replyDraft || lead.draft || "" : lead.draft || "";
   $("#modalActions").innerHTML = actions
     .map((act) => `<button type="button" class="send-action-btn" data-send-action="${act}">${ACTION_LABEL[act]}</button>`)
     .join("") + (lead.platform === "xhs" ? '<span class="send-action-tip">小红书没有私信工具，只能回复</span>' : "");
@@ -2635,17 +3023,22 @@ async function confirmSend() {
   const button = $("#modalSend");
   button.disabled = true;
   button.textContent = "排队…";
+  const act = state.sendAction || "dm";
   try {
-    await api(`/api/leads/${lead.id}`, { method: "PATCH", body: { draft } });
+    const patchBody = act === "reply" ? { replyDraft: draft } : { draft };
+    await api(`/api/leads/${lead.id}`, { method: "PATCH", body: patchBody });
     const { item } = await api(`/api/leads/${lead.id}/confirm`, {
       method: "POST",
-      body: { dryRun, action: state.sendAction || "dm" },
+      body: { dryRun, action: act },
     });
     closeSendModal();
-    toast(dryRun ? "已放进演练队列" : "已放进发送队列，按拟人化节奏发");
+    state.leadSendMap.set(lead.id, { ...item });
+    renderLeads();
+    ensureLeadQueueLiveTimers();
+    toast(dryRun ? "已放进演练队列" : "已放进发送队列，卡片上可实时看进度");
     await followQueue(item.id);
     await loadState();
-    await loadLeads();
+    await loadLeads({ silent: true });
   } catch (error) {
     if (error.status === 429 && error.data?.authAlert) {
       closeSendModal();
@@ -2662,6 +3055,9 @@ async function confirmSend() {
 async function followQueue(itemId) {
   for (let i = 0; i < 240; i++) {
     const qState = await api("/api/queue");
+    syncLeadSendMapFromQueue(qState);
+    renderQueueBanner(qState);
+    patchLeadLiveDom();
     const { queue, recent, waiting, authAlert } = qState;
     const item = [...(queue || []), ...(waiting || []), ...(recent || [])].find((row) => row.id === itemId);
     if (!item) {
@@ -2674,7 +3070,7 @@ async function followQueue(itemId) {
       return;
     }
     if (item.status === "done") {
-      toast(item.phase || (item.dryRun ? "演练完成，没有真的发" : "私信已发出"));
+      toast(item.phase || (item.dryRun ? "演练完成，没有真的发" : item.action === "reply" ? "评论回复已发出" : "私信已发出"));
       return;
     }
     if (item.status === "error") {
@@ -2683,6 +3079,7 @@ async function followQueue(itemId) {
         return;
       }
       toast(item.error || "发送失败", "error");
+      await loadLeads({ silent: true });
       if (item.code === "NEED_CHAT") {
         const targetId = item.leadId || state.leads.find((l) => l.nickname === item.nickname)?.id;
         if (targetId) {
@@ -2696,18 +3093,48 @@ async function followQueue(itemId) {
       }
       return;
     }
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await new Promise((resolve) => setTimeout(resolve, 1400));
   }
   toast("还在队列里，等它跑完再看");
 }
 
-async function onLeadAction(action, id) {
+async function onLeadAction(action, id, button = null) {
   const lead = state.leads.find((l) => l.id === id);
   if (!lead) return;
+  if (action === "draftTab") {
+    const nextTab = button?.dataset?.tab === "reply" ? "reply" : "dm";
+    state.leadDraftTabs.set(id, lead.platform === "xhs" ? "reply" : nextTab);
+    renderLeads();
+    return;
+  }
+  if (action === "toggleEdit") {
+    state.leadExpandedRowId = state.leadExpandedRowId === id ? null : id;
+    renderLeads();
+    return;
+  }
+  if (action === "clearError") {
+    await clearLeadError(id);
+    return;
+  }
+  if (action === "retry") {
+    const kind = button?.dataset?.sendKind === "reply" ? "reply" : "dm";
+    await quickSendLead(id, kind);
+    return;
+  }
+  if (action === "sendReply") {
+    await quickSendLead(id, "reply");
+    return;
+  }
+  if (action === "sendDm") {
+    await quickSendLead(id, "dm");
+    return;
+  }
   if (action === "copy") {
+    const tab = activeDraftTabFor(lead);
+    const txt = tab === "reply" ? lead.replyDraft || lead.draft || "" : lead.draft || "";
     try {
-      await navigator.clipboard.writeText(lead.draft || "");
-      toast("草稿已复制");
+      await navigator.clipboard.writeText(txt);
+      toast(tab === "reply" ? "评论话术已复制" : "私信话术已复制");
     } catch {
       toast("浏览器限制了自动复制，请直接在草稿框里 Ctrl+C", "warn");
     }
@@ -5221,15 +5648,27 @@ function bindEvents() {
     }, 250);
   });
 
+  $("#leadViewToggle")?.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-view]");
+    if (!btn) return;
+    state.leadViewMode = btn.dataset.view === "rows" ? "rows" : "cards";
+    try {
+      localStorage.setItem("aiLeadViewMode", state.leadViewMode);
+    } catch {
+      /* ignore */
+    }
+    renderLeads();
+  });
+
   $("#leadList").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-lead-action]");
     if (!button) return;
-    onLeadAction(button.dataset.leadAction, button.dataset.id);
+    onLeadAction(button.dataset.leadAction, button.dataset.id, button);
   });
 
   $("#leadList").addEventListener("change", async (event) => {
     const textarea = event.target.closest("textarea[data-draft]");
-    if (textarea) saveDraft(textarea.dataset.draft, textarea.value);
+    if (textarea) saveDraft(textarea.dataset.draft, textarea.value, textarea.dataset.draftKind || "dm");
     const sel = event.target.closest("select[data-lead-status]");
     if (sel) {
       try {
@@ -5248,6 +5687,9 @@ function bindEvents() {
     const btn = event.target.closest("[data-send-action]");
     if (!btn) return;
     state.sendAction = btn.dataset.sendAction;
+    if (state.currentLead) {
+      $("#modalDraft").value = state.sendAction === "reply" ? state.currentLead.replyDraft || state.currentLead.draft || "" : state.currentLead.draft || "";
+    }
     renderSendAction();
   });
   $("#modalDryRun").addEventListener("change", renderSendAction);

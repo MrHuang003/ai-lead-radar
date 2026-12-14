@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS leads (
   score INTEGER NOT NULL DEFAULT 0,
   reason TEXT DEFAULT '',
   draft_message TEXT DEFAULT '',
+  reply_draft TEXT DEFAULT '',
   ai_provider TEXT DEFAULT '',
   status TEXT NOT NULL DEFAULT 'new',
   follow_status TEXT DEFAULT NULL,
