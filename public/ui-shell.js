@@ -263,6 +263,28 @@
   });
   window.addEventListener("focus", () => document.body.classList.remove("win-inactive"));
 
-  /* ---------- 宽度变化后滑块重新对位 ---------- */
-  new ResizeObserver(() => syncNavThumb()).observe(q(".main"));
+  /* ---------- 宽度变化后滑块重新对位（仅宽度真变才重算，不打断切页滑动） ---------- */
+  const mainEl = q(".main");
+  const navEl = q("#nav");
+  if (mainEl) {
+    let lastMainW = Math.round(mainEl.getBoundingClientRect().width);
+    new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width || 0);
+      if (!w || w === lastMainW) return;
+      lastMainW = w;
+      if (typeof moveThumb === "function") {
+        qa(".chips", mainEl).forEach((box) => moveThumb(box, ".thumb", ".active", true));
+        qa(".seg[data-for]", mainEl).forEach((seg) => seg.offsetWidth && moveThumb(seg, ".thumb", ".on", true));
+      }
+    }).observe(mainEl);
+  }
+  if (navEl) {
+    let lastNavW = Math.round(navEl.getBoundingClientRect().width);
+    new ResizeObserver((entries) => {
+      const w = Math.round(entries[0]?.contentRect.width || 0);
+      if (!w || w === lastNavW) return;
+      lastNavW = w;
+      if (typeof moveThumb === "function") moveThumb(navEl, ".thumb", ".nav-item.active", true);
+    }).observe(navEl);
+  }
 })();

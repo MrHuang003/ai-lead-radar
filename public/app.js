@@ -209,22 +209,34 @@ async function switchChip(box, chip, load, target) {
 function moveThumb(box, thSel = ".thumb", actSel = ".active", prev = false) {
   if (!box) return;
   let thumb = box.querySelector(thSel);
+  let created = false;
   if (!thumb) {
     thumb = document.createElement("span");
     thumb.className = (thSel.startsWith(".") ? thSel.slice(1) : thSel).trim();
     thumb.setAttribute("aria-hidden", "true");
     box.prepend(thumb);
+    created = true;
   }
   const active = box.querySelector(actSel);
   if (!active) {
     thumb.style.opacity = "0";
     return;
   }
-  thumb.style.transition = prev ? "none" : "";
+  const instant = prev || created;
+  if (instant) {
+    thumb.style.transition = "none";
+  } else if (thumb.style.transition === "none") {
+    thumb.style.transition = "";
+    void thumb.offsetWidth;
+  }
   thumb.style.width = `${active.offsetWidth}px`;
   thumb.style.height = `${active.offsetHeight}px`;
   thumb.style.transform = `translate3d(${active.offsetLeft}px, ${active.offsetTop}px, 0)`;
   thumb.style.opacity = "1";
+  if (instant) {
+    void thumb.offsetWidth;
+    thumb.style.transition = "";
+  }
 }
 
 function refreshAllThumbs() {

@@ -237,7 +237,8 @@ input, textarea { caret-color: var(--accent); }
     transform .3s cubic-bezier(.32, 1.18, .48, 1),
     width .3s cubic-bezier(.32, 1.18, .48, 1),
     height .3s cubic-bezier(.32, 1.18, .48, 1),
-    opacity .18s ease;
+    opacity .18s ease,
+    filter .25s ease;
 }
 .nav .thumb {
   background: var(--card);
@@ -5198,8 +5199,8 @@ html:not([data-glass="solid"]) .st-group {
 }
 textarea { resize: none; }
 textarea::-webkit-resizer { display: none; }
-body.win-inactive .brand-mark,
-body.win-inactive .nav > .thumb { filter: saturate(.45); transition: filter .25s ease; }
+body.win-inactive .brand-mark { filter: saturate(.45); transition: filter .25s ease; }
+body.win-inactive .nav > .thumb { filter: saturate(.45); }
 
 /* ---------- 4. 7 档焦点胶囊微动效 ---------- */
 @property --cap-rim-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
