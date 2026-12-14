@@ -83,6 +83,13 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+class SendCancelledError extends Error {
+  constructor() {
+    super("已手动取消发送");
+    this.code = "CANCELLED";
+  }
+}
+
 export function accountLabel(a) {
   if (!a) return "";
   return a.alias || a.nickname || (a.uid ? `ID …${a.uid.slice(-4)}` : `第 ${a.slot} 个号`);
@@ -105,6 +112,7 @@ export class SendQueueEngine {
     this.lastSendAt = 0;
     this.notice = null; // 最近一次自动换号的提示
     this.authAlert = null; // 掉登录 / 今日额度满额时的前端弹窗提醒
+    this.waitWakers = new Map(); // item.id -> 立即唤醒取消等待的回调
     this.deps = {
       getSettings: deps.getSettings || getSettings,
       getLead: deps.getLead || getLead,
@@ -175,12 +183,92 @@ export class SendQueueEngine {
       enqueuedAt: new Date().toISOString(),
       accountId: "",
       accountName: "",
+      cancelRequested: false,
       error: null,
       code: null,
     };
     this.queue.push(item);
     if (!this.paused) this.process();
     return item;
+  }
+
+  checkCancelled(item) {
+    if (item?.cancelRequested) throw new SendCancelledError();
+  }
+
+  /** 支持随时被 cancel() 瞬间唤醒的等待，取消后立即清掉计时器无泄漏 */
+  waitInterruptible(item, ms) {
+    if (item?.cancelRequested) return Promise.resolve();
+    let timer = null;
+    let settled = false;
+    return new Promise((resolve) => {
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        this.waitWakers.delete(item.id);
+        resolve();
+      };
+      this.waitWakers.set(item.id, done);
+      if (this.deps.sleep === sleep) {
+        timer = setTimeout(done, ms);
+      } else {
+        Promise.resolve(this.deps.sleep(ms)).then(done, done);
+      }
+    });
+  }
+
+  /** 安全取消队列中或等待中的发送任务（按任务 id 或 leadId 匹配） */
+  cancel(idOrLeadId) {
+    const key = String(idOrLeadId || "").trim();
+    if (!key) return { ok: false, message: "缺少任务编号" };
+    const match = (x) => x.id === key || x.leadId === key;
+
+    const wIdx = this.waiting.findIndex(match);
+    if (wIdx >= 0) {
+      const [item] = this.waiting.splice(wIdx, 1);
+      item.cancelRequested = true;
+      item.status = "cancelled";
+      this.setProgress(item, "已取消，未发送", 0, 0);
+      this.archive(item);
+      return { ok: true, cancelled: true, immediate: true, item };
+    }
+
+    const qIdx = this.queue.findIndex(match);
+    if (qIdx >= 0) {
+      const item = this.queue[qIdx];
+      item.cancelRequested = true;
+      if (item.status === "queued") {
+        this.queue.splice(qIdx, 1);
+        item.status = "cancelled";
+        this.setProgress(item, "已取消，未发送", 0, 0);
+        this.archive(item);
+        return { ok: true, cancelled: true, immediate: true, item };
+      }
+      // 正在执行中：若在随机等待阶段则瞬间唤醒中止，否则标记并在下个步骤边界安全停下
+      const wake = this.waitWakers.get(item.id);
+      if (wake) {
+        item.phase = "已中止等待，正在安全取消…";
+        wake();
+      } else {
+        item.phase = "正在安全取消（绝不发出消息）…";
+      }
+      return { ok: true, cancelling: true, immediate: Boolean(wake), item };
+    }
+
+    const hist = this.history.find(match);
+    if (hist && hist.status === "done") {
+      return { ok: false, alreadyDone: true, message: "消息刚刚已经发出，无法撤回" };
+    }
+    if (hist && hist.status === "cancelled") {
+      return { ok: true, cancelled: true, immediate: true, item: hist };
+    }
+    return { ok: false, message: "队列里没有这条发送任务" };
+  }
+
+  removeFromQueue(item) {
+    const idx = this.queue.indexOf(item);
+    if (idx >= 0) this.queue.splice(idx, 1);
   }
 
   setProgress(item, phase, progress, stepIndex, extra = {}) {
@@ -297,16 +385,18 @@ export class SendQueueEngine {
                 waitEndsAt: Date.now() + wait,
                 waitTotalSec: waitSec,
               });
-              await this.deps.sleep(wait);
+              await this.waitInterruptible(item, wait);
               item.waitEndsAt = null;
               item.waitTotalSec = 0;
+              this.checkCancelled(item);
             }
+            this.checkCancelled(item);
             if (this.paused) {
               item.status = "queued";
               this.setProgress(item, "已暂停", 10, 0);
               break;
             }
-            // 等待期结束后重读最新客户资料，感知改稿 / 改不联系 / 已被其他途径发过
+            // 等待期结束后重读最新客户资料，感知改稿 / 改不联系
             const freshLead = this.deps.getLead(item.leadId);
             const sendText = messageTextForAction(freshLead, item.action);
             if (!freshLead || freshLead.status === "ignored" || !sendText) {
@@ -317,15 +407,7 @@ export class SendQueueEngine {
                 100,
                 4,
               );
-              this.queue.shift();
-              this.archive(item);
-              continue;
-            }
-            const alreadySent = this.deps.lastRealSend?.(freshLead.id, item.action);
-            if (alreadySent) {
-              item.status = "done";
-              this.setProgress(item, `之前已${actionName}过，已防重跳过`, 100, 4);
-              this.queue.shift();
+              this.removeFromQueue(item);
               this.archive(item);
               continue;
             }
@@ -361,9 +443,18 @@ export class SendQueueEngine {
                   : `${actualActionName}已发出`;
             this.setProgress(item, donePhase, 100, 4);
           }
-          this.queue.shift();
+          this.removeFromQueue(item);
           this.archive(item);
         } catch (error) {
+          if (error?.code === "CANCELLED" || item.cancelRequested) {
+            item.status = "cancelled";
+            item.error = null;
+            item.code = "CANCELLED";
+            this.setProgress(item, "已安全取消，未发送", 0, 0);
+            this.removeFromQueue(item);
+            this.archive(item);
+            continue;
+          }
           const breaker = !item.dryRun && isCircuitBreakerError(error);
           const cleanError = humanizeError(error, { context: "server", fallback: error?.message || "发送失败，请重试" });
           const failText = messageTextForAction(lead, item.action);
@@ -423,7 +514,7 @@ export class SendQueueEngine {
           item.code = error.code || null;
           item.waitEndsAt = null;
           item.waitTotalSec = 0;
-          this.queue.shift();
+          this.removeFromQueue(item);
           this.archive(item);
         }
       }
@@ -504,8 +595,10 @@ export class SendQueueEngine {
         throw new Error(`${reason || "对方不接受私信"}，且当前号今天的评论回复额度已满（${usedReply}/${limit}），为防风控已停止兜底。`);
       }
     }
+    this.checkCancelled(item);
     this.setProgress(item, "对方不接私信，自动改回评论", 80, 2);
     const replyText = messageTextForAction(lead, "reply");
+    this.checkCancelled(item);
     const data = await this.runDyStep(rt, () =>
       this.deps.dyReply(
         target.workId,
@@ -525,6 +618,7 @@ export class SendQueueEngine {
 
   /** 真发一条，返回 send_logs.result（字符串）或 { result, actualAction, note } */
   async sendReal(item, lead, account) {
+    this.checkCancelled(item);
     const rt = this.deps.runtime(item.platform, account.slot);
     if (item.platform === "xhs") {
       const target = this.deps.getReplyTarget(lead.id) || {};
@@ -547,6 +641,7 @@ export class SendQueueEngine {
           followNote = "关注未成功，仍已完成";
         }
       }
+      this.checkCancelled(item);
       this.setProgress(item, "正在发出公开回复…", 84, 3);
       await this.deps.xhsReply(account, target, messageTextForAction(lead, "reply"));
       return {
@@ -557,11 +652,13 @@ export class SendQueueEngine {
     }
     this.setProgress(item, "准备抖音号", 36, 1);
     await this.deps.ensureDyBrowser(rt.home, { requireDy: true });
+    this.checkCancelled(item);
     if (item.action === "reply") {
       const target = this.deps.getReplyTarget(lead.id) || {};
       if (!target.workId) throw new Error("这位客户的来源视频没存下来，没法回复。");
       this.setProgress(item, "正在跳回原视频并定位评论…", 68, 2);
       const replyText = messageTextForAction(lead, "reply");
+      this.checkCancelled(item);
       const data = await this.runDyStep(rt, () =>
         this.deps.dyReply(
           target.workId,
@@ -580,20 +677,25 @@ export class SendQueueEngine {
     } else {
       this.setProgress(item, "正在打开主页并关注对方", 48, 1);
       const runFollow = async () => {
+        this.checkCancelled(item);
         await this.runDyStep(rt, () => this.deps.openProfile(lead.secUid, rt.stateDir));
+        this.checkCancelled(item);
         await this.runDyStep(rt, () => this.deps.followUser(lead.secUid, rt.stateDir));
       };
       try {
         try {
           await runFollow();
         } catch (firstErr) {
+          if (firstErr?.code === "CANCELLED" || item.cancelRequested) throw firstErr;
           if (!isProfileLoadTransientError(firstErr)) throw firstErr;
           this.setProgress(item, "对方主页加载较慢，自动重试一次…", 52, 1);
-          await this.deps.sleep(2000);
+          await this.waitInterruptible(item, 2000);
+          this.checkCancelled(item);
           await runFollow();
         }
         this.deps.updateLead(lead.id, { followStatus: "followed" });
       } catch (error) {
+        if (error?.code === "CANCELLED" || item.cancelRequested) throw error;
         this.deps.updateLead(lead.id, { followStatus: `failed: ${error.message}` });
         const cleanReason = humanizeError(error, { context: "server", fallback: error.message });
         const wrapped = new Error(`关注失败：${cleanReason}`);
@@ -601,32 +703,40 @@ export class SendQueueEngine {
         throw wrapped;
       }
     }
+    this.checkCancelled(item);
     this.setProgress(item, "正在查找私信会话", 66, 2);
     let chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
+    this.checkCancelled(item);
     let chat = this.findChatForLead(chats, lead);
     if (!chat) {
       this.setProgress(item, "正在主页点私信建立会话", 74, 2);
       try {
         await this.runDyStep(rt, () => this.deps.openProfileDm(lead.secUid, rt.home));
       } catch (error) {
+        if (error?.code === "CANCELLED" || item.cancelRequested) throw error;
         if (isDmNotAllowedError(error)) {
           return this.fallbackReplyComment(item, lead, rt, error.message, account);
         }
         throw error;
       }
+      this.checkCancelled(item);
       this.setProgress(item, "正在核验新建私信会话", 82, 2);
       chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
+      this.checkCancelled(item);
       chat = this.findChatForLead(chats, lead);
       if (!chat) {
         // 新建会话同步到列表偶发有延迟，等 1.5 秒复查一次再决定是否兜底回评论
-        await this.deps.sleep(1500);
+        await this.waitInterruptible(item, 1500);
+        this.checkCancelled(item);
         chats = await this.runDyStep(rt, () => this.deps.listChats(rt.stateDir));
+        this.checkCancelled(item);
         chat = this.findChatForLead(chats, lead);
       }
       if (!chat) {
         return this.fallbackReplyComment(item, lead, rt, "对方暂无法建立私信会话", account);
       }
     }
+    this.checkCancelled(item);
     this.setProgress(item, "正在发送私信内容…", 90, 3);
     try {
       await this.runDyStep(rt, () => this.deps.sendChat(chat.id, messageTextForAction(lead, "dm"), item.requestId, rt.stateDir));

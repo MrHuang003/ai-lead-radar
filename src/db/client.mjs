@@ -637,16 +637,21 @@ function loadLeadSendMeta(db, leadIds) {
     const ph = placeholders(chunk.length);
     const sentRows = db
       .prepare(
-        `SELECT lead_id, action, MAX(created_at) AS last_at
+        `SELECT lead_id, action, MAX(created_at) AS last_at, COUNT(*) AS cnt
            FROM send_logs
           WHERE lead_id IN (${ph}) AND mode = 'real' AND result IN ('sent', 'uncertain')
           GROUP BY lead_id, action`,
       )
       .all(...chunk);
     for (const r of sentRows) {
-      const cur = map.get(r.lead_id) || { dmSentAt: null, replySentAt: null, lastErrorAction: null };
-      if (r.action === "reply") cur.replySentAt = r.last_at;
-      else cur.dmSentAt = r.last_at;
+      const cur = map.get(r.lead_id) || { dmSentAt: null, replySentAt: null, dmCount: 0, replyCount: 0, lastErrorAction: null };
+      if (r.action === "reply") {
+        cur.replySentAt = r.last_at;
+        cur.replyCount = Number(r.cnt) || 0;
+      } else {
+        cur.dmSentAt = r.last_at;
+        cur.dmCount = Number(r.cnt) || 0;
+      }
       map.set(r.lead_id, cur);
     }
     const errRows = db
@@ -661,7 +666,7 @@ function loadLeadSendMeta(db, leadIds) {
       )
       .all(...chunk);
     for (const r of errRows) {
-      const cur = map.get(r.lead_id) || { dmSentAt: null, replySentAt: null, lastErrorAction: null };
+      const cur = map.get(r.lead_id) || { dmSentAt: null, replySentAt: null, dmCount: 0, replyCount: 0, lastErrorAction: null };
       cur.lastErrorAction = r.action === "reply" ? "reply" : "dm";
       map.set(r.lead_id, cur);
     }
@@ -697,6 +702,8 @@ function rowToLead(row, meta = null) {
     sentAt: row.sent_at,
     dmSentAt: meta?.dmSentAt || null,
     replySentAt: meta?.replySentAt || null,
+    dmCount: meta?.dmCount || 0,
+    replyCount: meta?.replyCount || 0,
     lastErrorAction: meta?.lastErrorAction || null,
     note: row.note || "",
     createdAt: row.created_at,
@@ -712,14 +719,36 @@ export function getLeadCounts() {
     total += r.n;
     if (r.status in byStatus) byStatus[r.status] = r.n;
   }
-  return { leads: total, ...byStatus };
+  const sentAgg = db
+    .prepare(
+      `SELECT
+         COUNT(DISTINCT CASE WHEN action = 'dm' THEN lead_id END) AS dmSent,
+         COUNT(DISTINCT CASE WHEN action = 'reply' THEN lead_id END) AS replySent
+       FROM send_logs
+      WHERE lead_id IS NOT NULL AND mode = 'real' AND result IN ('sent', 'uncertain')`,
+    )
+    .get();
+  return {
+    leads: total,
+    ...byStatus,
+    dmSent: Number(sentAgg?.dmSent) || 0,
+    replySent: Number(sentAgg?.replySent) || 0,
+  };
 }
 
 export function listLeads({ status = "", intentLevel = "", platform = "", q = "" } = {}) {
   const db = getDb();
   const where = [];
   const params = [];
-  if (status) {
+  if (status === "dm_sent") {
+    where.push("EXISTS (SELECT 1 FROM send_logs s WHERE s.lead_id = leads.id AND s.mode = 'real' AND s.result IN ('sent','uncertain') AND s.action = 'dm')");
+  } else if (status === "reply_sent") {
+    where.push("EXISTS (SELECT 1 FROM send_logs s WHERE s.lead_id = leads.id AND s.mode = 'real' AND s.result IN ('sent','uncertain') AND s.action = 'reply')");
+  } else if (status === "both_sent") {
+    where.push(
+      "EXISTS (SELECT 1 FROM send_logs s WHERE s.lead_id = leads.id AND s.mode = 'real' AND s.result IN ('sent','uncertain') AND s.action = 'dm') AND EXISTS (SELECT 1 FROM send_logs s2 WHERE s2.lead_id = leads.id AND s2.mode = 'real' AND s2.result IN ('sent','uncertain') AND s2.action = 'reply')",
+    );
+  } else if (status) {
     where.push("status = ?");
     params.push(status);
   }

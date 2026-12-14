@@ -21,6 +21,7 @@ const INLINE_REPLACEMENTS = [
   [/\bEACCES\b|\bEPERM\b/gi, "没有权限访问该文件或目录"],
   [/Expected one user profile header,\s*found 0/gi, "抖音主页加载偏慢，未识别到主页头部，请重试"],
   [/Current work identity is missing,\s*ambiguous or different/gi, "抖音页面还没切到目标视频，请重试"],
+  [/Filled text differs from requested text|The composer still holds text after clearing|The editor does not hold the requested text/gi, "抖音输入框残留草稿或文本校验不一致，已拦截防错发，请重试"],
 ];
 
 function extractRawText(input) {

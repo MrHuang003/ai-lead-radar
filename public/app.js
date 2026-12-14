@@ -2399,8 +2399,11 @@ async function runAnalyze(batchId) {
 
 /* ---------------- leads ---------------- */
 
+// Apple SF Symbols 风格矢量对勾：胶囊用 checkmark.circle.fill 镂空反白比例，进度节点用圆润 checkmark
 const LEAD_CHECK_SVG =
-  '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.2 8.4l3.1 3.1 6.5-6.8"/></svg>';
+  '<svg class="sf-check-badge" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="currentColor" fill-opacity="0.24"/><path d="M4.85 8.25L7.05 10.45L11.35 5.65" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SF_CHECK_MINI =
+  '<svg class="sf-check-mini" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.6 6.2L4.95 8.55L9.45 3.65" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 let leadQueuePollTimer = null;
 let leadCountdownTimer = null;
@@ -2424,8 +2427,14 @@ function parseLeadError(lead) {
   } else {
     msg = raw.replace(/^error:\s*/i, "").trim();
   }
-  const clean = typeof window.humanizeError === "function" ? window.humanizeError(msg, { context: "server", fallback: msg || "发送未完成，请重试" }) : msg;
-  const cleanText = clean.replace(/Expected one user profile header,\s*found 0/gi, "抖音主页加载偏慢，未识别到主页头部").replace(/Current work identity is missing,\s*ambiguous or different/gi, "抖音页面未切到目标视频");
+  const translated =
+    typeof window.humanizeError === "function"
+      ? window.humanizeError(msg, msg || "发送未完成，请重试")
+      : msg;
+  const cleanText = String(translated || msg || "发送未完成，请重试")
+    .replace(/Expected one user profile header,\s*found 0/gi, "抖音主页加载偏慢，未识别到主页头部")
+    .replace(/Current work identity is missing,\s*ambiguous or different/gi, "抖音页面未切到目标视频")
+    .replace(/Filled text differs from requested text|The composer still holds text after clearing|The editor does not hold the requested text/gi, "抖音评论框残留草稿或字数校验不一致，已拦截防错发");
   if (lead?.platform === "xhs") action = "reply";
   return {
     action,
@@ -2439,7 +2448,7 @@ function activeDraftTabFor(lead) {
   if (state.leadDraftTabs.has(lead.id)) return state.leadDraftTabs.get(lead.id);
   const err = parseLeadError(lead);
   if (err?.action === "reply") return "reply";
-  if (lead.dmSentAt && !lead.replySentAt) return "reply";
+  if ((lead.dmCount > 0 || lead.dmSentAt) && !(lead.replyCount > 0 || lead.replySentAt)) return "reply";
   return "dm";
 }
 
@@ -2450,6 +2459,9 @@ function computeLiveItemProgress(item) {
   let pct = Math.max(8, Math.min(96, Number(item.progress) || 12));
   let timer = "";
   let phase = item.phase || "排队中";
+  if (item.cancelRequested) {
+    return { pct, timer: "", phase: item.phase || "正在安全取消（绝不发出消息）…" };
+  }
   if (item.waitEndsAt && item.waitEndsAt > Date.now()) {
     const leftSec = Math.max(1, Math.ceil((item.waitEndsAt - Date.now()) / 1000));
     const total = Math.max(leftSec, Number(item.waitTotalSec) || 60);
@@ -2464,33 +2476,95 @@ function computeLiveItemProgress(item) {
 function buildSendProgressHtml(item) {
   const isReply = item.action === "reply";
   const isDone = item.status === "done";
+  const isCancelling = Boolean(item.cancelRequested && !isDone);
   const { pct, timer, phase } = computeLiveItemProgress(item);
   const stepIdx = isDone ? 4 : Number(item.stepIndex) || 0;
   const steps = isReply ? ["排队等待", "跳回视频", "定位评论", "发出回复"] : ["排队等待", "关注核验", "建立会话", "发出私信"];
   const kindLabel = isReply ? "回评论" : "发私信";
   const stepHtml = steps
     .map((label, idx) => {
-      const cls = isDone || idx < stepIdx ? "done" : idx === stepIdx ? "active" : "";
-      const mark = isDone || idx < stepIdx ? "✓" : String(idx + 1);
-      return `<span class="send-step ${cls}"><i>${mark}</i>${label}</span>`;
+      const done = isDone || idx < stepIdx;
+      const cls = done ? "done" : idx === stepIdx ? "active" : "";
+      const mark = done ? SF_CHECK_MINI : String(idx + 1);
+      return `<span class="send-step ${cls}" data-step-idx="${idx}"><i>${mark}</i>${label}</span>`;
     })
     .join("");
   return `
-    <div class="send-prog-box ${isDone ? "done" : ""}">
+    <div class="send-prog-box ${isDone ? "done" : ""} ${isCancelling ? "cancelling" : ""}" data-prog-box="${escapeHtml(item.leadId)}" data-prog-action="${escapeHtml(item.action)}">
       <div class="send-prog-top">
         <span class="send-prog-phase">
-          <span class="send-prog-spinner"></span>
+          <span class="send-prog-spinner">${isDone ? SF_CHECK_MINI : ""}</span>
           <span class="send-kind-tag">${kindLabel}</span>
-          <span>${escapeHtml(phase)}</span>
+          <span class="send-prog-phase-txt">${escapeHtml(phase)}</span>
         </span>
         <span class="send-prog-meta">
-          ${timer ? `<span class="send-prog-timer">${escapeHtml(timer)}</span>` : ""}
+          <span class="send-prog-timer" style="${timer ? "" : "display:none"}">${escapeHtml(timer)}</span>
           <span class="send-prog-pct">${pct}%</span>
+          ${isDone ? "" : `<button type="button" class="send-cancel-btn" data-lead-action="cancelSend" data-queue-id="${escapeHtml(item.id)}" data-id="${escapeHtml(item.leadId)}" ${isCancelling ? "disabled" : ""}>${isCancelling ? "取消中…" : "取消"}</button>`}
         </span>
       </div>
       <div class="send-prog-track"><div class="send-prog-fill" style="width:${pct}%"></div></div>
       <div class="send-prog-steps">${stepHtml}</div>
     </div>`;
+}
+
+/** 就地更新进度条 DOM，绝不覆写 innerHTML → 彻底消除每秒闪动 */
+function updateSendProgressDom(slot, item) {
+  const box = slot.querySelector(`[data-prog-box="${CSS.escape(item.leadId)}"]`);
+  if (!box || box.dataset.progAction !== item.action) {
+    slot.innerHTML = buildSendProgressHtml(item);
+    return;
+  }
+  const isDone = item.status === "done";
+  const isCancelling = Boolean(item.cancelRequested && !isDone);
+  const { pct, timer, phase } = computeLiveItemProgress(item);
+  const stepIdx = isDone ? 4 : Number(item.stepIndex) || 0;
+
+  box.classList.toggle("done", isDone);
+  box.classList.toggle("cancelling", isCancelling);
+  const spin = box.querySelector(".send-prog-spinner");
+  if (spin) {
+    if (isDone && !spin.querySelector("svg")) spin.innerHTML = SF_CHECK_MINI;
+    else if (!isDone && spin.innerHTML) spin.innerHTML = "";
+  }
+  const phaseEl = box.querySelector(".send-prog-phase-txt");
+  if (phaseEl && phaseEl.textContent !== phase) phaseEl.textContent = phase;
+  const timerEl = box.querySelector(".send-prog-timer");
+  if (timerEl) {
+    if (timer) {
+      timerEl.textContent = timer;
+      timerEl.style.display = "";
+    } else {
+      timerEl.style.display = "none";
+    }
+  }
+  const pctEl = box.querySelector(".send-prog-pct");
+  if (pctEl) pctEl.textContent = `${pct}%`;
+  const fillEl = box.querySelector(".send-prog-fill");
+  if (fillEl) fillEl.style.width = `${pct}%`;
+  const cancelBtn = box.querySelector(".send-cancel-btn");
+  if (cancelBtn) {
+    if (isDone) cancelBtn.remove();
+    else {
+      cancelBtn.textContent = isCancelling ? "取消中…" : "取消";
+      cancelBtn.disabled = isCancelling;
+      cancelBtn.dataset.queueId = item.id;
+    }
+  }
+  box.querySelectorAll(".send-step").forEach((el, idx) => {
+    const done = isDone || idx < stepIdx;
+    const active = !isDone && idx === stepIdx;
+    el.classList.toggle("done", done);
+    el.classList.toggle("active", active);
+    const ico = el.querySelector("i");
+    if (ico) {
+      if (done) {
+        if (!ico.querySelector("svg")) ico.innerHTML = SF_CHECK_MINI;
+      } else if (ico.querySelector("svg") || ico.textContent !== String(idx + 1)) {
+        ico.textContent = String(idx + 1);
+      }
+    }
+  });
 }
 
 function buildLeadLiveSlotHtml(lead) {
@@ -2559,7 +2633,7 @@ function patchLeadLiveDom() {
       card.classList.toggle("just-sent", Boolean(live && live.status === "done"));
     }
     if (live) {
-      slot.innerHTML = buildSendProgressHtml(live);
+      updateSendProgressDom(slot, live);
     }
   }
   if (state.lastQueueState) renderQueueBanner(state.lastQueueState);
@@ -2625,13 +2699,35 @@ async function loadLeads(options = {}) {
     syncLeadSendMapFromQueue(qState);
     renderLeads();
     renderQueueBanner(qState);
-    animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
-    animateNumber($("#statNew"), state.counts.new || 0);
-    animateNumber($("#statContacted"), state.counts.contacted || 0);
+    syncLeadStatCardsUi();
+    if ($("#statTotal")) animateNumber($("#statTotal"), state.counts.leads || state.leads.length);
+    if ($("#statNew")) animateNumber($("#statNew"), state.counts.new || 0);
+    if ($("#statDmSent")) animateNumber($("#statDmSent"), state.counts.dmSent || 0);
+    if ($("#statReplySent")) animateNumber($("#statReplySent"), state.counts.replySent || 0);
+    if ($("#statContacted")) animateNumber($("#statContacted"), state.counts.contacted || 0);
     if ($("#statWon")) animateNumber($("#statWon"), state.counts.won || 0);
   } catch (error) {
     if (!options.silent) clearSkeleton(listEl);
     toast(`加载客户库失败：${error.message}`, "error");
+  }
+}
+
+function syncLeadStatCardsUi() {
+  const wrap = $("#leadStatCards");
+  if (wrap) {
+    wrap.querySelectorAll("[data-stat-filter]").forEach((btn) => {
+      btn.classList.toggle("on", (btn.dataset.statFilter || "") === (state.leadStatus || ""));
+    });
+  }
+  const chips = $("#leadFilters");
+  if (chips) {
+    let activeChip = null;
+    chips.querySelectorAll(".chip").forEach((c) => {
+      const hit = (c.dataset.status || "") === (state.leadStatus || "");
+      c.classList.toggle("active", hit);
+      if (hit) activeChip = c;
+    });
+    if (activeChip && typeof moveThumb === "function") moveThumb(chips, ".thumb", ".active", prefersReducedMotion());
   }
 }
 
@@ -2651,10 +2747,12 @@ function renderQueueBanner(qState) {
   const pctEl = $("#queueBannerPct");
   const trackEl = $("#queueBannerTrack");
   const fillEl = $("#queueBannerFill");
+  const cancelBtn = $("#cancelQueueBtn");
   if (paused) {
     $("#queueBannerText").textContent = `${qState.pauseReason || "队列已熔断暂停"}（待发 ${queued} 条，处理完验证码或限流后再恢复）`;
     if (pctEl) pctEl.textContent = "已暂停";
     if (trackEl) trackEl.classList.add("hidden");
+    if (cancelBtn) cancelBtn.classList.add("hidden");
   } else {
     const cur = queue[0];
     const kindCn = cur?.action === "reply" ? "回评论" : "发私信";
@@ -2664,6 +2762,13 @@ function renderQueueBanner(qState) {
     if (pctEl) pctEl.textContent = `${pct}%`;
     if (trackEl) trackEl.classList.remove("hidden");
     if (fillEl) fillEl.style.width = `${pct}%`;
+    if (cancelBtn && cur) {
+      cancelBtn.classList.remove("hidden");
+      cancelBtn.dataset.queueId = cur.id;
+      cancelBtn.dataset.leadId = cur.leadId;
+      cancelBtn.disabled = Boolean(cur.cancelRequested);
+      cancelBtn.textContent = cur.cancelRequested ? "安全取消中…" : "取消发送";
+    }
   }
   $("#resumeQueueBtn").classList.toggle("hidden", !paused);
 }
@@ -2731,12 +2836,17 @@ function syncLeadViewButtons() {
 
 function buildLeadBadgesHtml(lead, today) {
   const pills = [];
-  if (lead.dmSentAt) {
-    pills.push(`<span class="lead-sent-pill" title="已真实发送私信">${LEAD_CHECK_SVG}已私信 · ${escapeHtml(fmtShortTime(lead.dmSentAt))}</span>`);
+  const dmCnt = Number(lead.dmCount) || (lead.dmSentAt ? 1 : 0);
+  const rpCnt = Number(lead.replyCount) || (lead.replySentAt ? 1 : 0);
+  if (dmCnt > 0) {
+    const cntHtml = dmCnt > 1 ? `<span class="pill-cnt">×${dmCnt}</span>` : "";
+    const timePart = lead.dmSentAt && !(rpCnt > 0 && dmCnt > 1) ? ` · ${escapeHtml(fmtShortTime(lead.dmSentAt))}` : "";
+    pills.push(`<span class="lead-sent-pill" title="已真实发送 ${dmCnt} 条私信">${LEAD_CHECK_SVG}已私信${cntHtml}${timePart}</span>`);
   }
-  if (lead.replySentAt) {
-    const timePart = lead.dmSentAt ? "" : ` · ${escapeHtml(fmtShortTime(lead.replySentAt))}`;
-    pills.push(`<span class="lead-sent-pill" title="已真实回复原评论">${LEAD_CHECK_SVG}已回评${timePart}</span>`);
+  if (rpCnt > 0) {
+    const cntHtml = rpCnt > 1 ? `<span class="pill-cnt">×${rpCnt}</span>` : "";
+    const timePart = dmCnt === 0 && lead.replySentAt ? ` · ${escapeHtml(fmtShortTime(lead.replySentAt))}` : "";
+    pills.push(`<span class="lead-sent-pill" title="已真实回复 ${rpCnt} 条评论">${LEAD_CHECK_SVG}已回评${cntHtml}${timePart}</span>`);
   }
   if (!pills.length && lead.sendStatus === "sent" && lead.sentAt) {
     pills.push(`<span class="lead-sent-pill">${LEAD_CHECK_SVG}已发送 · ${escapeHtml(fmtShortTime(lead.sentAt))}</span>`);
@@ -2773,21 +2883,21 @@ function buildLeadDraftBoxHtml(lead, forceTall = false) {
     </div>`;
 }
 
-/** 底部双发送按钮：左「回评论」｜右「发私信」，高亮状态与话术页签双向实时联动 */
+/** 底部双发送按钮：左「回评论」｜右「发私信」，发完始终恢复正常名称支持追发，与话术页签双向高亮联动 */
 function buildLeadSendBtnsHtml(lead) {
   const isXhs = lead.platform === "xhs";
   const tab = activeDraftTabFor(lead);
   const live = state.leadSendMap.get(lead.id);
   const replySending = live && live.action === "reply" && live.status !== "done";
   const dmSending = live && live.action === "dm" && live.status !== "done";
-  const replyCls = replySending ? "sending-now" : tab === "reply" ? "active-send" : lead.replySentAt ? "sent-done" : "secondary-send";
-  const dmCls = dmSending ? "sending-now" : tab === "dm" ? "active-send" : lead.dmSentAt ? "sent-done" : "secondary-send";
-  const replyLabel = replySending ? "回评中…" : lead.replySentAt ? "已回评" : "回评论";
-  const dmLabel = dmSending ? "私信中…" : lead.dmSentAt ? "已私信" : "发私信";
-  const replyBtn = `<button type="button" class="lead-act-btn ${replyCls}" data-lead-action="sendReply" data-id="${lead.id}" ${lead.replySentAt && !state.settings?.dryRun ? 'title="之前已回复过这位客户"' : ""}>${replyLabel}</button>`;
+  const replyCls = replySending ? "sending-now" : tab === "reply" ? "active-send" : "secondary-send";
+  const dmCls = dmSending ? "sending-now" : tab === "dm" ? "active-send" : "secondary-send";
+  const replyLabel = replySending ? "回评中…" : "回评论";
+  const dmLabel = dmSending ? "私信中…" : "发私信";
+  const replyBtn = `<button type="button" class="lead-act-btn ${replyCls}" data-lead-action="sendReply" data-id="${lead.id}">${replyLabel}</button>`;
   const dmBtn = isXhs
     ? ""
-    : `<button type="button" class="lead-act-btn ${dmCls}" data-lead-action="sendDm" data-id="${lead.id}" ${lead.dmSentAt && !state.settings?.dryRun ? 'title="之前已私信过这位客户"' : ""}>${dmLabel}</button>`;
+    : `<button type="button" class="lead-act-btn ${dmCls}" data-lead-action="sendDm" data-id="${lead.id}">${dmLabel}</button>`;
   return `${replyBtn}${dmBtn}`;
 }
 
@@ -2938,6 +3048,34 @@ async function quickSendLead(id, action) {
   }
 }
 
+async function cancelLeadSend(queueId, leadId) {
+  const target = queueId || leadId;
+  if (!target) return;
+  try {
+    const res = await api(`/api/queue/${encodeURIComponent(target)}/cancel`, { method: "POST" });
+    if (res?.state) {
+      syncLeadSendMapFromQueue(res.state);
+      renderQueueBanner(res.state);
+    }
+    if (res?.cancelled || res?.immediate) {
+      if (leadId) state.leadSendMap.delete(leadId);
+      renderLeads();
+      toast("已安全取消发送（未发出消息，不占额度）");
+    } else {
+      if (leadId && state.leadSendMap.has(leadId)) {
+        const cur = state.leadSendMap.get(leadId);
+        cur.cancelRequested = true;
+        cur.phase = "正在安全取消（绝不发出消息）…";
+      }
+      patchLeadLiveDom();
+      toast("已发送安全取消指令，将在下一步前停下");
+    }
+  } catch (error) {
+    toast(error.message || "取消失败，可能刚刚已经发出", "warn");
+    await loadLeads({ silent: true });
+  }
+}
+
 async function clearLeadError(id) {
   try {
     const { lead } = await api(`/api/leads/${id}`, { method: "PATCH", body: { sendStatus: "" } });
@@ -3069,6 +3207,12 @@ async function followQueue(itemId) {
       else toast(item.phase || "今日额度已满，等待明天或扫码新号", "warn");
       return;
     }
+    if (item.status === "cancelled") {
+      if (item.leadId) state.leadSendMap.delete(item.leadId);
+      renderLeads();
+      toast("已安全取消发送，未发出消息");
+      return;
+    }
     if (item.status === "done") {
       toast(item.phase || (item.dryRun ? "演练完成，没有真的发" : item.action === "reply" ? "评论回复已发出" : "私信已发出"));
       return;
@@ -3114,6 +3258,10 @@ async function onLeadAction(action, id, button = null) {
   }
   if (action === "clearError") {
     await clearLeadError(id);
+    return;
+  }
+  if (action === "cancelSend") {
+    await cancelLeadSend(button?.dataset?.queueId || "", id);
     return;
   }
   if (action === "retry") {
@@ -5636,7 +5784,21 @@ function bindEvents() {
     const chip = event.target.closest(".chip");
     if (!chip) return;
     state.leadStatus = chip.dataset.status || "";
+    syncLeadStatCardsUi();
     switchChip(event.currentTarget, chip, () => loadLeads(), $("#leadList"));
+  });
+
+  $("#leadStatCards")?.addEventListener("click", (event) => {
+    const card = event.target.closest("[data-stat-filter]");
+    if (!card) return;
+    state.leadStatus = card.dataset.statFilter || "";
+    syncLeadStatCardsUi();
+    loadLeads();
+  });
+
+  $("#cancelQueueBtn")?.addEventListener("click", (event) => {
+    const btn = event.currentTarget;
+    cancelLeadSend(btn.dataset.queueId || "", btn.dataset.leadId || "");
   });
 
   let searchTimer = null;

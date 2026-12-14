@@ -610,15 +610,7 @@ app.post("/api/leads/:id/confirm", (req, res) => {
   const effectiveText = action === "reply" ? String(lead.replyDraft || lead.draft || "").trim() : String(lead.draft || "").trim();
   if (!effectiveText) return res.status(400).json({ error: action === "reply" ? "评论回复内容是空的。" : "私信内容是空的。" });
   const dryRun = req.body?.dryRun === undefined ? settings.dryRun : Boolean(req.body.dryRun);
-  // 同一位客户、同一种联系方式只发一次，防止重复骚扰
-  if (!dryRun) {
-    const last = lastRealSend(lead.id, action);
-    if (last) {
-      return res.status(409).json({
-        error: `已经给「${lead.nickname}」${ACTION_NAMES[action]}过了（${new Date(last).toLocaleString("zh-CN", { hour12: false })}），同一个人不重复发。`,
-      });
-    }
-  }
+  // 允许用户主动给同一位客户追发私信或追发评论（队列内防连点已在 sendEngine.enqueue 幂等保护）
   if (!dryRun) {
     // 先看有没有号还能发；都满了或掉登录直接带结构化提醒返回，前端弹窗引导扫码
     const pick = pickAccount(platform, action);
@@ -693,6 +685,12 @@ app.post("/api/queue/pause", (req, res) => {
 
 app.post("/api/queue/resume", (_req, res) => {
   res.json(sendEngine.resume());
+});
+
+app.post("/api/queue/:id/cancel", (req, res) => {
+  const result = sendEngine.cancel(req.params.id);
+  if (!result.ok) return res.status(409).json(result);
+  res.json({ ...result, state: sendEngine.getState() });
 });
 
 app.get("/api/queue/report.csv", (_req, res) => {

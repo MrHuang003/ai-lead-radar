@@ -1,6 +1,6 @@
 # AI自动获客工作台 · 进度交接单
 
-最后更新：2026-12-14
+最后更新：2026-12-15
 
 ## 1. 当前进度
 
@@ -10,7 +10,7 @@
 - 小红书被安全验证拦时：扫码弹窗先提示，确认后弹出 Chrome，人工过验证并直接扫码登录，成功后自动存登录、关浏览器。
 - 顶栏登录状态每 30 秒刷新，切回页面马上刷新；抖音按后台浏览器的登录 cookie 判断，卡在验证码页时显示「抖音已登录 · 要验证」，点一下打开窗口拖滑块。
 - 评论池：按平台、来源关键词（带评论数和客户数）、评论时间（1/3/7/30/90 天）、属地、AI 状态筛选；不提供手动搜索，找客户交给「AI 分片挑客户」。
-- 客户库：状态有待联系、待你确认、已联系、已回复、已成交、不联系，卡片上可直接改；同一客户同一种联系方式只能真发一次。
+- 客户库：状态有待联系、待你确认、已联系、已回复、已成交、不联系，卡片上可直接改；允许对同一客户追发私信或追发评论并在顶部实心主色胶囊自动累计次数（×2 / ×3），发送中支持安全取消。
 - 评论监控：每个任务自己选平台和通道（默认本地，不花钱），贴作品链接自动认抖音或小红书。
 - 发送规则三个框有说明和建议值，填错拦住不保存，下方实时显示实际执行的条数和间隔。
 - MCP 降为高级功能（设置页默认折叠，README 放在「高级」小节），7 个工具；`radar_prepare_outreach` 只把稿送进「待你确认」，不发送。从 GitHub 新克隆一份实测能调通。
@@ -23,8 +23,9 @@
 
 ## 2. 最近改动与提交号
 
+- 2026-12-15：修复客户库第 1 页崩溃与进度条闪动，补齐发送安全取消、紧凑原版白卡、追发计数与苹果 SF Symbols 矢量对勾：① 修复 `public/app.js` `parseLeadError()` 调用 `window.humanizeError` 传参错位导致的 `clean.replace is not a function`（同时将 `draft_conflict`/`Filled text differs from requested text` 翻成大白话中文）；② `patchLeadLiveDom()` 改为就地更新节点，彻底消除发送中每秒闪动；③ `src/engine/send-queue.mjs` 与 `server.mjs` 新增安全取消状态机（`POST /api/queue/:id/cancel`，等待期瞬间中断、执行期步骤边界与按下发送键前安全停下，绝不发出/不扣额度/不写错）并开放同客追发；④ `src/db/client.mjs` 新增 `dmCount`/`replyCount`、`getLeadCounts().dmSent/replySent` 与 `dm_sent/reply_sent/both_sent` 筛选；⑤ 客户池顶部保留原版圆角统计白卡但压缩上下空隙至 ~52px 并可点击筛选，底部按钮发完永远恢复「回评论 / 发私信」，顶部胶囊升级苹果 SF Symbols 矢量对勾并自动标 `×2 / ×3`；已清理临时预览页。
 - `7ab42e8` 2026-12-14：在「账号与设置 → 平台接入 → TikHub API Key」旁与中英文 README 新增 TikHub 推荐注册链接（`https://user.tikhub.io/register?ref=raAd4ufg`，推荐码 `raAd4ufg`），经 `npm run check`（123 文件）、`npm test`（12/12）与 Playwright 1440/960/430 × 浅色/深色/特大字号 4 场景实测并肉眼核图通过。
-- 2026-12-14：升级客户库为紧凑双通道与实时发送可视化：① 数据层与 AI：`leads` 表新增 `reply_draft` 独立存评论区答疑话术，`listLeads`/`getLead` 实时聚合 `send_logs` 返回 `dmSentAt`/`replySentAt`/`lastErrorAction`，`PATCH /api/leads/:id` 支持保存 `replyDraft` 与清空 `sendStatus`，AI 挑客提示词同步生成私信＋评论双话术；② 发送引擎优化：`SendQueueEngine` 对已关注客户自动跳过重跑主页关注、主页 `selector_changed` 偶发慢加载自动重试 1 次、分动作取对应话术，并实时暴露 `progress`/`stepIndex`/`waitEndsAt` 供前端展示进度条与每秒倒计时；③ 客户库界面：默认紧凑三列卡（可一键切换极密列表条，记忆偏好），话术页签与底部发送按钮严格左对左、右对右对齐（左「评论话术」配左「回评论」，右「私信话术」配右「发私信」，双向高亮联动；小红书仅显评论通道），点发送在卡片内原地展开 4 步进度条与呼吸微光、发完顶部弹出实心主色白字 `✓ 已私信 / ✓ 已回评` 胶囊，取消旧版已联系卡片发灰；报错条翻成大白话中文并自带「重试私信/重试回评」与「× 清除」；顶部队列横幅升级实时进度播报；已清理临时预览页。
+- `d202881` 2026-12-14：升级客户库为紧凑双通道与实时发送可视化：① 数据层与 AI：`leads` 表新增 `reply_draft` 独立存评论区答疑话术，`listLeads`/`getLead` 实时聚合 `send_logs` 返回 `dmSentAt`/`replySentAt`/`lastErrorAction`，`PATCH /api/leads/:id` 支持保存 `replyDraft` 与清空 `sendStatus`，AI 挑客提示词同步生成私信＋评论双话术；② 发送引擎优化：`SendQueueEngine` 对已关注客户自动跳过重跑主页关注、主页 `selector_changed` 偶发慢加载自动重试 1 次、分动作取对应话术，并实时暴露 `progress`/`stepIndex`/`waitEndsAt` 供前端展示进度条与每秒倒计时；③ 客户库界面：默认紧凑三列卡（可一键切换极密列表条，记忆偏好），话术页签与底部发送按钮严格左对左、右对右对齐（左「评论话术」配左「回评论」，右「私信话术」配右「发私信」，双向高亮联动；小红书仅显评论通道），点发送在卡片内原地展开 4 步进度条与呼吸微光、发完顶部弹出实心主色白字 `✓ 已私信 / ✓ 已回评` 胶囊，取消旧版已联系卡片发灰；报错条翻成大白话中文并自带「重试私信/重试回评」与「× 清除」；顶部队列横幅升级实时进度播报；已清理临时预览页。
 - `46dc58f` 2026-12-14：修复抖音给陌生新客户发私信的两处连环 Bug（源自 `eb53bbc`）：① `lib/dy.mjs` `openProfileDm()` 点完主页「私信」按钮后兼容多弹窗/可见输入框检测，且无隐私拦截提示但容器尺寸暂时为 0 时不再直接误判抛 `DM_NOT_ALLOWED`，改为返回 `{ ok: true, unconfirmed: true }` 由 `src/engine/send-queue.mjs` 用 `listChats()` 实查（含 1.5s 同步延迟复查一次）确认是否已建出会话；② `lib/dy.mjs` `openWork()` 升级支持多账号 `home`、优先命中 `config.target_id`、等待视频页加载及验证码检测，并在 `replyComment()` 拉评论前先调用 `openWork()`，根治兜底/主动回评报 `Current work identity is missing, ambiguous or different`，同步补充中文错误翻译与单元测试（`npm run check` 123 文件、`npm test` 12/12 与真机 `openWork`+`listComments` 只读实测通过）。
 - `e67ddf1` 2026-12-14：完成设置四页布局重排、两处体验 Bug 修复与反重力风格思考强度二级菜单：①「免密钥 AI」标题与「刷新状态」改为单行左右对齐，三步说明收成一行可点展开条，打开即一屏直见 6 张扫码大模型卡；② 修复「挑客户打分」下拉空白（修 `renderMagpieUi()` 在无旧按钮时提前返回，并补开窗空态自动拉模型）；③「MCP 接入」改为 9 客户端一键写配置置顶、万能一键接法移到底部兜底；④「界面外观」将 18 套浅/暗主题置顶，毛玻璃强弱、焦点胶囊微动效与字体大小归为底部一组；⑤ 全栈新增思考强度 `reasoningEffort`（`auto/none/low/medium/high`，`lib/ai.mjs` 与 `chat-stream.mjs` 透传 `reasoning_effort` 并在旧模型报错时自动去参重试），右侧 AI 助手模型菜单做成反重力风格二级菜单（宽屏左侧悬浮弹出、窄屏菜单内二级切换）并与设置「API 与打分」双向同步；⑥ 修复历史对话偶发卡「读取中…」（加 5 秒超时＋重试按钮＋已加载缓存秒开）；已清理临时预览页，经 `npm run check`（123 文件）、`npm test`（11/11）与 Playwright 7 场景＋1440/960/430×深色×特大字号全套实测并逐张肉眼核图通过，同步更新 `docs/SPEC.md` 与项目管理员 1:1 复刻规范。
 - `8ba1e3b` 2026-12-14：修复主侧栏上下切页时滑块无滑动动画的问题（根因：`public/ui-shell.js` 监听 `.main` 尺寸变化在切页改变页面高度/滚动条的同一帧强行对 `#nav > .thumb` 覆写 `transition: none`，且 `public/app.js` `moveThumb()` 瞬移后未恢复 `transition`、`public/styles.css` 失焦规则覆写 `transition`）；已将 `.main` 与 `#nav` 的 `ResizeObserver` 分拆并仅在各自宽度真变时重算、`moveThumb()` 瞬移后强制回流恢复 `transition`、失焦仅改 `filter`，经 `npm run check`（123 文件）、`npm test`（10/10）与内置浏览器实测全链路切页零 `transition: none` 注入、0 报错通过，并同步项目管理员 1:1 复刻技术文档。

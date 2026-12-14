@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 process.env.RADAR_DB_PATH = ":memory:";
 
-import { getDb, closeDb, upsertWorks, upsertComments, addLeads, getLead, updateLead, getLeadCounts, addSend, sendsToday, lastRealSend, getLeadReplyTarget } from "../src/db/index.mjs";
+import { getDb, closeDb, upsertWorks, upsertComments, addLeads, getLead, listLeads, updateLead, getLeadCounts, addSend, sendsToday, lastRealSend, getLeadReplyTarget } from "../src/db/index.mjs";
 import { SendQueueEngine, buildSendReportCsv } from "../src/engine/send-queue.mjs";
 import { CsvImportAdapter } from "../src/adapters/csv-import.mjs";
 import { isMonitorDue, isValidCronExpr } from "../src/engine/monitor-scheduler.mjs";
@@ -511,4 +511,58 @@ test("SQLite replyDraft + dmSentAt/replySentAt aggregation, and SendQueueEngine 
   while (engine2.running || engine2.queue.length) await new Promise((r) => setTimeout(r, 10));
   assert.equal(openAttempts, 2);
   assert.equal(engine2.history[0]?.status, "done");
+});
+
+test("SendQueueEngine supports safe cancel during wait and between steps, and allows follow-up sends with dmCount/replyCount aggregation", async () => {
+  resetMemoryDb();
+  const [lead] = addLeads([
+    {
+      id: "lead_cancel_follow",
+      platform: "douyin",
+      nickname: "追发测试客",
+      secUid: "sec_cf",
+      comment: "请问怎么办理",
+      draft: "第1条私信",
+      replyDraft: "第1条评论回复",
+      followStatus: "followed",
+      score: 91,
+    },
+  ]);
+
+  let sentCount = 0;
+  const engine = new SendQueueEngine({
+    getSettings: () => ({ dailyLimit: 20, delayMin: 30, delayMax: 30, dryRun: false }),
+    pickAccount: () => ({ account: { id: "douyin:1", slot: 1, nickname: "主号" } }),
+    ensureDyBrowser: async () => {},
+    listChats: async () => [{ id: "secuid:sec_cf", name: "追发测试客" }],
+    sendChat: async () => {
+      sentCount += 1;
+      return { ok: true };
+    },
+  });
+
+  // 1. 第 1 条发出成功
+  engine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun: false, action: "dm", platform: "douyin" });
+  while (engine.running || engine.queue.length) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(sentCount, 1);
+
+  // 2. 第 2 条追发进入 30s 随机等待时立刻安全取消：应瞬间结束且不发送、不报错、不污染 send_status
+  const q2 = engine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun: false, action: "dm", platform: "douyin" });
+  await new Promise((r) => setTimeout(r, 30));
+  const cancelRes = engine.cancel(q2.id);
+  assert.equal(cancelRes.ok, true);
+  while (engine.running || engine.queue.length) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(sentCount, 1);
+  assert.equal(engine.history[0]?.status, "cancelled");
+  assert.equal(getLead(lead.id).sendStatus, "sent");
+
+  // 3. 允许对同一客户再次真正追发第 2 条，dmCount 应累计为 2，且 dm_sent 筛选命中
+  engine.lastSendAt = 0;
+  engine.enqueue({ leadId: lead.id, nickname: lead.nickname, dryRun: false, action: "dm", platform: "douyin" });
+  while (engine.running || engine.queue.length) await new Promise((r) => setTimeout(r, 10));
+  assert.equal(sentCount, 2);
+  const after = getLead(lead.id);
+  assert.equal(after.dmCount, 2);
+  assert.equal(getLeadCounts().dmSent, 1);
+  assert.equal(listLeads({ status: "dm_sent" }).length, 1);
 });

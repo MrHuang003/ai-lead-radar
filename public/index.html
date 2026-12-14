@@ -409,16 +409,17 @@
         </section>
 
         <section class="view hidden" id="view-leads">
-          <div class="page-head">
-            <div>
+          <div class="page-head leads-head-compact">
+            <div class="leads-head-title">
               <h1>客户池</h1>
-              <p>按意向分排序。发出前一定要自己看一遍、改一改。</p>
+              <p>按意向分排序，点右侧白卡可直接筛选。</p>
             </div>
-            <div class="lead-stats">
-              <div><strong id="statTotal">0</strong><span>全部</span></div>
-              <div><strong id="statNew">0</strong><span>待联系</span></div>
-              <div><strong id="statContacted">0</strong><span>已联系</span></div>
-              <div><strong id="statWon">0</strong><span>已成交</span></div>
+            <div class="lead-stats lead-stats-compact" id="leadStatCards">
+              <button type="button" class="lead-stat-card on" data-stat-filter=""><strong id="statTotal">0</strong><span>全部</span></button>
+              <button type="button" class="lead-stat-card" data-stat-filter="new"><strong id="statNew">0</strong><span>待联系</span></button>
+              <button type="button" class="lead-stat-card accent-stat" data-stat-filter="dm_sent"><strong id="statDmSent">0</strong><span>已私信</span></button>
+              <button type="button" class="lead-stat-card accent-stat" data-stat-filter="reply_sent"><strong id="statReplySent">0</strong><span>已回评</span></button>
+              <button type="button" class="lead-stat-card" data-stat-filter="won"><strong id="statWon">0</strong><span>已成交</span></button>
             </div>
           </div>
           <div class="queue-banner hidden" id="queueBanner">
@@ -433,6 +434,7 @@
               </div>
             </div>
             <div class="works-actions">
+              <button type="button" class="send-cancel-btn hidden" id="cancelQueueBtn">取消发送</button>
               <button class="primary-btn small hidden" id="resumeQueueBtn">解除熔断并继续</button>
             </div>
           </div>
@@ -440,8 +442,10 @@
             <div class="chips" id="leadFilters">
               <button class="chip active" data-status="">全部</button>
               <button class="chip" data-status="new">待联系</button>
+              <button class="chip" data-status="dm_sent">已私信</button>
+              <button class="chip" data-status="reply_sent">已回评</button>
+              <button class="chip" data-status="both_sent">双触达</button>
               <button class="chip" data-status="review" title="AI 通过 MCP 拟好稿、等你确认的客户">待你确认</button>
-              <button class="chip" data-status="contacted">已联系</button>
               <button class="chip" data-status="replied">已回复</button>
               <button class="chip" data-status="won">已成交</button>
               <button class="chip" data-status="ignored">不联系</button>

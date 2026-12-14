@@ -5659,15 +5659,81 @@ html.theme-dark .side-settings-btn.active {
 }
 
 /* ============================================================
-   客户库升级：紧凑三列卡 / 极密列表、双通道话术左右对齐、发送进度条与主色白字已发送胶囊
+   客户库升级：紧凑原版白卡、双通道话术左右对齐、零闪烁进度条＋取消＋SF对勾＋计数胶囊
    ============================================================ */
+#view-leads > .page-head.leads-head-compact {
+  padding: 2px 0 8px;
+  gap: 10px;
+  align-items: center;
+}
+.leads-head-title h1 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.15;
+}
+.leads-head-title p {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--t2);
+}
+.lead-stats.lead-stats-compact {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lead-stat-card {
+  border: 0;
+  min-width: 74px;
+  padding: 7px 13px;
+  border-radius: 13px;
+  background: var(--card);
+  box-shadow: var(--shadow-card), inset 0 0 0 .5px var(--m-line);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: transform .16s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.lead-stat-card:hover {
+  box-shadow: var(--shadow-card), inset 0 0 0 1px color-mix(in srgb, var(--accent) 42%, transparent);
+}
+.lead-stat-card:active { transform: scale(.97); }
+.lead-stat-card strong {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.lead-stat-card span {
+  font-size: 11px;
+  color: var(--t2);
+  white-space: nowrap;
+}
+.lead-stat-card.accent-stat strong { color: var(--accent); }
+.lead-stat-card.on {
+  background: color-mix(in srgb, var(--accent) 13%, var(--card));
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.lead-stat-card.on strong,
+.lead-stat-card.on span {
+  color: var(--accent);
+  font-weight: 650;
+}
+#view-leads > .list-bar {
+  margin: 8px 0 10px;
+}
+
 .queue-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
-  border-radius: 14px;
+  margin-bottom: 6px;
+  padding: 8px 13px;
+  border-radius: 13px;
   background: color-mix(in srgb, var(--accent) 10%, var(--card));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
 }
@@ -5846,7 +5912,7 @@ html.theme-dark .side-settings-btn.active {
   gap: 4px;
   font-size: 10.5px;
   font-weight: 650;
-  padding: 2px 8px;
+  padding: 2px 8px 2px 5px;
   border-radius: 99px;
   background: var(--accent);
   color: #fff;
@@ -5854,7 +5920,20 @@ html.theme-dark .side-settings-btn.active {
   box-shadow: 0 3px 10px -4px color-mix(in srgb, var(--accent) 62%, transparent);
   animation: leadPillPop .34s cubic-bezier(.22, 1, .36, 1);
 }
-.lead-sent-pill svg { width: 10px; height: 10px; flex: none; }
+.sf-check-badge { width: 13px; height: 13px; flex: none; display: block; }
+.sf-check-mini { width: 9px; height: 9px; flex: none; display: block; }
+.pill-cnt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  height: 15px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .24);
+  font-size: 10px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
 
 .lead-c-score {
   margin-left: auto;
@@ -6159,21 +6238,41 @@ html.theme-dark .side-settings-btn.active {
   background: color-mix(in srgb, var(--t1) 5%, transparent);
 }
 
-/* 卡片内实时发送进度条面板 */
+/* 卡片内实时发送进度条面板（就地更新零闪烁＋支持安全取消） */
 .send-prog-box {
-  padding: 9px 11px;
+  padding: 8px 10px;
   border-radius: 10px;
   background: color-mix(in srgb, var(--accent) 8%, var(--inner));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  animation: leadProgEnter .24s cubic-bezier(.22, 1, .36, 1);
+  gap: 6px;
+}
+.send-prog-box.cancelling {
+  background: color-mix(in srgb, var(--crit) 8%, var(--inner));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crit) 26%, transparent);
 }
 .send-prog-box.done {
   background: color-mix(in srgb, var(--accent) 14%, var(--inner));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 46%, transparent);
 }
+.send-cancel-btn {
+  border: 0;
+  border-radius: 99px;
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--crit);
+  background: color-mix(in srgb, var(--crit) 12%, var(--card));
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--crit) 28%, transparent);
+  white-space: nowrap;
+  transition: background-color .15s ease, transform .15s ease;
+}
+.send-cancel-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--crit) 22%, var(--card)); }
+.send-cancel-btn:active:not(:disabled) { transform: scale(.95); }
+.send-cancel-btn:disabled { opacity: .6; cursor: default; }
 .send-prog-top {
   display: flex;
   align-items: center;
@@ -6212,15 +6311,12 @@ html.theme-dark .side-settings-btn.active {
 }
 .send-prog-box.done .send-prog-spinner {
   border: 0;
-  animation: leadPillPop .32s cubic-bezier(.22, 1, .36, 1);
+  animation: none;
   background: var(--accent);
   color: #fff;
   display: grid;
   place-items: center;
-  font-size: 9px;
-  font-weight: 800;
 }
-.send-prog-box.done .send-prog-spinner::after { content: "✓"; }
 .send-prog-meta {
   display: inline-flex;
   align-items: center;
@@ -6254,8 +6350,8 @@ html.theme-dark .side-settings-btn.active {
   height: 100%;
   width: 0%;
   border-radius: 99px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 78%, #fff), var(--accent));
-  transition: width .42s cubic-bezier(.22, 1, .36, 1);
+  background: var(--accent);
+  transition: width .35s linear;
   overflow: hidden;
 }
 .send-prog-box:not(.done) .send-prog-fill::after {
