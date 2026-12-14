@@ -2449,7 +2449,7 @@ function fmtShortTime(iso) {
   const sameDay = sameYear && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
   if (sameDay) return hm;
   const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  return sameYear ? `${md} ${hm}` : `${d.getFullYear()}-${md}`;
+  return sameYear ? md : `${d.getFullYear()}-${md}`;
 }
 
 function parseLeadError(lead) {
@@ -3005,15 +3005,19 @@ function renderLeads() {
       return `
       <article class="lead-card lead-compact-card ${lead.status}${sendCls}" data-id="${lead.id}">
         <div class="lead-c-head">
-          ${platformBadge(lead.platform)}
-          <span class="lead-name" title="${escapeHtml(lead.nickname)}">${escapeHtml(lead.nickname)}</span>
-          ${buildLeadBadgesHtml(lead, today)}
+          <div class="lead-c-main">
+            ${platformBadge(lead.platform)}
+            <span class="lead-name" title="${escapeHtml(lead.nickname)}">${escapeHtml(lead.nickname)}</span>
+            ${buildLeadBadgesHtml(lead, today)}
+          </div>
           <span class="lead-c-score${lead.score >= 80 ? " hi" : ""}" title="${escapeHtml(scoreTitle)}">${lead.score}<small>分</small></span>
         </div>
         <div class="lead-c-quote" title="${escapeHtml(lead.comment)}">“${escapeHtml(lead.comment)}”</div>
         <div class="lead-c-meta" title="${escapeHtml(`${lead.reason || "判断为潜在客户"} · ${lead.videoTitle || ""}`)}">AI：${escapeHtml(lead.reason || "判断为潜在客户")}</div>
-        <div class="lead-live-slot" data-live-slot="${lead.id}">${buildLeadLiveSlotHtml(lead)}</div>
-        ${buildLeadDraftBoxHtml(lead, false)}
+        <div class="lead-work-area">
+          <div class="lead-live-slot" data-live-slot="${lead.id}">${buildLeadLiveSlotHtml(lead)}</div>
+          ${buildLeadDraftBoxHtml(lead, false)}
+        </div>
         <div class="lead-c-acts">
           <button type="button" class="lead-act-btn" data-lead-action="copy" data-id="${lead.id}" title="复制当前选中的话术">复制</button>
           ${lead.secUid || lead.profileUrl ? `<button type="button" class="lead-act-btn" data-lead-action="openProfile" data-id="${lead.id}">主页</button>` : ""}

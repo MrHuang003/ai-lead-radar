@@ -5989,8 +5989,16 @@ html.theme-dark .side-settings-btn.active {
 
 .lead-c-head {
   display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.lead-c-main {
+  display: flex;
   align-items: center;
   gap: 4px 5px;
+  flex: 1 1 auto;
   min-width: 0;
   flex-wrap: wrap;
 }
@@ -6002,7 +6010,8 @@ html.theme-dark .side-settings-btn.active {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 3.5em;
+  min-width: 0;
+  max-width: 100%;
   flex: 0 1 auto;
 }
 .lead-badges {
@@ -6633,4 +6642,39 @@ html.theme-dark .send-step.active {
   .acct-plat-head {
     flex-wrap: wrap;
   }
+}
+
+/* 客户库防撑高白洞：网格顶部对齐 + 发送进度原地覆盖话术框，卡片高度零变化 */
+.lead-list.lead-list-compact {
+  align-items: start;
+}
+.lead-compact-card .lead-work-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.lead-compact-card .lead-work-area > .lead-live-slot:has(.send-prog-box) {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  align-items: stretch;
+  margin: 0;
+}
+.lead-compact-card .lead-work-area > .lead-live-slot:has(.send-prog-box) .send-prog-box {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.lead-compact-card .lead-work-area > .lead-live-slot:has(.send-prog-box) + .lead-draft-box {
+  visibility: hidden;
+  pointer-events: none;
 }
