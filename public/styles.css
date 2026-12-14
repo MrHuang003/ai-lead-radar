@@ -5990,9 +5990,9 @@ html.theme-dark .side-settings-btn.active {
 .lead-c-head {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px 5px;
   min-width: 0;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 .lead-c-head .lead-name,
 .lead-row-line1 .lead-name {
@@ -6002,7 +6002,8 @@ html.theme-dark .side-settings-btn.active {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  min-width: 0;
+  min-width: 3.5em;
+  flex: 0 1 auto;
 }
 .lead-badges {
   display: inline-flex;

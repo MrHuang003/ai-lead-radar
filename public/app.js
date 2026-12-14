@@ -2875,15 +2875,16 @@ function buildLeadBadgesHtml(lead, today) {
   const pills = [];
   const dmCnt = Number(lead.dmCount) || (lead.dmSentAt ? 1 : 0);
   const rpCnt = Number(lead.replyCount) || (lead.replySentAt ? 1 : 0);
+  const both = dmCnt > 0 && rpCnt > 0;
   if (dmCnt > 0) {
     const cntHtml = dmCnt > 1 ? `<span class="pill-cnt">×${dmCnt}</span>` : "";
-    const timePart = lead.dmSentAt && !(rpCnt > 0 && dmCnt > 1) ? ` · ${escapeHtml(fmtShortTime(lead.dmSentAt))}` : "";
+    const timePart = !both && lead.dmSentAt ? ` · ${escapeHtml(fmtShortTime(lead.dmSentAt))}` : "";
     const fullTip = lead.dmSentAt ? ` · 最近 ${fmtDate(lead.dmSentAt)}` : "";
     pills.push(`<span class="lead-sent-pill" title="已真实发送 ${dmCnt} 条私信${escapeHtml(fullTip)}">${LEAD_CHECK_SVG}已私信${cntHtml}${timePart}</span>`);
   }
   if (rpCnt > 0) {
     const cntHtml = rpCnt > 1 ? `<span class="pill-cnt">×${rpCnt}</span>` : "";
-    const timePart = dmCnt === 0 && lead.replySentAt ? ` · ${escapeHtml(fmtShortTime(lead.replySentAt))}` : "";
+    const timePart = !both && lead.replySentAt ? ` · ${escapeHtml(fmtShortTime(lead.replySentAt))}` : "";
     const fullTip = lead.replySentAt ? ` · 最近 ${fmtDate(lead.replySentAt)}` : "";
     pills.push(`<span class="lead-sent-pill" title="已真实回复 ${rpCnt} 条评论${escapeHtml(fullTip)}">${LEAD_CHECK_SVG}已回评${cntHtml}${timePart}</span>`);
   }
