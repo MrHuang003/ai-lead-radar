@@ -23,7 +23,8 @@
 
 ## 2. 最近改动与提交号
 
-- 2026-12-14：① 开源前与易用性改造（左侧栏「账号与设置」沉底、设置弹窗 macOS 左侧分组导航、AI 拆分为「免密钥 AI / API 与打分 / MCP 接入」三免折叠专页、修复「基础业务」6 栏回填竞态、脱敏与双语 README/MCP 指南/封面及动图）；② 后台高可用与全站中文报错兜底（新增 `src/engine/error-text.mjs` 并在 `server.mjs` `/api` 响应与 SSE 出口、`public/app.js` `api()`/`toast()`、`public/ai-run.js` 流式对话及 `src/adapters/base.mjs`、`lib/qr-login.mjs` 统一翻译 `Failed to fetch`/`ECONNREFUSED` 等底层英文错误；`server.mjs` 补齐 `uncaughtException`/`unhandledRejection` 防崩保活、`httpServer` 监听报错与 `data/server.log` 自动轮转日志；`启动获客雷达.bat` 升级为 WMI 无黑框独立后台常驻启动；本机已注册登录自启任务「AI自动获客工作台」并登记 06 号表；`npm run check` 123 文件、单测 10/10 与 Playwright 三宽+断联中文提示实测全过）。
+- 2026-12-14：主界面左侧栏选中态升级为「柔雾浅主色」（`public/styles.css`：浅色 13% `--accent` 混 `--card` 底＋26% 细描边＋主色文字/图标/数字徽标，深色 20% `--accent` 混 `--inner` 底＋58%–68% 提亮，底部「账号与设置」选中态同步；设置弹窗保留实心主色＋白字），兼容 18 套主题与 7 档焦点胶囊微动效；已清理临时预览页，经 `npm run check`（123 文件）、`npm test`（10/10）与 1440/960/430 三宽＋深浅色＋收展侧栏/设置弹窗回归实测零报错零溢出通过，并同步项目管理员 1:1 复刻技术文档。
+- `9d6c7c0` 2026-12-14：① 开源前与易用性改造（左侧栏「账号与设置」沉底、设置弹窗 macOS 左侧分组导航、AI 拆分为「免密钥 AI / API 与打分 / MCP 接入」三免折叠专页、修复「基础业务」6 栏回填竞态、脱敏与双语 README/MCP 指南/封面及动图）；② 后台高可用与全站中文报错兜底（新增 `src/engine/error-text.mjs` 并在 `server.mjs` `/api` 响应与 SSE 出口、`public/app.js` `api()`/`toast()`、`public/ai-run.js` 流式对话及 `src/adapters/base.mjs`、`lib/qr-login.mjs` 统一翻译 `Failed to fetch`/`ECONNREFUSED` 等底层英文错误；`server.mjs` 补齐 `uncaughtException`/`unhandledRejection` 防崩保活、`httpServer` 监听报错与 `data/server.log` 自动轮转日志；`启动获客雷达.bat` 升级为 WMI 无黑框独立后台常驻启动；本机已注册登录自启任务「AI自动获客工作台」并登记 06 号表；`npm run check` 123 文件、单测 10/10 与 Playwright 三宽+断联中文提示实测全过）。
 - `c0c21a0` 2026-12-14：精简「AI 与模型」折叠高级区，移除重复横幅与 9 宫格渠道选择卡，收口为一行「出错兜底策略」三档分段键，1440/430 肉眼核图全过。
 - `f299bcd` 2026-12-14：新增卡片内「全部 N 个 ▾」带搜索下拉模型弹层，统一本机网关模型列表口径。
 - `1abe67f` 2026-12-14：「账号与设置 → AI 与模型」改版为扫码/网页登录主卡布局。
