@@ -24,7 +24,7 @@ Collect public comments via built-in **Douyin / RedNote (Xiaohongshu)** adapters
 ## ✨ Key Features
 
 - **100% Local-First Privacy**: All works, comments, leads, and SQLite databases live on your own machine under `data/` (ignored by `.gitignore`). No cloud upload.
-- **Pluggable Adapters + Universal CSV Import**: Ships with compliant Douyin (`shuadouyin`) & Xiaohongshu (`xiaohongshu-mcp`) local browser adapters, TikHub channel, and a universal CSV/Excel comment importer (extendable to any platform via [docs/SPEC.md](./docs/SPEC.md)).
+- **Pluggable Adapters + Universal CSV Import**: Ships with compliant Douyin (`shuadouyin`) & Xiaohongshu (`xiaohongshu-mcp`) local browser adapters, [TikHub](https://user.tikhub.io/register?ref=raAd4ufg) channel (referral link), and a universal CSV/Excel comment importer (extendable to any platform via [docs/SPEC.md](./docs/SPEC.md)).
 - **6 Zero-Key AI Channels + Multi-Model Consensus**: Supports **WorkBuddy, Qwen, Kimi, local Ollama, Claude Code, Codex CLI**, plus any OpenAI-compatible `/v1` API (OpenAI, DeepSeek, OpenRouter, LM Studio, SiliconFlow) with up to 3-model consensus scoring and keyword fallback.
 - **Native 9-Tool stdio MCP Server**: One-click config merging (with automatic backup) for **Claude Desktop, Claude Code, Cursor, Windsurf, Codex, Gemini CLI, Antigravity, Trae & WorkBuddy**.
 - **Human-in-the-Loop Guardrails**: Defaults to `dryRun: true`. Manual draft review, 30–90s randomized delays, daily quota cap (default 20/day), multi-account rotation, and automatic rate-limit circuit breakers.

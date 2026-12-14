@@ -24,7 +24,7 @@
 ## ✨ 核心特性
 
 - **100% 本地优先，数据不出本机**：所有作品、评论、客户与 SQLite 数据库全部留在你电脑的 `data/` 目录（默认已被 `.gitignore` 忽略），不上传任何云端服务器。
-- **抖音 / 小红书全闭环 ＋ 通用表格导入**：通过统一适配器接入合规本地浏览器（抖音 `shuadouyin` / 小红书 `xiaohongshu-mcp`）、TikHub 免登录通道，以及任意平台导出的 CSV / Excel 评论表（详见 [docs/SPEC.md](./docs/SPEC.md)）。
+- **抖音 / 小红书全闭环 ＋ 通用表格导入**：通过统一适配器接入合规本地浏览器（抖音 `shuadouyin` / 小红书 `xiaohongshu-mcp`）、[TikHub](https://user.tikhub.io/register?ref=raAd4ufg) 免登录通道（含作者推荐链接），以及任意平台导出的 CSV / Excel 评论表（详见 [docs/SPEC.md](./docs/SPEC.md)）。
 - **6 大免 Key AI 通道 ＋ 多模型联合打分**：开箱支持 **腾讯 WorkBuddy（微信扫码）、通义千问 Qwen、月之暗面 Kimi、本机 Ollama、Claude Code、Codex CLI**，兼容任意 OpenAI `/v1` 接口（DeepSeek / 火山方舟 / 硅基流动 / OpenRouter 等）并支持最多 3 个模型共同打分，最后有关键词规则兜底。
 - **9 工具标准 MCP 双向互联**：一键写入 **WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity** 配置，用外部 AI 客户端自带大模型零 Key 挑客写稿并写回「待你确认」。
 - **人在回路防封号护栏**：新装默认演练模式（`dryRun: true`），必须逐条人工改稿确认才发；保留 30–90 秒随机间隔、单号每日上限 20 条、多号自动轮换与风控自动熔断。
