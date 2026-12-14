@@ -1,7 +1,7 @@
 # AI自动获客工作台 · 架构与技术规格书（SPEC）
 
 版本：v1.0-draft  
-更新日期：2026-12-10  
+更新日期：2026-12-15  
 适用范围：v1.0 开源核心底座及 v1.1 / v1.2 演进基线。涉及表结构、适配器契约、AI 分片协议与 MCP 工具变更时，必须同步维护本文档。
 
 ---
@@ -352,11 +352,12 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - `GET /api/comments` 新增 `sinceDays`（0 = 不限）：只返回 `commented_at` 在最近 N 天内的评论；没有评论时间的不算在内。前端档位 不限/1/3/7/30/90 天。
 - 同一接口新增 `platform`（douyin/xhs/csv）和 `source`（作品的搜索关键词）；返回里多 `sources`（每个关键词的评论数、挑出的客户数）和 `platforms`。评论池不再提供按评论内容搜索，找客户交给 AI 分片挑客户。
 
-### 5.2d 客户跟进状态与防重复
+### 5.2d 客户跟进状态、追发计数与安全取消
 
-- `leads.status`：`new` 待联系、`review` AI 拟好稿待你确认、`contacted` 已联系、`replied` 已回复、`won` 已成交、`ignored` 不联系。`PATCH /api/leads/:id` 只接受这六个值。
-- 发送成功后状态改为 `contacted`；原来是 `replied` / `won` 的保持不变。
-- 防重复：同一位客户、同一种联系方式（私信 / 回复评论）真发过一次后，`POST /api/leads/:id/confirm` 返回 409 并写明上次时间。演练不受限制。
+- `leads.status`：`new` 待联系、`review` AI 拟好稿待你确认、`contacted` 已联系、`replied` 已回复、`won` 已成交、`ignored` 不联系。`PATCH /api/leads/:id` 接受上述状态，并支持独立更新 `draftMessage`、`replyDraft` 与清空 `sendStatus`（`null` / `""`）。
+- 触达聚合与筛选：`listLeads` / `getLead` 实时聚合 `send_logs` 返回 `dmSentAt`、`replySentAt`、`dmCount`、`replyCount`、`lastErrorAction`，支持 `status=dm_sent|reply_sent|both_sent`；`getLeadCounts()` 返回 `dmSent`、`replySent`。
+- 发送成功后状态改为 `contacted`（原 `replied` / `won` 保持不变）；允许对同一客户追发私信或追发评论并在顶部实心主色胶囊累计次数（`×2 / ×3`），仅保留同条在队防连点去重保护。
+- 安全取消状态机（`POST /api/queue/:id/cancel`）：支持按队列项 ID 或 `leadId` 取消；30–90 秒等待期可毫秒级唤醒中断，执行期在每步边界及按下真实发送键前再次校验，取消后不发出消息、不扣今日额度、不写失败日志、不污染 `leads.send_status`，归档状态为 `cancelled`。
 
 ### 5.2c MCP 接入配置（`GET /api/mcp/config`）
 
@@ -418,7 +419,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 ### 5.7 评论池翻页、评论和作品删除（2026-12-12）
 
 - `GET /api/comments` 新增返回 `total`（按当前条件的总条数，翻页用）和 `buckets`（`{ total, pending, notLead, lead }`，分类按钮上的数量）；每条评论多一个 `is_lead`（1 = 已成客户）。`aiStatus` 新增两个值：`lead`（挑中成客户的）、`notLead`（AI 判过、不是客户的，含已过滤噪音）。前端每页 50 条，用 `limit` / `offset` 翻页。
-- `GET /api/works` 每个作品多一个 `lead_count`（它底下有几个客户）。
+- `GET /api/works` 每个作品多一个 `lead_count`（它底下有几个客户），并新增全库聚合 `summary: { total, pending, synced }` 供作品采集页头右侧统计白卡展示。
 - `POST /api/comments/delete`：body `{ ids: string[] }` 或 `{ scope: "notLead" }`（一次清掉所有「不是客户」）。成了客户的评论跳过不删。返回 `{ ok, deleted, kept, undo }`。
 - `POST /api/works/delete`：body `{ ids: string[] }`，连同作品底下的评论一起删；有客户的作品跳过不删。返回 `{ ok, deleted, comments, kept, undo }`。
 - `POST /api/trash/restore`：body `{ undo }`，把这次删掉的作品和评论原样插回。撤销凭证只存在内存里，10 分钟后失效，重启服务也会失效。
@@ -432,6 +433,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
   - **7 档焦点胶囊微动效**（`none` / `rim` 默认 / `pulse` / `sheen` / `edge` / `aurora` / `breath`）与 **5 档全站字体大小**（`compact 92%` ～ `xlarge 118%`，仅作用于内容层，不缩放 `100vh` 外壳）。
 - **右侧 AI 栏统一 320ms 收展动画**：废除 `display: none` 硬切；宽屏（`>= 1281px`）始终维持三栏网格，在 `.app` 上定义 `--chat-slot-w: calc(var(--chat-w, 350px) + 10px)`（收起态 `0px`），避免挂在 `:root` 导致拖宽后的 `--chat-w` 失效；展开静息态内部容器 `min-width: 0; width: 100%` 防 `zoom` 与拖宽裁切发送键，仅在 `.ai-moving` / `.ai-collapsed` 320ms 过渡期按 `calc(var(--chat-w) / var(--ui-zoom))` 锁宽并暂关毛玻璃保 60fps；半屏/窄屏（`<= 1280px`）采用与左侧抽屉镜像的 `translate3d` 抽屉滑入滑出；中缝抓手支持双击还原 `350px`。
 - **设置页重组（2026-12-14 升级为 macOS 左侧分组导航）**：新增「界面外观」专页（18 套浅/暗主题置顶，毛玻璃强弱、焦点胶囊微动效与字体大小归组置于下方，并接入 `Ctrl+K` Spotlight）；左侧主导航「账号与设置」固定到底部左下角；设置弹窗桌面端改为 176px 左侧分组导航（业务与触达 / AI 与互联 / 偏好与帮助），窄屏（`<= 720px`）自动退回顶部横向分段胶囊条；将原「AI 与模型」拆分为 3 个免折叠独立专页：**「免密钥 AI」（`data-panel="ai"`，标题与刷新状态单行左右对齐、三步说明收成一行可展开条，一屏直接露出 6 张扫码主卡）**、**「API 与打分」（`data-panel="ai-api"`，本机网关＋自定义 API＋思考强度＋多模型打分自动拉取）**、**「MCP 接入」（`data-panel="ai-mcp"`，9 客户端一键写配置置顶、万能一键接法沉底兜底）**；切换设置页签自动将 `.settings-panels.scrollTop` 归零。
+- **全站 7 页统一紧凑页头与尺度（2026-12-15）**：首页、作品采集、评论池、客户池、自动私信、评论监控、爆款拆解全部统一 `.view > .page-head`（`H1` 统一 `22px`、一行 `12px` 副标题、小节 `H2` 统一 `15px`、`margin: 15px 0 8px`）；除首页保留 4 张总览大白卡外，其余 6 个业务页右侧全部统一为客户池同款紧凑圆角统计白卡（高 `52px`、数字 `18px`、页头总高齐平 `64px`），作品采集/评论池/客户池白卡支持点击联动下方筛选胶囊与滑块；自动私信演练提示收为一行紧凑提示条，评论监控去除重复介绍段，窄屏（`<= 720px`）自动换行贴齐零空隙。
 
 ## 六、AI 分片并发筛选流水线规范
 

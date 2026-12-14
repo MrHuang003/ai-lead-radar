@@ -95,14 +95,20 @@
           </div>
         </header>
 
-        <section class="view" id="view-home"><div class="page-head"><div><h1>首页</h1><p>工作台总览，看一眼今天干了多少。</p></div></div><div class="home-stats" id="homeStats">加载中…</div><div class="section-head"><h2>快捷开始</h2></div><div class="home-quick" id="homeQuick"></div><div class="section-head"><h2>最近的采集批次</h2></div><div id="homeBatches"></div></section>
+        <section class="view" id="view-home"><div class="page-head"><div><h1>首页</h1><p>工作台总览，一眼看清今天采集与触达进度。</p></div></div><div class="home-stats" id="homeStats">加载中…</div><div class="section-head"><h2>快捷开始</h2></div><div class="home-quick" id="homeQuick"></div><div class="section-head"><h2>最近的采集批次</h2></div><div id="homeBatches"></div></section>
         <section class="view hidden" id="view-works">
-          <div class="hero compact">
-            <div class="hero-line">
-              <h1>先挑同行作品，再批量采评论</h1>
-              <p class="hero-sub">搜索同行作品入库，Shift 连选后批量采评论、自动去重</p>
-              <span class="hero-tip" tabindex="0" title="点第一行再按 Shift 点末行可连选&#10;遇到验证码会停下来提醒&#10;用小号，不用主号">使用提示</span>
+          <div class="page-head">
+            <div>
+              <h1>作品采集</h1>
+              <p>先搜同行作品，Shift 连选后批量采评论、自动去重。<span class="hero-tip" tabindex="0" title="点第一行再按 Shift 点末行可连选&#10;遇到验证码会停下来提醒&#10;用小号，不用主号">使用提示</span></p>
             </div>
+            <div class="lead-stats lead-stats-compact" id="workStatCards">
+              <button type="button" class="lead-stat-card on" data-work-stat=""><strong id="workStatTotal">0</strong><span>全部作品</span></button>
+              <button type="button" class="lead-stat-card accent-stat" data-work-stat="no"><strong id="workStatPending">0</strong><span>待采评论</span></button>
+              <button type="button" class="lead-stat-card" data-work-stat="yes"><strong id="workStatSynced">0</strong><span>已采评论</span></button>
+            </div>
+          </div>
+          <div class="hero compact">
             <form class="search-bar" id="worksSearchForm">
               <input id="keywordInput" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
               <button class="primary-btn" type="submit" id="searchWorksBtn">仅搜作品</button>
@@ -305,12 +311,12 @@
           <div class="page-head">
             <div>
               <h1>评论池</h1>
-              <p>采集来的和导入的评论都在这里，可以按平台、来源关键词、评论时间、属地和 AI 状态筛选。谁是客户不用自己找，点「AI 分片挑客户」让 AI 判断。</p>
+              <p>采集与导入的评论集中在此，点「AI 分片挑客户」自动筛出高意向客户。</p>
             </div>
-            <div class="lead-stats">
-              <div><strong id="commentStatTotal">0</strong><span>总评论</span></div>
-              <div><strong id="commentStatPending">0</strong><span>待筛选</span></div>
-              <div><strong id="commentStatScored">0</strong><span>已筛选</span></div>
+            <div class="lead-stats lead-stats-compact" id="commentStatCards">
+              <button type="button" class="lead-stat-card on" data-comment-stat=""><strong id="commentStatTotal">0</strong><span>总评论</span></button>
+              <button type="button" class="lead-stat-card accent-stat" data-comment-stat="pending"><strong id="commentStatPending">0</strong><span>待筛选</span></button>
+              <button type="button" class="lead-stat-card" data-comment-stat="lead"><strong id="commentStatScored">0</strong><span>已筛选</span></button>
             </div>
           </div>
           <div class="toolbar list-bar" id="commentToolbar">
@@ -476,7 +482,11 @@
           <div class="page-head">
             <div>
               <h1>爆款拆解</h1>
-              <p>只学结构，不抄原文。拆完给 3 条能照着写的模板。</p>
+              <p>只学结构不抄原文，拆完直接给 3 条能照着拍的原创模板。</p>
+            </div>
+            <div class="lead-stats lead-stats-compact">
+              <div class="lead-stat-card static accent-stat"><strong id="viralStatBatches">0</strong><span>可拆批次</span></div>
+              <div class="lead-stat-card static"><strong id="viralStatDrafts">0</strong><span>仿写草稿</span></div>
             </div>
           </div>
           <div class="viral-picker">
@@ -496,7 +506,7 @@
               <p>先在上面选一批采集数据点「拆这一批」，或直接点「按业务生成原创仿写」。</p>
             </div>
           </div>
-          <div class="section-head" style="margin-top:26px">
+          <div class="section-head">
             <h2>本地内容库（原创仿写稿）</h2>
             <span class="section-note">只学结构不抄原文，自动持久化到本地 SQLite</span>
           </div>
@@ -531,17 +541,12 @@
           <div id="quickResult"></div>
         </section>
 
-        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与每个号的今日额度。默认演练，确认后才会真发；一个号发满自动换下一个。</p></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><p class="dm-note" id="dmDryRunNote"></p><div class="dm-stats"><div><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div><strong id="dmQueued">0</strong><span>队列待发</span></div></div><div class="section-head"><h2>发信账号</h2><span class="section-note">今天每个号还剩多少额度</span></div><div id="dmAccountBoard" class="acct-board"></div><div class="section-head"><h2>发送队列</h2><span class="section-note" id="dmDelayNote">按 30–90 秒随机间隔一条条发</span></div><div id="dmQueueList" class="dm-queue"></div></section>
+        <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与各账号今日额度，默认演练，确认后才会真发；发满自动换号。</p></div><div class="lead-stats lead-stats-compact"><div class="lead-stat-card static accent-stat"><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div class="lead-stat-card static"><strong id="dmQueued">0</strong><span>队列待发</span></div></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><p class="dm-note" id="dmDryRunNote"></p><div class="section-head"><h2>发信账号</h2><span class="section-note">今天每个号还剩多少额度</span></div><div id="dmAccountBoard" class="acct-board"></div><div class="section-head"><h2>发送队列</h2><span class="section-note" id="dmDelayNote">按 30–90 秒随机间隔一条条发</span></div><div id="dmQueueList" class="dm-queue"></div></section>
         <section class="view hidden" id="view-script"><div class="page-head"><div><h1>评论话术</h1><p>只生成话术，你手动去发（不做无人值守自动发评论）。</p></div></div><div class="panel quick-bar"><input id="scriptTopic" placeholder="比如：合肥驾校招学员" /><button class="primary-btn" id="scriptGenBtn">生成话术</button></div><div id="scriptList"></div></section>
         <section class="view hidden" id="view-monitor">
-          <div class="page-head"><div><h1>评论监控</h1><p>盯住关键词或作品，定时把新评论采进评论池并自动挑客。默认走本地通道，不花钱。</p></div></div>
+          <div class="page-head"><div><h1>评论监控</h1><p>按周期抓增量新评论并自动挑客，重复运行不重复入库；默认本地通道不花钱。</p></div><div class="lead-stats lead-stats-compact"><div class="lead-stat-card static accent-stat"><strong id="monStatRunning">0</strong><span>运行中</span></div><div class="lead-stat-card static"><strong id="monStatTotal">0</strong><span>总任务</span></div></div></div>
           <section class="panel mon-panel">
-            <div class="mon-intro">
-              <div>
-                <p class="panel-note" style="margin:0">按周期只抓增量新评论并自动挑客，重复运行不重复入库、不重复提醒。每个任务自己选走本地浏览器还是 TikHub；关键词雷达每次要搜 5 篇作品，走 TikHub 花得多，建议用本地。</p>
-              </div>
-            </div>
-            <div class="works-actions" style="margin-bottom:14px">
+            <div class="works-actions" style="margin-bottom:12px">
               <select class="mini-select" id="monType">
                 <option value="keyword_radar">关键词雷达</option>
                 <option value="work_comments">指定作品评论监控</option>

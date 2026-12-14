@@ -16,14 +16,15 @@
 - MCP 降为高级功能（设置页默认折叠，README 放在「高级」小节），7 个工具；`radar_prepare_outreach` 只把稿送进「待你确认」，不发送。从 GitHub 新克隆一份实测能调通。
 - 换机部署：README 顶部「复制给 AI 一键部署」会装好工作台并打开网页；`启动获客雷达.bat` 自动找系统 node，首次自动 `npm install`；小红书工具位置可在「平台接入 → 高级设置」填。
 - 作品采集页：数据源、搜作品数、每篇评论并进「筛选条件」；筛选条件是搜索框下一整条浅蓝条，平时显示当前条件小标签，点开分「采集范围 / 搜作品时 / 采评论时」三栏，下拉换成分段按钮；「最近的采集批次」从页面底部挪进表格工具栏的「最近批次」下拉菜单。
-- 整站界面采用苹果极简风重设计：悬浮毛玻璃侧栏（可收成 64px 图标栏，窄屏变抽屉）、悬浮胶囊顶栏、iMessage 式 AI 对话栏（宽屏可拖宽，收起成右下角圆钮）、Ctrl+K 全局搜索、磨砂提示；耗时按钮点了显示液态进度和圆环，跑完闪绿；筛选条改灰白浮卡，分段按钮用坐标记忆滑块。外壳交互在 `public/ui-shell.js`，样式在 `styles.css` 末尾「整站重设计层」。
+- 整站界面采用苹果极简风重设计：悬浮毛玻璃侧栏（柔雾浅主色选中态＋弹簧滑块，可收成 64px 图标栏，窄屏变抽屉）、悬浮胶囊顶栏、iMessage 式 AI 对话栏（宽屏可拖宽，收起成右下角圆钮）、Ctrl+K 全局搜索、磨砂提示；全站 7 个主视图（首页 / 作品采集 / 评论池 / 客户池 / 自动私信 / 评论监控 / 爆款拆解）已统一 `22px` 紧凑页头与 `52px` 圆角统计白卡尺子（首页保留 4 张大数据总览白卡），作品采集/评论池/客户池白卡均支持点击联动筛选与滑块对齐。外壳交互在 `public/ui-shell.js`，样式在 `styles.css` 末尾「整站重设计层」。
 - AI 助手（后台直连 OpenAI 兼容流式接口）：一句话就能让它操作工作台，例如「搜合肥驾校最近一周的视频并挑客户」。它会自己填关键词和筛选，说「搜/采 N 篇」只搜作品就停下，问要不要接着采评论；明确说一条龙才连跑，且开跑前先弹确认。回复逐字流式输出，支持停止、打断插话、附件上传、历史会话与快捷指令。对话里有任务卡同步进度，跑完给拍板按钮。私信、关注、评论仍只带去客户库人工确认。
 - 过程面板：作品采集页（挑客户时在评论池页）搜索框下面一块面板，三步共用。每翻一页，作品、评论就从底部一条条往上贴；挑客户时被选中的评论亮蓝框并弹出意向分。面板上有平台跑道、逐篇进度、分片格，能停止，跑完可收成一行。
 - 收费方向已定、未开工：开源部分全免费（含接自己的 API 和 MCP），收费只做必须走自己服务器的「免 Key 版 AI」。
 
 ## 2. 最近改动与提交号
 
-- 2026-12-15：修复客户库第 1 页崩溃与进度条闪动，补齐发送安全取消、紧凑原版白卡、追发计数与苹果 SF Symbols 矢量对勾：① 修复 `public/app.js` `parseLeadError()` 调用 `window.humanizeError` 传参错位导致的 `clean.replace is not a function`（同时将 `draft_conflict`/`Filled text differs from requested text` 翻成大白话中文）；② `patchLeadLiveDom()` 改为就地更新节点，彻底消除发送中每秒闪动；③ `src/engine/send-queue.mjs` 与 `server.mjs` 新增安全取消状态机（`POST /api/queue/:id/cancel`，等待期瞬间中断、执行期步骤边界与按下发送键前安全停下，绝不发出/不扣额度/不写错）并开放同客追发；④ `src/db/client.mjs` 新增 `dmCount`/`replyCount`、`getLeadCounts().dmSent/replySent` 与 `dm_sent/reply_sent/both_sent` 筛选；⑤ 客户池顶部保留原版圆角统计白卡但压缩上下空隙至 ~52px 并可点击筛选，底部按钮发完永远恢复「回评论 / 发私信」，顶部胶囊升级苹果 SF Symbols 矢量对勾并自动标 `×2 / ×3`；已清理临时预览页。
+- 2026-12-15：全站 7 页统一紧凑页头与统计白卡尺度（收口全站标题与留白割裂）：① 全站 `.view > .page-head` 统一 `H1` `22px`＋一行 `12px` 副标题＋`.section-head` `15px` 紧凑间距；② 除首页保留 4 张大数据总览白卡外，作品采集、评论池、客户池、自动私信、评论监控、爆款拆解 6 页右侧全部统一为客户池同款 `52px` 高紧凑圆角统计白卡（页头总高全齐平 `64px`）；③ `src/routes/works-comments.mjs` `GET /api/works` 新增全库 `summary: { total, pending, synced }`，作品采集与评论池统计白卡接通点击筛选与滑块同步（`DELTA=0`），自动私信演练说明收成一行浅主色胶囊条，评论监控删去重复两行介绍，并修复 `<= 720px` 窄屏 `flex-basis` 撑高空隙；已删临时预览页并同步 `docs/SPEC.md` 与项目管理员技术文档。
+- `706d23d` 2026-12-15：修复客户库第 1 页崩溃与进度条闪动，补齐发送安全取消、紧凑原版白卡、追发计数与苹果 SF Symbols 矢量对勾：① 修复 `public/app.js` `parseLeadError()` 调用 `window.humanizeError` 传参错位导致的 `clean.replace is not a function`（同时将 `draft_conflict`/`Filled text differs from requested text` 翻成大白话中文）；② `patchLeadLiveDom()` 改为就地更新节点，彻底消除发送中每秒闪动；③ `src/engine/send-queue.mjs` 与 `server.mjs` 新增安全取消状态机（`POST /api/queue/:id/cancel`，等待期瞬间中断、执行期步骤边界与按下发送键前安全停下，绝不发出/不扣额度/不写错）并开放同客追发；④ `src/db/client.mjs` 新增 `dmCount`/`replyCount`、`getLeadCounts().dmSent/replySent` 与 `dm_sent/reply_sent/both_sent` 筛选；⑤ 客户池顶部保留原版圆角统计白卡但压缩上下空隙至 ~52px 并可点击筛选，底部按钮发完永远恢复「回评论 / 发私信」，顶部胶囊升级苹果 SF Symbols 矢量对勾并自动标 `×2 / ×3`；已清理临时预览页。
 - `7ab42e8` 2026-12-14：在「账号与设置 → 平台接入 → TikHub API Key」旁与中英文 README 新增 TikHub 推荐注册链接（`https://user.tikhub.io/register?ref=raAd4ufg`，推荐码 `raAd4ufg`），经 `npm run check`（123 文件）、`npm test`（12/12）与 Playwright 1440/960/430 × 浅色/深色/特大字号 4 场景实测并肉眼核图通过。
 - `d202881` 2026-12-14：升级客户库为紧凑双通道与实时发送可视化：① 数据层与 AI：`leads` 表新增 `reply_draft` 独立存评论区答疑话术，`listLeads`/`getLead` 实时聚合 `send_logs` 返回 `dmSentAt`/`replySentAt`/`lastErrorAction`，`PATCH /api/leads/:id` 支持保存 `replyDraft` 与清空 `sendStatus`，AI 挑客提示词同步生成私信＋评论双话术；② 发送引擎优化：`SendQueueEngine` 对已关注客户自动跳过重跑主页关注、主页 `selector_changed` 偶发慢加载自动重试 1 次、分动作取对应话术，并实时暴露 `progress`/`stepIndex`/`waitEndsAt` 供前端展示进度条与每秒倒计时；③ 客户库界面：默认紧凑三列卡（可一键切换极密列表条，记忆偏好），话术页签与底部发送按钮严格左对左、右对右对齐（左「评论话术」配左「回评论」，右「私信话术」配右「发私信」，双向高亮联动；小红书仅显评论通道），点发送在卡片内原地展开 4 步进度条与呼吸微光、发完顶部弹出实心主色白字 `✓ 已私信 / ✓ 已回评` 胶囊，取消旧版已联系卡片发灰；报错条翻成大白话中文并自带「重试私信/重试回评」与「× 清除」；顶部队列横幅升级实时进度播报；已清理临时预览页。
 - `46dc58f` 2026-12-14：修复抖音给陌生新客户发私信的两处连环 Bug（源自 `eb53bbc`）：① `lib/dy.mjs` `openProfileDm()` 点完主页「私信」按钮后兼容多弹窗/可见输入框检测，且无隐私拦截提示但容器尺寸暂时为 0 时不再直接误判抛 `DM_NOT_ALLOWED`，改为返回 `{ ok: true, unconfirmed: true }` 由 `src/engine/send-queue.mjs` 用 `listChats()` 实查（含 1.5s 同步延迟复查一次）确认是否已建出会话；② `lib/dy.mjs` `openWork()` 升级支持多账号 `home`、优先命中 `config.target_id`、等待视频页加载及验证码检测，并在 `replyComment()` 拉评论前先调用 `openWork()`，根治兜底/主动回评报 `Current work identity is missing, ambiguous or different`，同步补充中文错误翻译与单元测试（`npm run check` 123 文件、`npm test` 12/12 与真机 `openWork`+`listComments` 只读实测通过）。
@@ -96,7 +97,8 @@
 
 - 2026-12-12 用抖音 TikHub 真跑过一遍「合肥驾校」（近 30 天、评论 ≥ 20、搜 3 篇、每篇 20 条）：入库 3 篇、新增 42 条评论、挑出 0 位（评论多为在学学员聊考试），过程面板三步都正常。近 3 天 + 按最新排 + 评论 ≥ 20 的默认筛选搜不到作品。本地浏览器通道没有分页回报，跑道显示「等结果…」，结果回来后再依次贴上来。
 - 「插一句」是停下当前这轮再合并重发，比 Codex 的真插话慢一两秒；附件上传本轮没做（另一个窗口在修）。
-- 没用真号实测：没扫码登记第 2 个抖音号，没真发私信或回复评论；`dy comment reply` 要求评论已在页面上加载，排得很靠后的评论可能找不到。
+- 2026-12-14 实测抖音陌生新客发私信已端到端成功（`悠然自得`、`祎祎的幸福时光`）；抖音回评偶发 `draft_conflict`（评论框残留草稿或 `@昵称` 校验冲突）已翻成中文并带「重试回评 / × 清除」，若重试仍反复报 `draft_conflict` 需进一步核查 `dy comment reply` 清空输入框逻辑。
+- 未用第 2 个抖音小号真测多号自动轮换切换；`dy comment reply` 要求评论已在页面上加载，排得很靠后的评论可能找不到。
 - 小红书浏览器登录没走完：没验证存下的 `cookies.json` 小红书工具认不认，第一次用后要点「查登录」确认。
 - 真实库设置里 `dailyLimit`、`delayMin`、`delayMax` 都是 0，代码按 20 条、30–90 秒兜底，建议去设置里填上；TikHub Key 和 AI apiKey 之前被清空过，原因未查，需重新填。
 - 抖音后台浏览器卡在验证码页，本地搜抖音会失败，点顶栏黄色标签过一下滑块。
@@ -107,7 +109,6 @@
 
 ## 4. 下次开工第一步
 
-0. 已完成开源前与易用性改造：① 外观与文档脱敏；② 左侧栏「账号与设置」固定到底部左下角；③ 设置弹窗升级为 macOS 左侧分组导航（窄屏退回顶部胶囊条），并将「AI 与模型」拆成「免密钥 AI（6 主卡）」「API 与打分（全展开）」「MCP 接入（9 客户端全展开）」3 个免折叠专页，每页配「点了发生什么 → 扫完/配完会怎样 → 费用与安全」三步大白话说明；④ 修复「基础业务」6 栏表单未及时回填的竞态 Bug；⑤ `.gitignore` 屏蔽 `demo-video/`，补齐首屏 4 拍动图 `docs/assets/demo.gif`、封面 `docs/assets/social-preview.png` 及中英文双语 README。
-1. 在新设备上部署：装 Node.js 22.19+ 和 Chrome，克隆仓库，双击 `启动获客雷达.bat`；要带旧数据就把 `data/radar.sqlite` 拷到 `data/`；装好 `xiaohongshu-mcp` 后在「平台接入 → 高级设置」填它的位置；运行 `npm install -g shuadouyin` 装抖音工具；各平台重新扫码。
-2. 用小号登记第 2 个抖音号，关掉演练，给一位客户真发一条私信、一条回复，看额度看板和换号是否正常。
-3. 领取 `PLAN.md` 的 `T3.2`（Tauri 桌面端打包），先确认 Mac 签名方案。
+1. 实测验证本轮刚落地的 7 页统一紧凑页头效果；若用户对某页细微间距有调整意见直接微调；若在客户池点「重试回评」仍反复遇抖音 `draft_conflict`，排查 `dy comment reply` 清空评论输入框逻辑。
+2. 用小号登记第 2 个抖音号，关掉演练，真发验证多账号满额自动轮换与额度看板统计。
+3. 领取 `PLAN.md` 唯一剩余项 `T3.2`（Tauri 桌面端打包），先确认 Windows / macOS 签名与公证方案。

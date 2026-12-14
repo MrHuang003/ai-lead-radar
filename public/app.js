@@ -1800,6 +1800,7 @@ async function loadWorks() {
     const data = await api(`/api/works?${params.toString()}`);
     state.works = data.works || [];
     state.worksTotal = data.total ?? state.works.length;
+    if (data.summary) state.workSummary = data.summary;
     state.lastWorkIdx = null;
     if (!state.works.length && state.workPage > 0) {
       state.workPage = Math.max(0, Math.ceil(state.worksTotal / WORK_PAGE) - 1);
@@ -1813,9 +1814,25 @@ async function loadWorks() {
   }
 }
 
+function syncWorkStatCardsUi() {
+  const wrap = $("#workStatCards");
+  if (!wrap) return;
+  const cur = state.workSyncedFilter || "";
+  wrap.querySelectorAll(".lead-stat-card[data-work-stat]").forEach((btn) => {
+    btn.classList.toggle("on", (btn.dataset.workStat || "") === cur);
+  });
+}
+
 function renderWorks() {
   const tbody = $("#worksTbody");
   if (!tbody) return;
+  const ws = state.workSummary;
+  if (ws) {
+    animateNumber($("#workStatTotal"), ws.total || 0);
+    animateNumber($("#workStatPending"), ws.pending || 0);
+    animateNumber($("#workStatSynced"), ws.synced || 0);
+  }
+  syncWorkStatCardsUi();
   if (!state.works.length) {
     renderPagers({ top: "#worksPagerTop", bottom: "#worksPager", page: 0, total: 0, per: WORK_PAGE, unit: "个" });
     tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:28px;color:var(--ink-3)">还没有作品。输入行业词点「仅搜作品」，或去评论池导入外部 CSV。</td></tr>`;
@@ -2038,10 +2055,21 @@ async function loadComments() {
   }
 }
 
+function syncCommentStatCardsUi() {
+  const wrap = $("#commentStatCards");
+  if (!wrap) return;
+  const cur = state.commentAiStatus || "";
+  wrap.querySelectorAll(".lead-stat-card[data-comment-stat]").forEach((btn) => {
+    const k = btn.dataset.commentStat || "";
+    btn.classList.toggle("on", k === cur || (k === "lead" && cur === "notLead"));
+  });
+}
+
 function renderComments() {
   animateNumber($("#commentStatTotal"), state.commentSummary.total || 0);
   animateNumber($("#commentStatPending"), state.commentSummary.pending || 0);
   animateNumber($("#commentStatScored"), state.commentSummary.scored || 0);
+  syncCommentStatCardsUi();
 
   const locSelect = $("#commentLocFilter");
   const currentLoc = state.commentLoc;
@@ -3319,6 +3347,8 @@ async function onLeadAction(action, id, button = null) {
 
 function fillViralBatches() {
   const select = $("#viralBatch");
+  const statB = $("#viralStatBatches");
+  if (statB) animateNumber(statB, state.batches.length || 0);
   if (!state.batches.length) {
     select.innerHTML = `<option value="">还没有采集数据</option>`;
     return;
@@ -3442,6 +3472,8 @@ async function loadContentDrafts() {
   if (!box) return;
   try {
     const { drafts } = await api("/api/content-drafts");
+    const statD = $("#viralStatDrafts");
+    if (statD) animateNumber(statD, (drafts || []).length);
     if (!drafts.length) {
       box.innerHTML = `<div class="empty" style="padding:24px"><p style="margin:0;color:var(--ink-3)">还没有保存的原创仿写稿。点上方「直接按业务生成原创仿写」或任意拆解模板即可生成。</p></div>`;
       return;
@@ -4887,6 +4919,10 @@ async function loadMonitors() {
   try {
     const data = await api("/api/monitors");
     const list = data.monitors || [];
+    const statRun = $("#monStatRunning");
+    const statTot = $("#monStatTotal");
+    if (statRun) animateNumber(statRun, list.filter((m) => Boolean(m.enabled)).length);
+    if (statTot) animateNumber(statTot, list.length);
     if (!list.length) {
       tbody.innerHTML = `<tr><td colspan="5"><div class="empty"><div class="empty-mark">03</div><h3>还没有监控任务</h3><p>在上面填一个关键词或作品链接，就会按周期自动跑。</p></div></td></tr>`;
       return;
@@ -5530,7 +5566,24 @@ function bindEvents() {
     const chip = event.target.closest(".chip[data-synced]");
     if (!chip) return;
     state.workSyncedFilter = chip.dataset.synced || "";
+    syncWorkStatCardsUi();
     switchChip(event.currentTarget, chip, () => loadWorks(), $("#worksTbody"));
+  });
+
+  $("#workStatCards")?.addEventListener("click", (event) => {
+    const card = event.target.closest(".lead-stat-card[data-work-stat]");
+    if (!card) return;
+    const target = card.dataset.workStat || "";
+    state.workSyncedFilter = target;
+    state.workPage = 0;
+    syncWorkStatCardsUi();
+    const chips = $("#workSyncFilters");
+    const chip = chips?.querySelector(`.chip[data-synced="${target}"]`);
+    if (chips && chip) {
+      switchChip(chips, chip, () => loadWorks(), $("#worksTbody"));
+    } else {
+      loadWorks();
+    }
   });
 
   let workSearchTimer = null;
@@ -5595,7 +5648,24 @@ function bindEvents() {
     const chip = event.target.closest(".chip");
     if (!chip) return;
     state.commentAiStatus = chip.dataset.aiStatus || "";
+    syncCommentStatCardsUi();
     switchChip(event.currentTarget, chip, () => loadComments(), $("#commentsTbody") || $("#commentTbody"));
+  });
+
+  $("#commentStatCards")?.addEventListener("click", (event) => {
+    const card = event.target.closest(".lead-stat-card[data-comment-stat]");
+    if (!card) return;
+    const target = card.dataset.commentStat || "";
+    state.commentAiStatus = target;
+    state.commentPage = 0;
+    syncCommentStatCardsUi();
+    const chips = $("#commentStatusFilters");
+    const chip = chips?.querySelector(`.chip[data-ai-status="${target}"]`);
+    if (chips && chip) {
+      switchChip(chips, chip, () => loadComments(), $("#commentsTbody") || $("#commentTbody"));
+    } else {
+      loadComments();
+    }
   });
 
   $("#commentLocFilter").addEventListener("change", (event) => {

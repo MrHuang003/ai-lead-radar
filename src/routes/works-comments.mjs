@@ -68,6 +68,14 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
 
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
     const totalRow = db.prepare(`SELECT COUNT(*) AS n FROM works w ${whereSql}`).get(...params);
+    const summaryRow = db
+      .prepare(
+        `SELECT COUNT(*) AS total,
+                SUM(CASE WHEN comments_synced_at IS NULL THEN 1 ELSE 0 END) AS pending,
+                SUM(CASE WHEN comments_synced_at IS NOT NULL THEN 1 ELSE 0 END) AS synced
+         FROM works`,
+      )
+      .get();
     const items = db
       .prepare(
         `SELECT w.*,
@@ -83,6 +91,11 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
 
     res.json({
       total: totalRow ? totalRow.n : 0,
+      summary: {
+        total: Number(summaryRow?.total || 0),
+        pending: Number(summaryRow?.pending || 0),
+        synced: Number(summaryRow?.synced || 0),
+      },
       works: items,
     });
   });
