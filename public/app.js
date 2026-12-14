@@ -65,12 +65,61 @@ function fmtDelayRange() {
   return `${dMin}–${dMax} 秒`;
 }
 
+/** 统一把浏览器/网络/接口的英文报错翻成中文大白话，杜绝页面直接弹 Failed to fetch 等英文 */
+function humanizeError(input, fallback = "操作失败，请稍后重试") {
+  const raw = (typeof input === "string" ? input : input?.message || "").trim();
+  const name = typeof input === "object" && input ? String(input.name || "") : "";
+  if (!raw && name === "AbortError") return "请求已取消";
+  if (!raw && name === "TimeoutError") return "请求超时，请稍后再试";
+  if (!raw) return fallback;
+
+  const rules = [
+    [/\bFailed to fetch\b|\bLoad failed\b|NetworkError when attempting to fetch resource\.?/gi, "连不上本地服务，请双击「启动获客雷达.bat」重新启动后台"],
+    [/\bfetch failed\b/gi, "网络连接失败，请检查服务是否已启动"],
+    [/\bERR_CONNECTION_REFUSED\b|\bECONNREFUSED\b/gi, "连不上本地服务，请双击「启动获客雷达.bat」重新启动后台"],
+    [/\bECONNRESET\b|socket hang up|other side closed/gi, "连接意外中断，请重试"],
+    [/\bETIMEDOUT\b|signal timed out|timed out/gi, "请求超时，请稍后再试"],
+    [/\bENOTFOUND\b|\bEAI_AGAIN\b/gi, "找不到服务器地址，请检查网络或配置"],
+    [/The user aborted a request\.?|This operation was aborted|signal is aborted(?: without reason)?/gi, "请求已取消"],
+    [/Unexpected end of JSON input|Unexpected token .+ in JSON|is not valid JSON/gi, "返回数据格式有误，无法解析"],
+    [/\bSQLITE_BUSY\b|database is locked/gi, "本地数据库正忙，请稍后再试"],
+  ];
+
+  if (/[\u4e00-\u9fa5]/.test(raw)) {
+    let text = raw;
+    for (const [pattern, zh] of rules) text = text.replace(pattern, zh);
+    text = text.replace(/(连不上本地服务)[：:]\s*\1[，,]?\s*/g, "$1，");
+    return text.trim() || fallback;
+  }
+
+  for (const [pattern, zh] of rules) {
+    if (pattern.test(raw)) return zh;
+  }
+  if (/AbortError|aborted/i.test(name + " " + raw)) return "请求已取消";
+  if (/TimeoutError|timeout/i.test(name + " " + raw)) return "请求超时，请稍后再试";
+  if (/401|Unauthorized/i.test(raw)) return "身份认证失败，请检查密钥或重新登录";
+  if (/403|Forbidden/i.test(raw)) return "没有访问权限，请检查配置或登录状态";
+  if (/404|Not Found/i.test(raw)) return "请求的接口或资源不存在";
+  if (/429|Too Many Requests/i.test(raw)) return "请求太频繁，触发限流，请稍后再试";
+  if (/\b50[0234]\b|Internal Server Error|Bad Gateway|Service Unavailable/i.test(raw)) return "服务暂时不可用，请稍后再试";
+  return fallback;
+}
+window.humanizeError = humanizeError;
+
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: { "content-type": "application/json" },
-    ...options,
-    body: options.body ? JSON.stringify(options.body) : undefined,
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      headers: { "content-type": "application/json" },
+      ...options,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+    });
+  } catch (error) {
+    const err = new Error(humanizeError(error, "连不上本地服务，请双击「启动获客雷达.bat」重新启动后台"));
+    err.network = true;
+    err.cause = error;
+    throw err;
+  }
   let data = null;
   try {
     data = await response.json();
@@ -78,7 +127,7 @@ async function api(path, options = {}) {
     data = null;
   }
   if (!response.ok) {
-    const err = new Error(data?.error || `请求失败（${response.status}）`);
+    const err = new Error(humanizeError(data?.error || "", `请求失败（${response.status}）`));
     err.status = response.status;
     err.data = data;
     throw err;
@@ -90,7 +139,12 @@ let toastTimer = null;
 function toast(message, tone = "normal") {
   const node = $("#toast");
   node.classList.remove("out");
-  node.textContent = message;
+  const rawText = String(message ?? "").trim();
+  const displayText =
+    tone === "error" || /Failed to fetch|Load failed|NetworkError|fetch failed|ECONNREFUSED|Unexpected token/i.test(rawText)
+      ? humanizeError(rawText, rawText || "操作失败，请稍后重试")
+      : rawText;
+  node.textContent = displayText;
   node.classList.toggle("error", tone === "error");
   node.classList.toggle("warn", tone === "warn");
   node.classList.remove("hidden");
@@ -193,7 +247,13 @@ let magpieAutoProbed = false;
 function openSettingsModal(panel = "basic") {
   const modal = $("#settingsModal");
   if (!modal) return;
-  fillSettings();
+  if (state.settings) fillSettings();
+  else {
+    renderBizFields();
+    loadState().then(() => {
+      if (state.settings && !modal.classList.contains("hidden")) fillSettings();
+    }).catch(() => {});
+  }
   modal.classList.remove("closing");
   modal.classList.remove("hidden");
   syncBodyModalLock();
@@ -943,6 +1003,8 @@ function bindBusiness() {
   $("#bizSplitBtn")?.addEventListener("click", splitBusiness);
   // 行业关键词改了，提示语跟着换例子
   $("#setIndustry")?.addEventListener("input", debounce(renderBizFields, 300));
+  // 首屏先渲染 6 栏骨架与示例提示，避免接口返回前打开设置出现空白
+  renderBizFields();
 }
 
 /* ---------------- 挑客户打分：勾 2–3 个模型一起打分 ---------------- */
@@ -1022,7 +1084,7 @@ function renderScoreModels(models = scoreUi.models) {
   }
   const list = $("#scoreModelList");
   if (!models.length) {
-    list.innerHTML = `<p class="sm-rule">先在上面接入 Magpie 或点「读取模型」，才能在这里勾模型。</p>`;
+    list.innerHTML = `<p class="sm-rule">先在上面填好 API 地址并点「读取模型」，才能在这里勾模型。</p>`;
   } else {
     const html = VENDOR_ORDER.filter((g) => byVendor.has(g))
       .map(
@@ -1429,7 +1491,8 @@ async function loadState() {
   window.onSettingsChanged?.();
   if (data.queueAuthAlert) handleSendAuthAlert(data.queueAuthAlert);
   else clearSendAuthWarnBar();
-  if (state.activeTab === "settings") fillSettings();
+  const settingsOpen = Boolean($("#settingsModal") && !$("#settingsModal").classList.contains("hidden"));
+  if (state.activeTab === "settings" || settingsOpen) fillSettings();
   if (state.activeTab === "home") renderHome();
 }
 
@@ -3534,15 +3597,15 @@ function renderAgentsOverview() {
   if (brainGrid) {
     brainGrid.innerHTML = mainBrains
       .map((b) => {
-        const connected = Boolean(b.loggedIn || (b.id === "magpie" && b.ready));
+        const connected = Boolean(b.loggedIn || b.ready);
         const dotCls = connected ? "ok" : "";
         const tag = b.active
           ? '<span class="ag-tag">正在用</span>'
           : connected
-            ? '<span class="ag-tag">已登录</span>'
+            ? `<span class="ag-tag">${b.authSupported ? "已登录" : "已就绪"}</span>`
             : b.recommended
               ? '<span class="ag-tag rec">推荐</span>'
-              : '<span class="ag-tag mute">未登录</span>';
+              : `<span class="ag-tag mute">${b.authSupported ? "未登录" : "未装"}</span>`;
 
         let btnHtml = "";
         if (b.id === "magpie") {
@@ -3551,12 +3614,18 @@ function renderAgentsOverview() {
             : `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测网关</button>`;
         } else if (connected) {
           btnHtml = `<button class="${b.active ? "ghost-btn" : "primary-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "已启用" : "切到这家"}</button>`;
-        } else {
+        } else if (b.authSupported) {
           btnHtml = `<button class="primary-btn small ag-btn" type="button" data-brain-login="${escapeHtml(b.id)}">${escapeHtml(b.loginMethod || "一键登录")}</button>`;
+        } else {
+          btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
         }
 
         const models = Array.isArray(b.models) ? b.models : [];
-        let footLeft = '<span class="login-foot-tip">登录后自动拉取内置模型，左下角随时切换</span>';
+        let footLeft = b.authSupported
+          ? '<span class="login-foot-tip">登录后自动拉取内置模型，左下角随时切换</span>'
+          : b.id === "ollama"
+            ? '<span class="login-foot-tip">运行 Ollama 拉取模型后点「刷新状态」即连</span>'
+            : '<span class="login-foot-tip">装好命令行并登录后点「刷新状态」即用</span>';
         if (connected && models.length) {
           const curModel = b.activeModel || (b.id === "magpie" ? state.settings?.apiModel : "") || models[0];
           const primaryModel = models.includes(curModel) ? curModel : models[0];
@@ -3567,8 +3636,10 @@ function renderAgentsOverview() {
               ? `<button type="button" class="model-pill model-more-btn" data-brain-more="${escapeHtml(b.id)}" aria-haspopup="listbox" aria-expanded="false">全部 ${models.length} 个<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4.6L6 7.6L9 4.6"/></svg></button>`
               : "";
           footLeft = curPill + moreBtn;
+        } else if (connected && !models.length) {
+          footLeft = '<span class="login-foot-tip">本机已就绪，点右侧按钮立即设为默认</span>';
         } else if (b.id === "magpie" && !b.ready) {
-          footLeft = '<span class="login-foot-tip">启动本机 Magpie 后点右侧「检测网关」即连</span>';
+          footLeft = '<span class="login-foot-tip">启动本机兼容网关后点右侧「检测网关」即连</span>';
         }
 
         return `<div class="login-card${connected ? " connected" : ""}" data-brain-card="${escapeHtml(b.id)}">
@@ -3600,7 +3671,9 @@ function renderAgentsOverview() {
             : '<span class="ag-tag mute">未装</span>';
         const btnHtml = b.ready
           ? `<button class="ghost-btn small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "正在使用" : "设为默认"}</button>`
-          : `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
+          : b.id === "magpie"
+            ? `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测网关</button>`
+            : `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
         return `<div class="ag-card${b.active ? " connected" : ""}" data-brain-card="${escapeHtml(b.id)}">
           <span class="ag-ico ${escapeHtml(b.icoClass || "ag")}" aria-hidden="true">${escapeHtml(b.ico || "AI")}</span>
           <div class="ag-info">
@@ -3859,7 +3932,7 @@ function syncAiFallbackSeg() {
   const desc = $("#aiFallbackDesc");
   if (desc) {
     const lockNames = {
-      api: "接口（Magpie / 自定义）",
+      api: "OpenAI 兼容接口（自定义 / 本地网关）",
       codebuddy: "腾讯 WorkBuddy",
       qwen: "通义千问 Qwen",
       kimi: "月之暗面 Kimi",
@@ -4715,11 +4788,15 @@ function bindEvents() {
       // 顶部分段页签：主色实心滑块滑过去；只换下方内容区，按方向横向滑入
       const instant = settingsNav.dataset.instant === "1";
       moveThumb(settingsNav, ".thumb", ".active", instant || prefersReducedMotion() || from === to);
-      // 窄屏页签横向滚动时，把选中项滚进可见区
+      // 窄屏页签横向滚动或宽屏左侧栏竖向滚动时，把选中项滚进可见区
       const navBox = settingsNav.getBoundingClientRect();
       const itemBox = item.getBoundingClientRect();
-      if (itemBox.right > navBox.right || itemBox.left < navBox.left) {
-        settingsNav.scrollTo({ left: item.offsetLeft - (settingsNav.clientWidth - item.offsetWidth) / 2, behavior: instant ? "auto" : "smooth" });
+      if (window.innerWidth <= 720) {
+        if (itemBox.right > navBox.right || itemBox.left < navBox.left) {
+          settingsNav.scrollTo({ left: item.offsetLeft - (settingsNav.clientWidth - item.offsetWidth) / 2, behavior: instant ? "auto" : "smooth" });
+        }
+      } else if (itemBox.bottom > navBox.bottom || itemBox.top < navBox.top) {
+        settingsNav.scrollTo({ top: item.offsetTop - (settingsNav.clientHeight - item.offsetHeight) / 2, behavior: instant ? "auto" : "smooth" });
       }
       $$(".settings-panel").forEach((panelItem) => {
         const on = panelItem.dataset.panel === panel;
@@ -4731,7 +4808,7 @@ function bindEvents() {
       if (panelsBox) panelsBox.scrollTop = 0;
       if (panel === "platform") showQrIdle();
       else stopAllQr();
-      if (panel === "ai") loadAgentsOverview();
+      if (panel === "ai" || panel === "ai-api" || panel === "ai-mcp") loadAgentsOverview();
       if (panel === "look") setTimeout(() => window.RadarAppearance?.syncThumbs(true), 40);
     });
   }
@@ -5280,7 +5357,7 @@ async function boot() {
     switchTab(valid.includes(initial) ? initial : "home");
     refreshAllThumbs();
   } catch (error) {
-    toast(`连不上本地服务：${error.message}`, "error");
+    toast(humanizeError(error, "连不上本地服务，请双击「启动获客雷达.bat」重新启动后台"), "error");
   }
 }
 

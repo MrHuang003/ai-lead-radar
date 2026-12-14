@@ -362,7 +362,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 按当前代码所在目录生成路径，别人克隆后生成的是他们自己的路径。默认命令用 `node`，另给 `jsonFullPath`（node 完整路径）兜底。
 - `deployPrompt`：给新电脑的一段话，克隆 `package.json` 里 `repository` 的地址、`npm install`、接 MCP、调 `radar_get_status` 确认。fork 后自动换成 fork 的地址。
 
-- `GET /api/agents/overview`（2026-12-14 升级为 4 主卡 + 折叠高级分组）：扫描本机 6 大 MCP 客户端安装与接入态；模型接入分为 `group: "main"` 4 主卡（腾讯 WorkBuddy / 通义千问 Qwen / 月之暗面 Kimi / Magpie 本机网关）与 `group: "advanced"` 折叠高级项（Codex / Claude Code / Ollama），并携带各通道可用内置模型列表。
+- `GET /api/agents/overview`（2026-12-14 升级为 6 主卡 + 折叠高级分组 + 9 大 MCP 客户端）：扫描本机 9 大 MCP 客户端安装与接入态（WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity）；模型接入分为 `group: "main"` 6 主卡（腾讯 WorkBuddy / 通义千问 Qwen / 月之暗面 Kimi / Ollama 本地免费模型 / Claude Code / Codex）与 `group: "advanced"` 折叠高级项（本机 OpenAI 兼容网关），并携带各通道可用内置模型列表。
 - `POST /api/agents/login/start`、`GET /api/agents/login/status?provider=`、`POST /api/agents/login/cancel`（2026-12-14）：支持 `codebuddy`（腾讯 WorkBuddy）、`qwen`、`kimi` 三通道后台静默无黑框准备官方组件并拉起官方网页授权/微信扫码登录，实时轮询登录进度与凭据落盘状态。
 - `POST /api/agents/mcp/connect`（2026-12-13）：`{ clientId }` 自动备份原配置文件（`.bak-时间戳`）后，原子合并写入对应 JSON（`mcpServers["ai-lead-radar"]`）或 Codex TOML（`[mcp_servers.ai_lead_radar]`），不覆盖其他已有服务。
 - MCP Server 新增 2 个零 Key 挑客闭环工具（总数升至 9 个）：`radar_fetch_pending_comments`（黑名单预过滤后拉待筛评论与业务设定交由外部智能体自判）和 `radar_save_scored_leads`（按 `commentId` 精准回填作品/作者信息并将客户与草稿写入「待你确认」，同步标记已阅评论 `scored`）。
@@ -402,7 +402,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 ### 5.6 AI 助手流式对话（`POST /api/chat/stream`，2026-12-12）
 
-- 路线 B：工作台后台直接调 OpenAI 兼容 `/chat/completions`（`stream: true`，默认本机 Magpie `127.0.0.1:3425/v1`），不经过 Codex。实现在 `src/engine/chat-stream.mjs`。
+- 流式对话架构：工作台后台直接调 OpenAI 兼容 `/chat/completions`（`stream: true`），不经过外层 CLI 壳。实现在 `src/engine/chat-stream.mjs`。
 - 请求体 `{ message, history?: [{ role: user|ai, text }], attachments?: [...], mode?: "chat", model? }`。`history` 只取最后 8 条；`mode: "chat"` 时不返回动作（前端已不再传）。`attachments` 最多 6 个：`{ name, kind: "csv"|"text", text, rows }`（text 只取前 6000 字写进提示词）或 `{ name, kind: "image", dataUrl }`（png/jpeg/webp/gif 的 base64，最多 3 张、每张 < 3 MB）。有图片时用多段内容（text + image_url）发给接口，失败就去掉图片再试一次，`done.note` 会说明。
 - 返回 SSE：`event: provider`（`{ provider }`）→ 多个 `event: delta`（`{ text }`）→ `event: done`（`{ provider, reply, actions[], stopped, note }`）；出错发 `event: error`（`{ message }`）。前端断开连接即中止上游请求。
 - 模型回复格式：先写给用户看的话，需要操作时最后单独一行 `<<<ACTIONS>>>` 后跟 JSON 数组。标记后的内容不发给前端。兼容旧的 `{"reply","actions"}` 整段 JSON。
@@ -422,18 +422,18 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - `POST /api/trash/restore`：body `{ undo }`，把这次删掉的作品和评论原样插回。撤销凭证只存在内存里，10 分钟后失效，重启服务也会失效。
 - 前端（2026-12-12 方案 A）：评论池每页 50 条、作品库每页 50 个（走 `/api/works?limit=&offset=`）、客户库每页 20 个（接口仍一次返回全部，前端分页，「今天先发」按全部客户算）。三处工具条都吸在顶栏下面，右边放「1–50 / 513 ‹ ›」，表格底下另有完整页码；勾选后工具条原地变成「已选 N · 全选这一页 · 删除」，每行右边悬停出小垃圾桶删单条。
 
-### 5.8 苹果 1:1 外观体系、统一收展动效与设置页重排（2026-12-13）
+### 5.8 苹果极简外观体系、统一收展动效与设置页重排（2026-12-13）
 
-- **独立外观引擎（`public/appearance.js`）**：按《苹果极简风 UI 与交互动效 1 比 1 复刻规范》落地，全部偏好写入 `localStorage["aiLeadAppearance"]`（同时缓存解析后的 CSS 变量，由 `index.html` `<head>` 内联脚本在首屏绘制前同步注入，彻底防闪白），并保持 `localStorage["aiLeadTheme"]` 向后兼容：
+- **独立外观引擎（`public/appearance.js`）**：全部偏好写入 `localStorage["aiLeadAppearance"]`（同时缓存解析后的 CSS 变量，由 `index.html` `<head>` 内联脚本在首屏绘制前同步注入，彻底防闪白），并保持 `localStorage["aiLeadTheme"]` 向后兼容：
   - **18 套主题**：6 套浅色（`cloud` / `green` / `paper` / `iris` / `sea` / `teal`）× 3 档护眼亮度（`standard` / `soft` / `eye` 默认）＋ 12 套暗夜莫兰迪（`deep` / `soft` × 6 种低饱和哑光点缀）；切换走 `document.startViewTransition` 520ms 圆形扩散。
   - **4 档 macOS 毛玻璃材质**：`solid` / `soft` / `standard`（默认）/ `vivid`，联动三色主题径向光斑（`.glow`）与顶部镜面高光细边。
   - **7 档焦点胶囊微动效**（`none` / `rim` 默认 / `pulse` / `sheen` / `edge` / `aurora` / `breath`）与 **5 档全站字体大小**（`compact 92%` ～ `xlarge 118%`，仅作用于内容层，不缩放 `100vh` 外壳）。
 - **右侧 AI 栏统一 320ms 收展动画**：废除 `display: none` 硬切；宽屏（`>= 1281px`）始终维持三栏网格，在 `.app` 上定义 `--chat-slot-w: calc(var(--chat-w, 350px) + 10px)`（收起态 `0px`），避免挂在 `:root` 导致拖宽后的 `--chat-w` 失效；展开静息态内部容器 `min-width: 0; width: 100%` 防 `zoom` 与拖宽裁切发送键，仅在 `.ai-moving` / `.ai-collapsed` 320ms 过渡期按 `calc(var(--chat-w) / var(--ui-zoom))` 锁宽并暂关毛玻璃保 60fps；半屏/窄屏（`<= 1280px`）采用与左侧抽屉镜像的 `translate3d` 抽屉滑入滑出；中缝抓手支持双击还原 `350px`。
-- **设置页重组**：新增「界面外观」专页（并接入 `Ctrl+K` Spotlight）；「AI 与模型」固定为 **「① AI 模型接入（本工作台对话、挑客、写稿）」在上（含高级 API 与多模型打分）**、**「② MCP 接入（让外部智能体调用本工作台）」在下（直白标明 MCP，含复制 MCP 指令、一键写 MCP 与手工 JSON/TOML/CLI 折叠区）**；切换设置页签自动将 `.settings-panels.scrollTop` 归零。
+- **设置页重组（2026-12-14 升级为 macOS 左侧分组导航）**：新增「界面外观」专页（并接入 `Ctrl+K` Spotlight）；左侧主导航「账号与设置」固定到底部左下角；设置弹窗桌面端改为 176px 左侧分组导航（业务与触达 / AI 与互联 / 偏好与帮助），窄屏（`<= 720px`）自动退回顶部横向分段胶囊条；将原「AI 与模型」拆分为 3 个免折叠独立专页：**「免密钥 AI」（`data-panel="ai"`，6 主卡）**、**「API 与打分」（`data-panel="ai-api"`，本机网关＋自定义 API＋多模型打分）**、**「MCP 接入」（`data-panel="ai-mcp"`，一键复制指令＋9 客户端一键写配置）**，各专页配 3 步大白话说明卡；切换设置页签自动将 `.settings-panels.scrollTop` 归零。
 
 ## 六、AI 分片并发筛选流水线规范
 
-- AI 链路顺序（2026-12-12）：`aiMode=auto` 且填了 `apiBase` 时，挑客户（`runAi`）、拆爆款仿写（`src/engine/viral.mjs`）、对话（`runChat`）都先走接口（默认本机 Magpie，用 `apiModel`），不通再按 codex → claude（→ rules）退；没填 `apiBase` 仍先试命令行。
+- AI 链路顺序（2026-12-12）：`aiMode=auto` 且填了 `apiBase` 时，挑客户（`runAi`）、拆爆款仿写（`src/engine/viral.mjs`）、对话（`runChat`）都先走 OpenAI 兼容接口（用 `apiModel`），不通再按已登录免 Key 渠道与命令行（codebuddy / qwen / kimi / codex / claude / ollama → rules）依次降级；没填 `apiBase` 优先走免 Key 渠道。
 - 多模型打分（2026-12-12）：设置 `scoreModels`（字符串数组，最多 3 个，保存时校验）。走接口（`aiMode=api` 或 auto 且有 `apiBase`）且选了 2–3 个时，每片评论同时发给这几个模型（`aiMode: "api"`、`apiModel` 换成各自模型）。合并规则 `mergeVotes`：在判成了的模型里过半数给到 55 分以上才算客户；分数取这些模型给分的平均；理由和私信稿用给分最高的那个；每个模型的分写进 `leads.ai_provider`（如 `DeepSeek-V4-Pro-max 没选 · kimi-k3-max 62 · Doubao-Seed-2.1-Pro 62`）。全部模型都失败时退回单模型链路。选了多个模型时分片并发降为 2。 设置页「AI 与模型」有「挑客户打分」块：开关「只用上面一个 / 几个一起打分」，按厂商分组的勾选清单（最多 3 个），关掉时存空列表，上次勾选记在浏览器 localStorage.aiScoreModelsLast。
 - 综合分（2026-12-12，方案乙，替换上面的「过半数 + 平均」）：多模型时 `mergeVotes` 算 综合分 = 说是客户（≥ 55）的模型平均分 × 一致系数 × 新鲜系数，`≥ COMPOSITE_MIN`（50）才进客户库，`leads.score` 存综合分。一致系数 `agreeFactor`：判成的模型全说是 1，过半数 0.85，只有一个 0.6；新鲜系数 `freshFactor(commented_at)`：7 天内 1，30 天内 0.9，更早 0.75，没有时间不扣。`ai_provider` 写成 `综合 57 = 平均 68 × 一致 0.85 × 新鲜 1 · 模型A 71 · 模型B 64 · 模型C 没选`。单模型仍按原始分 ≥ 55。
 - 客户排序：`listLeads` 改为 `ORDER BY score DESC, created_at DESC`（分高的在前）。客户库前端按今天剩余额度（每个已登录、没被限流的号：抖音算私信、小红书算回复评论，`limit - used` 相加）给最前面的「待联系」客户标「今天先发」，只是标记，不自动发送。
@@ -450,7 +450,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
    - 默认并发度 `2`（OpenAI 兼容 API 可调至 `3–5`，本机 `codex`/`claude` CLI 保持 `1–2`）。
    - 每完成一个分片立刻写入 `leads` 表并更新该片评论为 `scored`；若中途报错或用户暂停，下次重跑只处理剩余 `pending` 分片。
 4. **Provider 兜底顺序**：
-   - `aiMode=auto` 且已填 `apiBase` 时先走 OpenAI 兼容接口（如本机 Magpie），不通再降级 `codex` CLI → `claude` CLI → 本地关键词规则；未填 `apiBase` 时先试 `codex` → `claude` → 规则。支持在设置页锁定单一模式。
+   - `aiMode=auto` 且已填 `apiBase` 时先走 OpenAI 兼容接口，不通再降级免 Key CLI 通道 → 本机 Ollama → 本地关键词规则；未填 `apiBase` 时优先走免 Key 渠道。支持在设置页锁定单一模式。
 
 ---
 

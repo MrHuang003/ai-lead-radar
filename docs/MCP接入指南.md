@@ -1,4 +1,4 @@
-# MCP 接入指南（Claude Code / Codex / Cursor / WorkBuddy / Antigravity）
+# MCP 接入指南（WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity）
 
 本项目内置零依赖标准 stdio MCP Server（`src/mcp/server.mjs`），兼容换行 JSON-RPC 与 `Content-Length` 两种帧格式。
 
@@ -26,7 +26,7 @@ npm install
 
 ## 1. 两种一键 MCP 接法
 
-- **方法 A（复制 MCP 指令，适配任意智能体）**：打开工作台「账号与设置 → AI 与模型」，往下找到「② MCP 接入」，点击「复制 MCP 接入指令」，粘给 WorkBuddy / Codex / Antigravity / Trae / Claude Code / Cursor 任意一个发出去，它会自动备份配置、写入 MCP 服务并自检。
+- **方法 A（复制 MCP 指令，适配任意智能体）**：打开工作台「账号与设置 → AI 与模型」，往下找到「② MCP 接入」，点击「复制 MCP 接入指令」，粘给 WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity 任意一个发出去，它会自动备份配置、写入 MCP 服务并自检。
 - **方法 B（一键写 MCP 配置）**：在「② MCP 接入」下方直接点对应客户端卡片的「一键写 MCP」（写入前自动备份原配置文件，绝不覆盖已有其他 MCP 服务）。WorkBuddy / Trae 写入后重启一次即可（WorkBuddy 需在左侧「连接器」点一次信任）。
 - **新电脑还没装**：展开「② MCP 接入」底部「高级：手动复制 MCP 配置（JSON / TOML / CLI）与新电脑部署」，点「新电脑从 GitHub 部署」粘给新电脑上的 AI 即可。
 
@@ -57,9 +57,9 @@ args = ["<克隆目录>/src/mcp/server.mjs"]
 
 ---
 
-## 4. Cursor / WorkBuddy / Antigravity / Claude Desktop（标准 JSON）
+## 4. Cursor / Claude Desktop / Windsurf / Gemini CLI / WorkBuddy / Trae / Antigravity（标准 JSON）
 
-在客户端的 MCP 配置文件（如 `.cursor/mcp.json`、WorkBuddy MCP 设置、Antigravity `mcp_config.json`）的 `mcpServers` 里加入：
+在客户端的 MCP 配置文件（如 `.cursor/mcp.json`、Claude Desktop `claude_desktop_config.json`、Windsurf `~/.codeium/windsurf/mcp_config.json`、Gemini CLI `~/.gemini/settings.json`、WorkBuddy MCP 设置、Antigravity `mcp_config.json`）的 `mcpServers` 里加入：
 
 ```json
 {

@@ -85,8 +85,37 @@ import {
   getAccountLoginStatus,
   cancelAccountLogin,
 } from "./src/engine/agent-connect.mjs";
+import { humanizeError } from "./src/engine/error-text.mjs";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const serverLogPath = path.join(root, "data", "server.log");
+
+/** 将后台启动、未捕获异常等写入 data/server.log，超过 2MB 自动截断防无限膨胀 */
+function appendServerLog(level, message) {
+  try {
+    fs.mkdirSync(path.dirname(serverLogPath), { recursive: true });
+    if (fs.existsSync(serverLogPath) && fs.statSync(serverLogPath).size > 2 * 1024 * 1024) {
+      const buf = fs.readFileSync(serverLogPath);
+      fs.writeFileSync(serverLogPath, buf.subarray(Math.max(0, buf.length - 512 * 1024)));
+    }
+    const line = `[${new Date().toISOString()}] [${level}] ${String(message || "").trim()}\n`;
+    fs.appendFileSync(serverLogPath, line, "utf8");
+  } catch {
+    /* 写日志失败不影响主进程 */
+  }
+}
+
+process.on("uncaughtException", (err) => {
+  const detail = err?.stack || err?.message || String(err);
+  appendServerLog("ERROR", `未捕获异常（已拦截保活）：${detail}`);
+  console.error("[未捕获异常]", detail);
+});
+
+process.on("unhandledRejection", (reason) => {
+  const detail = reason?.stack || reason?.message || String(reason);
+  appendServerLog("WARN", `未处理异步异常（已拦截保活）：${detail}`);
+  console.error("[未处理异步异常]", detail);
+});
 const app = express();
 const PORT = Number(process.env.PORT || 4173);
 const jobs = new Map();
@@ -191,6 +220,19 @@ app.use("/api", (req, res, next) => {
       }
     }
   }
+  // 统一把接口返回里的英文底层报错转成中文，避免前端弹出英文系统异常
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      if (typeof body.error === "string" && body.error.trim()) {
+        body = { ...body, error: humanizeError(body.error, { context: "server" }) };
+      }
+      if (body.ok === false && typeof body.message === "string" && body.message.trim()) {
+        body = { ...body, message: humanizeError(body.message, { context: "server" }) };
+      }
+    }
+    return origJson(body);
+  };
   next();
 });
 app.use(express.json({ limit: "10mb" }));
@@ -1353,7 +1395,7 @@ app.post("/api/chat/stream", async (req, res) => {
       note: result.error || result.note || "",
     });
   } catch (error) {
-    send("error", { message: error.message });
+    send("error", { message: humanizeError(error, { context: "server" }) });
   } finally {
     res.end();
   }
@@ -1378,6 +1420,19 @@ app.use((req, res, next) => {
   if (req.method === "GET" && !req.path.startsWith("/api")) {
     return res.sendFile(path.join(root, "public", "index.html"));
   }
+  // 统一把接口返回里的英文底层报错转成中文，避免前端弹出英文系统异常
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    if (body && typeof body === "object" && !Array.isArray(body)) {
+      if (typeof body.error === "string" && body.error.trim()) {
+        body = { ...body, error: humanizeError(body.error, { context: "server" }) };
+      }
+      if (body.ok === false && typeof body.message === "string" && body.message.trim()) {
+        body = { ...body, message: humanizeError(body.message, { context: "server" }) };
+      }
+    }
+    return origJson(body);
+  };
   next();
 });
 
@@ -1385,16 +1440,30 @@ app.use((req, res, next) => {
 app.use((err, req, res, _next) => {
   if (res.headersSent) return;
   const status = err?.status || err?.statusCode || (err?.type === "entity.parse.failed" ? 400 : 500);
-  const message = err?.type === "entity.parse.failed" ? "请求体 JSON 格式有误。" : err?.message || "服务内部错误";
+  const message =
+    err?.type === "entity.parse.failed"
+      ? "请求体 JSON 格式有误。"
+      : humanizeError(err, { context: "server", fallback: "服务内部错误" });
   if (req.path.startsWith("/api")) {
     return res.status(status).json({ error: message });
   }
   res.status(status).send(message);
 });
 
-app.listen(PORT, "127.0.0.1", () => {
+const httpServer = app.listen(PORT, "127.0.0.1", () => {
   const url = `http://127.0.0.1:${PORT}`;
   setMeta("lastStartAt", new Date().toISOString());
   monitorScheduler.start(60_000);
+  appendServerLog("INFO", `AI 获客面板已启动（PID ${process.pid}）：${url}`);
   console.log(`AI 获客面板已启动：${url}`);
+});
+
+httpServer.on("error", (err) => {
+  const msg =
+    err?.code === "EADDRINUSE"
+      ? `端口 ${PORT} 已被其他程序占用，工作台启动失败。`
+      : `工作台监听失败：${humanizeError(err, { context: "server" })}`;
+  appendServerLog("ERROR", `${msg} (${err?.message || ""})`);
+  console.error(msg);
+  process.exit(1);
 });

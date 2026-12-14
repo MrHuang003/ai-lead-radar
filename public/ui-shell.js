@@ -1,5 +1,5 @@
 /* ============================================================
-   整站外壳交互（按《苹果极简风 UI 与交互动效 1 比 1 复刻规范》）
+   整站外壳交互（苹果极简风侧栏、抽屉、全局搜索与液态反馈）
    侧栏收展 / 窄屏抽屉 / AI 栏拖宽 / Ctrl+K 搜索 / 磨砂提示 /
    耗时按钮的液态进度与完成闪绿 / AI 输入框自动长高
    依赖 app.js 里的全局函数：switchTab、openSettingsModal、moveThumb、refreshAllThumbs
@@ -111,7 +111,9 @@
     ["导出线索 CSV", "操作", () => { switchTab("leads"); later(() => clickIf("#exportLeadsBtn")); }],
     ["新增评论监控", "操作", () => { switchTab("monitor"); later(() => q("#monTarget")?.focus()); }],
     ["发送规则", "设置", () => openSettingsModal("send")],
-    ["AI 与模型", "设置", () => openSettingsModal("ai")],
+    ["免密钥 AI（扫码/本地）", "设置", () => openSettingsModal("ai")],
+    ["API 密钥与多模型打分", "设置", () => openSettingsModal("ai-api")],
+    ["MCP 外部 AI 接入", "设置", () => openSettingsModal("ai-mcp")],
     ["界面外观", "设置", () => openSettingsModal("look")],
     ["切换深浅色", "操作", () => q("#themeToggle")?.click()],
     ["刷新数据", "操作", () => q("#refreshBtn")?.click()],

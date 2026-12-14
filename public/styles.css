@@ -2295,7 +2295,7 @@ html.theme-dark .seg button.on { background: var(--inner); }
 
 /* ============================================================
    整站重设计层（2026-12-12）
-   按《苹果极简风 UI 与交互动效 1 比 1 复刻规范》统一：
+   苹果极简风整站重设计层：
    三栏悬浮骨架、85% 灰 + 10% 主色 + 5% 信号色、iMessage 对话栏、
    7 类交互动效。放在最后，覆盖前面各轮叠加的旧规则。
    ============================================================ */
@@ -3726,7 +3726,7 @@ html.theme-dark .pl-ico.dy { background: #3a3a3c; }
 .lead-score.hi b { color: var(--accent); }
 .lead-video { order: 10; }
 
-/* ---------- AI 与模型：Magpie 状态卡 + 模式说明卡 ---------- */
+/* ---------- AI 与模型：本地网关状态卡 + 模式说明卡 ---------- */
 .ai-gw {
   display: flex;
   align-items: flex-start;
@@ -4083,7 +4083,7 @@ html.theme-dark .vd.km { background: #48484a; }
 .st-group > button.warn i { --dot: var(--warn); }
 
 /* ============================================================
-   第十轮：AI 对话框（去掉三档；输入框照金的AI助理：上面打字，下面左 +、右发送 / 打断）
+   第十轮：AI 对话框（上面打字，下面左 +、右发送 / 打断）
    ============================================================ */
 .ai-head { display: grid; grid-template-columns: 72px minmax(0, 1fr) 72px; align-items: center; position: relative; z-index: 20; overflow: visible; }
 .ai-head #aiCollapseBtn { justify-self: start; }
@@ -4386,7 +4386,7 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 .modal-settings .field-step > label:first-child { flex-basis: 0; }
 @media (max-width: 720px) { .modal-settings .field-step { flex-direction: row !important; align-items: center !important; } }
 
-/* AI 助手收起/展开：改由文件末尾「苹果 1:1 复刻」区块统一 320ms 动画，不再用 display:none 硬切 */
+/* AI 助手收起/展开：改由文件末尾动画区块统一 320ms 过渡，不再用 display:none 硬切 */
 .app.ai-collapsed .topbar { margin-right: 0 !important; }
 .ai-open-btn { display: none; flex: none; align-items: center; gap: 4px; height: 32px; padding: 0 12px 0 9px; margin-left: 4px; border: 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--accent) 11%, transparent); color: var(--accent); font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; transition: background-color .16s ease, transform .28s var(--ease-spring); }
 .ai-open-btn:hover { background: color-mix(in srgb, var(--accent) 17%, transparent); }
@@ -4623,14 +4623,17 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 .ag-ico.ag { background: #4f46e5; }
 .ag-ico.tr { background: #0ea5a4; }
 .ag-ico.cc { background: #d97757; }
+.ag-ico.cd { background: #c96442; }
 .ag-ico.cu { background: #475569; }
+.ag-ico.ws { background: #0f766e; }
+.ag-ico.gm { background: linear-gradient(135deg, #2563eb, #7c3aed); }
 .ag-ico.cb, .ag-ico.wx { background: #07c160; }
 .ag-ico.qw { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
 .ag-ico.km { background: #111827; }
 .ag-ico.mp { background: linear-gradient(135deg, #4f46e5, #2563eb); }
 .ag-ico.ol { background: #334155; }
 
-/* 2×2 四主卡扫码登录网格（WorkBuddy / 通义千问 / Kimi / Magpie） */
+/* 2×3 六主卡免密钥 AI 接入网格（WorkBuddy / 通义千问 / Kimi / Ollama / Claude Code / Codex） */
 .login-grid-4 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4841,7 +4844,7 @@ html.theme-dark .undo-toast button { color: var(--accent); }
 }
 
 /* ============================================================
-   苹果 1:1 复刻升级（方案 A）：
+   苹果极简外观体系升级：
    1) 右侧 AI 助手收展动画与左侧边栏 320ms 统一
    2) 18 套主题动态三色光斑 + 4 档 macOS 毛玻璃材质
    3) 7 档焦点胶囊微动效 + 5 档全站字号缩放
@@ -5170,7 +5173,7 @@ textarea::-webkit-resizer { display: none; }
 body.win-inactive .brand-mark,
 body.win-inactive .nav > .thumb { filter: saturate(.45); transition: filter .25s ease; }
 
-/* ---------- 4. 7 档焦点胶囊微动效（1:1 复刻规范 5.3 节） ---------- */
+/* ---------- 4. 7 档焦点胶囊微动效 ---------- */
 @property --cap-rim-angle { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
 @keyframes capRimSpin { to { --cap-rim-angle: 360deg; } }
 @keyframes capIslandPulse { 0% { transform: scale(1); opacity: .82; } 75%, 100% { transform: scale(1.06, 1.18); opacity: 0; } }
@@ -5345,4 +5348,209 @@ html[data-font-size] .settings-panels { zoom: var(--ui-zoom); }
   .settings-nav > .thumb::before, .settings-nav > .thumb::after {
     animation: none !important;
   }
+}
+
+/* ============================================================
+   方案 C：设置弹窗升级为 macOS 左侧分组导航 + 三步大白话说明卡
+   ============================================================ */
+.modal-settings { z-index: 80; }
+.acct-qr-modal { z-index: 90; }
+.modal-settings .settings-modal-card {
+  width: min(890px, calc(100vw - 32px));
+  height: min(660px, 88dvh);
+}
+.modal-settings .settings-layout {
+  grid-template-columns: 188px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  border-top: .5px solid var(--m-line);
+}
+.modal-settings .settings-nav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-self: stretch;
+  gap: 2px;
+  width: 188px;
+  max-width: 188px;
+  height: 100%;
+  margin: 0;
+  padding: 12px 10px 16px;
+  border-radius: 0;
+  border-right: .5px solid var(--m-line);
+  background: color-mix(in srgb, var(--t1) 3.5%, transparent);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.settings-nav-sep {
+  height: .5px;
+  margin: 8px 10px;
+  background: var(--m-line);
+  flex: none;
+}
+.modal-settings .settings-nav-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.modal-settings .settings-nav-item:hover {
+  background: color-mix(in srgb, var(--t1) 5%, transparent) !important;
+}
+.modal-settings .settings-nav-item.active {
+  background: transparent !important;
+  color: #fff;
+  font-weight: 600;
+}
+.snav-ico {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28);
+  transition: background-color .16s ease, box-shadow .16s ease;
+}
+.snav-blue { background: #0071e3; }
+.snav-red { background: #e5484d; }
+.snav-amber { background: #f59e0b; }
+.snav-green { background: #10b981; }
+.snav-violet { background: #7c3aed; }
+.snav-indigo { background: #2563eb; }
+.snav-teal { background: #0f766e; }
+.snav-pink { background: #ec4899; }
+.snav-slate { background: #64748b; }
+.modal-settings .settings-nav-item.active .snav-ico {
+  background: rgba(255, 255, 255, .24);
+  box-shadow: none;
+}
+.modal-settings .settings-nav .thumb {
+  border-radius: 10px;
+}
+.modal-settings .settings-panels {
+  padding: 6px 22px 24px;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* 三步大白话说明卡（适配 18 套浅/暗色主题） */
+.ai-step-box {
+  margin: 10px 0 12px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--good) 7%, var(--card));
+  border-left: 3px solid var(--good);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--good) 24%, var(--m-line));
+}
+.ai-step-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.ai-step-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.ai-step-item {
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  border: .5px solid var(--m-line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--t2);
+}
+.ai-step-item > b:first-child {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--good);
+  margin-bottom: 3px;
+}
+.ai-step-item strong { color: var(--ink); font-weight: 600; }
+.ai-step-item code {
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--t1) 7%, transparent);
+}
+
+/* 窄屏自动退回顶部横向分段胶囊条，保证 430px 零横向溢出 */
+@media (max-width: 720px) {
+  .modal-settings .settings-modal-card {
+    width: 100%;
+    height: min(88dvh, 760px);
+  }
+  .modal-settings .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    border-top: 0;
+  }
+  .modal-settings .settings-nav {
+    flex-direction: row;
+    align-items: center;
+    justify-self: start;
+    width: auto;
+    max-width: calc(100% - 28px);
+    height: auto;
+    margin: 10px 14px 4px;
+    padding: 3px;
+    border-right: 0;
+    border-radius: var(--r-pill);
+    background: color-mix(in srgb, var(--t1) 7%, transparent);
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+  .settings-nav-sep { display: none; }
+  .modal-settings .settings-nav-item {
+    width: auto;
+    gap: 6px;
+    text-align: center;
+    padding: 5px 11px 5px 7px;
+    border-radius: var(--r-pill);
+    font-size: 12.5px;
+  }
+  .snav-ico { width: 18px; height: 18px; border-radius: 5px; }
+  .snav-ico svg { width: 11px; height: 11px; }
+  .modal-settings .settings-nav .thumb { border-radius: var(--r-pill); }
+  .modal-settings .settings-panels { padding: 4px 14px 18px; }
+  .ai-step-grid { grid-template-columns: 1fr; }
+}
+
+/* 左侧栏底部固定「账号与设置」入口（类似 macOS / ChatGPT 左下角设置位） */
+.side-settings-foot {
+  margin: auto 0 0;
+  padding: 8px 0 2px;
+  border-top: .5px solid var(--m-line);
+  border-radius: 0;
+  flex: none;
+}
+.side-settings-foot:hover { background: transparent; }
+.side-settings-btn {
+  width: 100%;
+  border-radius: var(--r-ctrl);
+}
+.side-settings-btn:hover {
+  background: color-mix(in srgb, var(--t1) 6%, transparent);
+  color: var(--ink);
+}
+.app.side-mini .side-settings-foot {
+  margin: auto 0 0;
+  padding: 8px 0 2px;
+}
+.app.side-mini .side-settings-btn {
+  justify-content: center;
+  padding: 10px 0;
 }

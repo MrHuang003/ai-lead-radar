@@ -11,6 +11,7 @@ import { isValidXhsExePath } from "../lib/qr-login.mjs";
 import { runCliSafe } from "../lib/exec-safe.mjs";
 import { extractJson } from "../lib/ai.mjs";
 import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt, detectLocalBrains, getAccountLoginStatus } from "../src/engine/agent-connect.mjs";
+import { humanizeError } from "../src/engine/error-text.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -318,12 +319,12 @@ test("MCP server exposes 9 tools and completes zero-key fetch_pending -> save_sc
   }
 });
 
-test("detectLocalBrains groups 4 main cards (WorkBuddy/Qwen/Kimi/Magpie) and 3 advanced cards", async () => {
+test("detectLocalBrains groups 6 main cards and moves local gateway to advanced; 9 MCP clients supported", async () => {
   const brains = await detectLocalBrains({ aiMode: "auto", apiBase: "http://127.0.0.1:3425/v1" });
   const mainIds = brains.filter((b) => b.group === "main").map((b) => b.id);
   const advIds = brains.filter((b) => b.group === "advanced").map((b) => b.id);
-  assert.deepEqual(mainIds, ["codebuddy", "qwen", "kimi", "magpie"]);
-  assert.deepEqual(advIds, ["codex", "claude", "ollama"]);
+  assert.deepEqual(mainIds, ["codebuddy", "qwen", "kimi", "ollama", "claude", "codex"]);
+  assert.deepEqual(advIds, ["magpie"]);
   const wb = brains.find((b) => b.id === "codebuddy");
   assert.equal(wb.recommended, true);
   assert.equal(wb.authSupported, true);
@@ -331,4 +332,15 @@ test("detectLocalBrains groups 4 main cards (WorkBuddy/Qwen/Kimi/Magpie) and 3 a
   const st = getAccountLoginStatus("codebuddy");
   assert.equal(st.ok, true);
   assert.equal(st.provider, "codebuddy");
+});
+
+test("humanizeError translates browser/Node English errors into Chinese without leaving raw English", () => {
+  assert.equal(humanizeError(new TypeError("Failed to fetch"), { context: "client" }), "连不上本地服务，请双击「启动获客雷达.bat」重新启动后台");
+  assert.equal(humanizeError("刷新失败：Failed to fetch", { context: "client" }), "刷新失败：连不上本地服务，请检查获客雷达后台是否已启动");
+  assert.equal(humanizeError("连不上本地服务：Failed to fetch", { context: "client" }), "连不上本地服务，请检查获客雷达后台是否已启动");
+  assert.match(humanizeError(new Error("fetch failed"), { context: "server" }), /网络连接失败/);
+  assert.match(humanizeError(Object.assign(new Error("connect failed"), { code: "ECONNREFUSED" }), { context: "server" }), /连接被拒绝/);
+  assert.match(humanizeError("Unexpected token '<' in JSON", { context: "server" }), /返回数据格式有误/);
+  assert.match(humanizeError("SQLITE_BUSY: database is locked", { context: "server" }), /数据库正忙/);
+  assert.equal(humanizeError("监控任务不存在", { context: "server" }), "监控任务不存在");
 });

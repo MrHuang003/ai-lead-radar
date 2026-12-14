@@ -60,9 +60,10 @@
           <button class="nav-item" data-tab="monitor"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>评论监控</span></button>
           <div class="nav-group-label">内容</div>
           <button class="nav-item" data-tab="viral"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/></svg><span>爆款与话术</span></button>
-          <div class="nav-group-label">设置</div>
-          <button class="nav-item" data-tab="settings"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 13a7 7 0 0 0 0-2l2-1-2-4-2 1a7 7 0 0 0-2-1l-.3-2h-5L9 6a7 7 0 0 0-2 1L5 6l-2 4 2 1a7 7 0 0 0 0 2l-2 1 2 4 2-1a7 7 0 0 0 2 1l.7 2h5L15 18a7 7 0 0 0 2-1l2 1 2-4z"/></svg><span>账号与设置</span></button>
         </nav>
+        <div class="side-foot side-settings-foot">
+          <button class="nav-item side-settings-btn" data-tab="settings" title="账号与设置"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19 13a7 7 0 0 0 0-2l2-1-2-4-2 1a7 7 0 0 0-2-1l-.3-2h-5L9 6a7 7 0 0 0-2 1L5 6l-2 4 2 1a7 7 0 0 0 0 2l-2 1 2 4 2-1a7 7 0 0 0 2 1l.7 2h5L15 18a7 7 0 0 0 2-1l2 1 2-4z"/></svg><span>账号与设置</span></button>
+        </div>
       </aside>
       <div class="side-mask" id="sideMask"></div>
 
@@ -589,13 +590,17 @@
           <div class="settings-modal-body">
             <div class="settings-layout">
               <nav class="settings-nav" id="settingsNav">
-                <button class="settings-nav-item active" data-panel="basic">基础业务</button>
-                <button class="settings-nav-item" data-panel="ai">AI 与模型</button>
-                <button class="settings-nav-item" data-panel="send">发送红线</button>
-                <button class="settings-nav-item" data-panel="platform">平台接入</button>
-                <button class="settings-nav-item" data-panel="notify">通知同步</button>
-                <button class="settings-nav-item" data-panel="look">界面外观</button>
-                <button class="settings-nav-item" data-panel="help">使用说明</button>
+                <button class="settings-nav-item active" data-panel="basic"><span class="snav-ico snav-blue" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h10M4 17h13"/></svg></span><span>基础业务</span></button>
+                <button class="settings-nav-item" data-panel="send"><span class="snav-ico snav-red" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v5c0 5 3.5 8 8 9 4.5-1 8-4 8-9V7l-8-4Z"/></svg></span><span>发送红线</span></button>
+                <button class="settings-nav-item" data-panel="platform"><span class="snav-ico snav-amber" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="3"/><path d="M8 20h8"/></svg></span><span>平台接入</span></button>
+                <button class="settings-nav-item" data-panel="notify"><span class="snav-ico snav-green" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></span><span>通知同步</span></button>
+                <div class="settings-nav-sep" role="separator" aria-hidden="true"></div>
+                <button class="settings-nav-item" data-panel="ai"><span class="snav-ico snav-violet" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.6L18.5 9l-4.7 1.4L12 15l-1.8-4.6L5.5 9l4.7-1.4L12 3Z"/></svg></span><span>免密钥 AI</span></button>
+                <button class="settings-nav-item" data-panel="ai-api"><span class="snav-ico snav-indigo" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="12" r="3"/><path d="M11 12h10M18 12v3M15 12v2"/></svg></span><span>API 与打分</span></button>
+                <button class="settings-nav-item" data-panel="ai-mcp"><span class="snav-ico snav-teal" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7H6a4 4 0 0 0 0 8h3M15 7h3a4 4 0 0 1 0 8h-3M8 11h8"/></svg></span><span>MCP 接入</span></button>
+                <div class="settings-nav-sep" role="separator" aria-hidden="true"></div>
+                <button class="settings-nav-item" data-panel="look"><span class="snav-ico snav-pink" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2"/></svg></span><span>界面外观</span></button>
+                <button class="settings-nav-item" data-panel="help"><span class="snav-ico snav-slate" aria-hidden="true"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 0 1 4.5 1.5c0 1.5-2 2-2 3M12 17.5h.01"/></svg></span><span>使用说明</span></button>
               </nav>
               <div class="settings-panels">
                 <section class="settings-panel active" data-panel="basic">
@@ -622,119 +627,144 @@
                   </section>
                 </section>
                 <section class="settings-panel" data-panel="ai">
-                  <!-- ① 模型接入：2×2 扫码登录四主卡（WorkBuddy / 通义千问 / Kimi / Magpie），其余折叠 -->
+                  <!-- ① 借用现成 AI：2×3 免密钥六主卡，零折叠 -->
                   <section class="panel">
                     <div class="ag-panel-head">
                       <div>
-                        <h2>① AI 模型接入（扫码或网页登录，免填密钥）</h2>
-                        <p class="panel-note">点下方卡片扫码或跳网页登录你的 AI 账号，后台静默接通并读取内置模型；之后在右侧 AI 助手左下角随时切换模型。</p>
+                        <h2>借用现成 AI 账号干活（免买 API 密钥 · 新手推荐）</h2>
+                        <p class="panel-note">把你平时已在用的国内或国外 AI 账号接进来，直接复用它们自带的大模型帮你挑客户、写私信，不用花钱去买 API 密钥。</p>
                       </div>
                       <button class="ghost-btn small" type="button" id="refreshAgentsBtn">刷新状态</button>
                     </div>
-                    <div class="login-grid-4" id="localBrainsGrid">
-                      <div class="panel-note" style="margin:0">正在扫描 4 个常用 AI 通道状态…</div>
+                    <div class="ai-step-box">
+                      <div class="ai-step-title">点「扫码登录」后会发生什么？（先看清再点，放心不踩坑）</div>
+                      <div class="ai-step-grid">
+                        <div class="ai-step-item"><b>1. 点按钮后发生什么</b>首次约 10–30 秒后台静默装官方组件（不弹黑框），随后自动打开官方网页给你扫码或输验证码。</div>
+                        <div class="ai-step-item"><b>2. 手机扫完码之后会怎样</b>点「同意授权」后卡片变绿「已登录」，<strong>原软件不会被顶掉线</strong>，登录凭据只存在你本机电脑，并自动拉出自带模型。</div>
+                        <div class="ai-step-item"><b>3. 扫完怎么用＆扣不扣费</b>直接消耗原账号的免费/会员额度，<strong>不用另买 API Key、不额外扣费</strong>；接通后在右侧 AI 助手左下角直接选模型干活。</div>
+                      </div>
                     </div>
-
-                    <details class="mcp-advanced" id="aiAdvancedDetails" style="margin-top:14px">
-                      <summary><h3>更多高级接入（Codex / Claude Code / Ollama / 自定义 API 密钥与多模型打分）</h3></summary>
-                      <p class="panel-note">如果你使用命令行工具（Codex / Claude Code）、本地 Ollama 或自定义 OpenAI 兼容接口（火山方舟豆包、DeepSeek、硅基流动等），展开这里管理。</p>
-                      <div class="ag-grid" id="advancedBrainsGrid" style="margin-bottom:14px"></div>
-                      <input type="hidden" id="setAiMode" value="auto" />
-                      <div class="ai-fallback-row">
-                        <div class="ai-fallback-txt">
-                          <b>出错兜底策略</b>
-                          <small id="aiFallbackDesc">当前通道不通时自动顺延下一家，都不通再退回关键词规则</small>
-                        </div>
-                        <div class="seg" id="aiFallbackSeg" role="radiogroup" aria-label="出错兜底策略">
-                          <button type="button" role="radio" data-fb="auto" class="active">自动顺延</button>
-                          <button type="button" role="radio" data-fb="lock">仅用当前</button>
-                          <button type="button" role="radio" data-fb="rules">只用规则</button>
-                        </div>
-                      </div>
-                      <div class="set-cap">接口和模型</div>
-                      <label class="field">
-                        <span>API 地址<small>用 Magpie 不用改</small></span>
-                        <input id="setApiBase" type="text" placeholder="http://127.0.0.1:3425/v1" />
-                      </label>
-                      <label class="field">
-                        <span>API Key<small>Magpie 留空</small></span>
-                        <input id="setApiKey" type="password" placeholder="sk-..." />
-                      </label>
-                      <div class="field" id="modelField">
-                        <span>模型<small id="modelFieldNote">点「读取模型」列出能用的</small></span>
-                        <input id="setApiModel" type="text" placeholder="trae-cn/glm-5.3-max" />
-                        <select id="apiModelSelect" aria-label="模型" data-ms-search="1" data-ms-group="1" data-ms-empty="没有匹配的模型"></select>
-                        <button class="ghost-btn small" id="readModelsBtn" type="button">读取模型</button>
-                      </div>
-                      <!-- 挑客户打分：只用上面一个，或勾 2–3 个模型一起打分 -->
-                      <div class="sm-block" id="scoreModelsBlock">
-                        <div class="sm-head">
-                          <b>挑客户打分</b>
-                          <span class="sp"></span>
-                          <div class="sm-seg" id="scoreModeSeg" role="radiogroup" aria-label="挑客户打分用几个模型">
-                            <span class="thumb" aria-hidden="true"></span>
-                            <button type="button" role="radio" data-multi="0">只用上面一个</button>
-                            <button type="button" role="radio" data-multi="1">几个一起打分</button>
-                          </div>
-                        </div>
-                        <div class="sm-collapse off" id="scoreModelsBody">
-                          <div>
-                            <div class="sm-dd" id="scoreModelDd">
-                              <div class="sm-dd-trigger" id="scoreModelTrigger" role="button" tabindex="0" aria-expanded="false" aria-controls="scoreModelPop">
-                                <div class="sb-chips" id="scoreModelChips"></div>
-                                <span class="sm-dd-ph">点这里勾 2–3 个模型</span>
-                                <span class="sm-dd-count" id="scoreModelCount"></span>
-                                <svg class="sm-dd-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                              </div>
-                              <div class="sm-dd-pop" id="scoreModelPop">
-                                <input class="sb-search" id="scoreModelSearch" type="text" placeholder="筛选模型，如 glm" autocomplete="off" spellcheck="false" />
-                                <div class="sb-list" id="scoreModelList"></div>
-                              </div>
-                            </div>
-                            <p class="sm-rule">每批评论同时发给勾选的模型，按<em>综合分（平均分 × 一致系数 × 新鲜系数）≥ 50 分进库</em>；理由和私信稿取给分最高的模型。最多勾 3 个，勾几个就多用几倍额度。</p>
-                          </div>
-                        </div>
-                        <p class="sm-rule" id="scoreModelNote"></p>
-                      </div>
-                    </details>
+                    <div class="login-grid-4" id="localBrainsGrid">
+                      <div class="panel-note" style="margin:0">正在扫描 6 个常用 AI 通道状态…</div>
+                    </div>
                   </section>
+                </section>
 
-                  <!-- ② MCP 接入：让外部智能体通过 MCP 调用本工作台（默认折叠，给进阶用户） -->
+                <section class="settings-panel" data-panel="ai-api">
+                  <!-- ② 填自己的 API 密钥、本地网关与多模型联合打分，全展开零折叠 -->
                   <section class="panel">
-                    <details class="mcp-advanced mcp-section-fold" id="mcpSectionDetails">
-                      <summary>
-                        <h2 style="margin:0;font-size:15px">② MCP 接入（让外部智能体遥控本工作台 · 给进阶用户）</h2>
-                      </summary>
-                      <p class="panel-note" style="margin-top:10px">通过 MCP 接入后，可在 WorkBuddy、Codex、Antigravity、Trae、Claude Code、Cursor 里直接调用本工作台的 9 个 MCP 工具（搜视频、采评论、挑客户、写私信草稿），结果自动写回「客户库 → 待你确认」。</p>
-                      <div class="ag-hero">
-                        <div class="ag-hero-txt">
-                          <b>一键复制 MCP 接入指令</b>
-                          <p>复制这段 MCP 配置指令，直接发给 WorkBuddy、Codex、Antigravity、Trae 等任意支持 MCP 的智能体，它会自动备份原配置、写入 MCP 服务并测试连通。</p>
-                        </div>
-                        <div class="ag-hero-acts">
-                          <button class="primary-btn" type="button" id="copyUnifiedMcpBtn">复制 MCP 接入指令</button>
-                          <button class="ghost-btn small" type="button" id="toggleUnifiedPromptBtn">看 MCP 指令</button>
+                    <h2>自定义 OpenAI 兼容 API 与本地网关</h2>
+                    <p class="panel-note">兼容 DeepSeek、火山方舟豆包、硅基流动、OpenAI、OpenRouter、LM Studio 及任意本机 OpenAI 兼容网关。</p>
+                    <div class="ai-step-box">
+                      <div class="ai-step-title">填完 API 地址与密钥后会发生什么？</div>
+                      <div class="ai-step-grid">
+                        <div class="ai-step-item"><b>1. 填好并点「读取模型」</b>自动拉出该接口下全部可用模型（本机免 Key 网关或 Ollama 密钥可留空）。</div>
+                        <div class="ai-step-item"><b>2. 自动保存立即生效</b>工作台挑客户、写私信草稿、右侧 AI 对话立刻改走此接口，按服务商官方接口单价计费。</div>
+                        <div class="ai-step-item"><b>3. 多模型联合打分</b>下方可开「几个一起打分」勾 2–3 个模型共同判评论，挑客更准（勾几个消耗对应倍数额度）。</div>
+                      </div>
+                    </div>
+                    <div class="ag-grid" id="advancedBrainsGrid" style="margin-bottom:14px"></div>
+                    <input type="hidden" id="setAiMode" value="auto" />
+                    <div class="ai-fallback-row">
+                      <div class="ai-fallback-txt">
+                        <b>出错兜底策略</b>
+                        <small id="aiFallbackDesc">当前通道不通时自动顺延下一家，都不通再退回关键词规则</small>
+                      </div>
+                      <div class="seg" id="aiFallbackSeg" role="radiogroup" aria-label="出错兜底策略">
+                        <button type="button" role="radio" data-fb="auto" class="active">自动顺延</button>
+                        <button type="button" role="radio" data-fb="lock">仅用当前</button>
+                        <button type="button" role="radio" data-fb="rules">只用规则</button>
+                      </div>
+                    </div>
+                    <div class="set-cap">接口和模型</div>
+                    <label class="field">
+                      <span>API 地址<small>OpenAI 兼容 /v1 地址</small></span>
+                      <input id="setApiBase" type="text" placeholder="https://api.deepseek.com/v1 或 http://127.0.0.1:11434/v1" />
+                    </label>
+                    <label class="field">
+                      <span>API Key<small>本地免 Key 网关可留空</small></span>
+                      <input id="setApiKey" type="password" placeholder="sk-..." />
+                    </label>
+                    <div class="field" id="modelField">
+                      <span>模型<small id="modelFieldNote">点「读取模型」列出能用的</small></span>
+                      <input id="setApiModel" type="text" placeholder="deepseek-chat / qwen2.5:7b" />
+                      <select id="apiModelSelect" aria-label="模型" data-ms-search="1" data-ms-group="1" data-ms-empty="没有匹配的模型"></select>
+                      <button class="ghost-btn small" id="readModelsBtn" type="button">读取模型</button>
+                    </div>
+                    <!-- 挑客户打分：只用上面一个，或勾 2–3 个模型一起打分 -->
+                    <div class="sm-block" id="scoreModelsBlock">
+                      <div class="sm-head">
+                        <b>挑客户打分</b>
+                        <span class="sp"></span>
+                        <div class="sm-seg" id="scoreModeSeg" role="radiogroup" aria-label="挑客户打分用几个模型">
+                          <span class="thumb" aria-hidden="true"></span>
+                          <button type="button" role="radio" data-multi="0">只用上面一个</button>
+                          <button type="button" role="radio" data-multi="1">几个一起打分</button>
                         </div>
                       </div>
-                      <div class="ag-prompt-box hidden" id="unifiedMcpPromptBox">正在生成本机 MCP 接入指令…</div>
-                      <div class="set-cap" id="mcpClientsCap">或直接点下方「一键写 MCP」（写入前自动备份原配置，不覆盖已有 MCP 服务）</div>
-                      <div class="ag-grid" id="mcpClientsGrid">
-                        <div class="panel-note" style="margin:0">正在扫描本机已安装的 MCP 客户端…</div>
-                      </div>
-                      <div class="ag-flow">
-                        <b>MCP 零 Key 闭环（9 个工具）：</b>搜作品 → 采评论 → <b>拉待筛评论交给外部智能体自带大模型判</b> → <b>写回挑好的客户与草稿到工作台</b> → 你在工作台逐条确认发送（绝不自动群发）。
-                      </div>
-                      <details class="mcp-advanced" style="margin-top:14px">
-                        <summary><h3>高级：手动复制 MCP 配置（JSON / TOML / CLI）与新电脑部署</h3></summary>
-                        <div class="mcp-copy-list" id="mcpCopyList" style="margin-top:10px">
-                          <div class="mcp-copy-row"><div><strong>新电脑从 GitHub 部署</strong><span>还没装：粘给新电脑上的 AI，它会克隆仓库、装依赖、接好 MCP</span></div><button class="ghost-btn small" type="button" data-mcp-copy="deployPrompt">复制</button></div>
-                          <div class="mcp-copy-row"><div><strong>MCP JSON 配置</strong><span>WorkBuddy / Antigravity / Trae / Claude Code / Cursor</span></div><button class="ghost-btn small" type="button" data-mcp-copy="json">复制</button></div>
-                          <div class="mcp-copy-row"><div><strong>Codex MCP 配置（TOML）</strong><span>贴进 ~/.codex/config.toml</span></div><button class="ghost-btn small" type="button" data-mcp-copy="toml">复制</button></div>
-                          <div class="mcp-copy-row"><div><strong>Claude Code MCP 一行命令</strong><span>在终端里跑一次</span></div><button class="ghost-btn small" type="button" data-mcp-copy="claudeCmd">复制</button></div>
-                          <div class="mcp-copy-row"><div><strong>找不到 node 时用这个（完整路径 MCP JSON）</strong><span>node 写成这台电脑上的完整路径</span></div><button class="ghost-btn small" type="button" data-mcp-copy="jsonFullPath">复制</button></div>
+                      <div class="sm-collapse off" id="scoreModelsBody">
+                        <div>
+                          <div class="sm-dd" id="scoreModelDd">
+                            <div class="sm-dd-trigger" id="scoreModelTrigger" role="button" tabindex="0" aria-expanded="false" aria-controls="scoreModelPop">
+                              <div class="sb-chips" id="scoreModelChips"></div>
+                              <span class="sm-dd-ph">点这里勾 2–3 个模型</span>
+                              <span class="sm-dd-count" id="scoreModelCount"></span>
+                              <svg class="sm-dd-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                            </div>
+                            <div class="sm-dd-pop" id="scoreModelPop">
+                              <input class="sb-search" id="scoreModelSearch" type="text" placeholder="筛选模型，如 glm" autocomplete="off" spellcheck="false" />
+                              <div class="sb-list" id="scoreModelList"></div>
+                            </div>
+                          </div>
+                          <p class="sm-rule">每批评论同时发给勾选的模型，按<em>综合分（平均分 × 一致系数 × 新鲜系数）≥ 50 分进库</em>；理由和私信稿取给分最高的模型。最多勾 3 个，勾几个就多用几倍额度。</p>
                         </div>
-                        <p class="panel-note" id="mcpPathNote">详细步骤见 <code>docs/MCP接入指南.md</code>。</p>
-                      </details>
+                      </div>
+                      <p class="sm-rule" id="scoreModelNote"></p>
+                    </div>
+                  </section>
+                </section>
+
+                <section class="settings-panel" data-panel="ai-mcp">
+                  <!-- ③ MCP 接入：让外部智能体遥控本工作台，直接展开零折叠 -->
+                  <section class="panel">
+                    <h2>让外部 AI 软件遥控本工作台（MCP · 9 工具）</h2>
+                    <p class="panel-note">与「免密钥 AI」方向相反：如果你平时习惯在 WorkBuddy、Trae、Cursor、Claude、Codex、Windsurf、Gemini CLI、Antigravity 里聊天干活，接通后可直接吩咐它们调用本工作台。</p>
+                    <div class="ai-step-box">
+                      <div class="ai-step-title">点「一键写 MCP」后会发生什么？</div>
+                      <div class="ai-step-grid">
+                        <div class="ai-step-item"><b>1. 自动备份再写入</b>先备份你原配置文件（<code>.bak</code>），只追加 <code>ai-lead-radar</code> 工具，<strong>绝不覆盖你原有的其他插件</strong>。</div>
+                        <div class="ai-step-item"><b>2. 重启外部 AI 后</b>直接在对方对话框吩咐搜视频、采评论、用对方自带模型挑客，结果自动写回本工作台「待你确认」。</div>
+                        <div class="ai-step-item"><b>3. 安全底线</b>外部 AI 只管查和写草稿，<strong>绝不替你发私信或回评论</strong>，外发必须回工作台人工点确认。</div>
+                      </div>
+                    </div>
+                    <div class="ag-hero">
+                      <div class="ag-hero-txt">
+                        <b>万能一键接法：复制 MCP 接入指令</b>
+                        <p>复制这段配置指令发给任意支持 MCP 的智能体，它会自动备份原配置、写入 MCP 服务并自检连通。</p>
+                      </div>
+                      <div class="ag-hero-acts">
+                        <button class="primary-btn" type="button" id="copyUnifiedMcpBtn">复制 MCP 接入指令</button>
+                        <button class="ghost-btn small" type="button" id="toggleUnifiedPromptBtn">看 MCP 指令</button>
+                      </div>
+                    </div>
+                    <div class="ag-prompt-box hidden" id="unifiedMcpPromptBox">正在生成本机 MCP 接入指令…</div>
+                    <div class="set-cap" id="mcpClientsCap">或直接点下方「一键写 MCP」（9 大客户端，写入前自动备份原配置）</div>
+                    <div class="ag-grid" id="mcpClientsGrid">
+                      <div class="panel-note" style="margin:0">正在扫描本机已安装的 MCP 客户端…</div>
+                    </div>
+                    <div class="ag-flow">
+                      <b>MCP 零 Key 闭环（9 个工具）：</b>搜作品 → 采评论 → <b>拉待筛评论交给外部智能体自带大模型判</b> → <b>写回挑好的客户与草稿到工作台</b> → 你在工作台逐条确认发送（绝不自动群发）。
+                    </div>
+                    <details class="mcp-advanced" style="margin-top:14px">
+                      <summary><h3>手动复制原始配置（JSON / TOML / CLI）与新电脑部署</h3></summary>
+                      <div class="mcp-copy-list" id="mcpCopyList" style="margin-top:10px">
+                        <div class="mcp-copy-row"><div><strong>新电脑从 GitHub 部署</strong><span>还没装：粘给新电脑上的 AI，它会克隆仓库、装依赖、接好 MCP</span></div><button class="ghost-btn small" type="button" data-mcp-copy="deployPrompt">复制</button></div>
+                        <div class="mcp-copy-row"><div><strong>MCP JSON 配置</strong><span>WorkBuddy / Trae / Cursor / Claude Desktop / Windsurf / Gemini CLI / Antigravity</span></div><button class="ghost-btn small" type="button" data-mcp-copy="json">复制</button></div>
+                        <div class="mcp-copy-row"><div><strong>Codex MCP 配置（TOML）</strong><span>贴进 ~/.codex/config.toml</span></div><button class="ghost-btn small" type="button" data-mcp-copy="toml">复制</button></div>
+                        <div class="mcp-copy-row"><div><strong>Claude Code MCP 一行命令</strong><span>在终端里跑一次</span></div><button class="ghost-btn small" type="button" data-mcp-copy="claudeCmd">复制</button></div>
+                        <div class="mcp-copy-row"><div><strong>找不到 node 时用这个（完整路径 MCP JSON）</strong><span>node 写成这台电脑上的完整路径</span></div><button class="ghost-btn small" type="button" data-mcp-copy="jsonFullPath">复制</button></div>
+                      </div>
+                      <p class="panel-note" id="mcpPathNote">详细步骤见 <code>docs/MCP接入指南.md</code>。</p>
                     </details>
                   </section>
                 </section>

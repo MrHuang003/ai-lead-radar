@@ -52,7 +52,7 @@ export function ruleRewriteFallback({ settings, templateName, structure, targetP
 
 /**
  * 调 OpenAI 兼容接口生成仿写稿。
- * 只要求填了 API 地址；Key 可以为空（本机 Magpie 网关免 Key），有 Key 才带 Authorization 头。
+ * 只要求填了 API 地址；Key 可以为空（本机免 Key 兼容网关如 Ollama 等可留空），有 Key 才带 Authorization 头。
  */
 async function callRewriteApi(prompt, settings) {
   const base = String(settings.apiBase || "").replace(/\/+$/, "");
@@ -79,7 +79,7 @@ async function callRewriteApi(prompt, settings) {
     return extractJson(json.choices?.[0]?.message?.content || "");
   } catch (error) {
     if (error.name === "AbortError") throw new Error("AI 接口超过 120 秒没回应");
-    if (/fetch failed|ECONNREFUSED/i.test(String(error.message) + String(error.cause?.code || ""))) throw new Error("连不上 AI 接口，检查 Magpie 是否开着");
+    if (/fetch failed|ECONNREFUSED/i.test(String(error.message) + String(error.cause?.code || ""))) throw new Error("连不上 AI 接口，请检查 API 地址或本机模型服务是否已启动");
     throw error;
   } finally {
     clearTimeout(timer);
@@ -100,7 +100,7 @@ export async function generateOriginalRewrite({
 
   const chain = [];
   if (["codebuddy", "claude", "codex", "ollama", "api", "rules"].includes(settings.aiMode)) chain.push(settings.aiMode);
-  // 自动：填了接口地址（默认本机 Magpie）就先走接口
+  // 自动：填了 OpenAI 兼容接口地址就先走接口
   else if (String(settings.apiBase || "").trim()) chain.push("api", "codebuddy", "codex", "claude", "ollama", "rules");
   else chain.push("codebuddy", "codex", "claude", "ollama", "api", "rules");
 

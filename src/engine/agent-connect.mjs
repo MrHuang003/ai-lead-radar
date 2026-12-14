@@ -40,10 +40,26 @@ function resolveCodexConfigPath() {
   return { configPath: path.join(codexHome, "config.toml"), detectDir: codexHome };
 }
 
+function resolveClaudeDesktopConfigPath() {
+  const home = os.homedir();
+  if (process.platform === "win32") {
+    const appData = process.env.APPDATA || path.join(home, "AppData", "Roaming");
+    const dir = path.join(appData, "Claude");
+    return { configPath: path.join(dir, "claude_desktop_config.json"), detectDir: dir };
+  }
+  if (process.platform === "darwin") {
+    const dir = path.join(home, "Library", "Application Support", "Claude");
+    return { configPath: path.join(dir, "claude_desktop_config.json"), detectDir: dir };
+  }
+  const dir = path.join(home, ".config", "Claude");
+  return { configPath: path.join(dir, "claude_desktop_config.json"), detectDir: dir };
+}
+
 export function getMcpClientDefs() {
   const home = os.homedir();
   const codex = resolveCodexConfigPath();
   const trae = resolveTraeConfigPath();
+  const claudeDesktop = resolveClaudeDesktopConfigPath();
   return [
     {
       id: "workbuddy",
@@ -57,28 +73,6 @@ export function getMcpClientDefs() {
       shortSub: "重启并在「连接器」点一次信任",
     },
     {
-      id: "codex",
-      name: "Codex",
-      ico: "CX",
-      icoClass: "cx",
-      format: "toml",
-      detectDir: codex.detectDir,
-      configPath: codex.configPath,
-      tip: "重启 Codex 或新开会话即生效",
-      shortSub: "自动合并写入 config.toml",
-    },
-    {
-      id: "antigravity",
-      name: "Antigravity",
-      ico: "AG",
-      icoClass: "ag",
-      format: "json",
-      detectDir: path.join(home, ".gemini", "antigravity"),
-      configPath: path.join(home, ".gemini", "antigravity", "mcp_config.json"),
-      tip: "刷新 MCP 服务列表或重启窗口即生效",
-      shortSub: "自动合并写入 mcp_config.json",
-    },
-    {
       id: "trae",
       name: trae.label,
       ico: "TR",
@@ -88,6 +82,17 @@ export function getMcpClientDefs() {
       configPath: trae.configPath,
       tip: "重启 Trae 并在 MCP 列表确认启用即生效",
       shortSub: "自动合并写入 User/mcp.json",
+    },
+    {
+      id: "cursor",
+      name: "Cursor",
+      ico: "CU",
+      icoClass: "cu",
+      format: "json",
+      detectDir: path.join(home, ".cursor"),
+      configPath: path.join(home, ".cursor", "mcp.json"),
+      tip: "在 Cursor 设置 → MCP 刷新并启用即生效",
+      shortSub: "自动合并写入 .cursor/mcp.json",
     },
     {
       id: "claude",
@@ -101,15 +106,59 @@ export function getMcpClientDefs() {
       shortSub: "自动合并写入 .claude.json",
     },
     {
-      id: "cursor",
-      name: "Cursor",
-      ico: "CU",
-      icoClass: "cu",
+      id: "claude-desktop",
+      name: "Claude Desktop",
+      ico: "CD",
+      icoClass: "cd",
       format: "json",
-      detectDir: path.join(home, ".cursor"),
-      configPath: path.join(home, ".cursor", "mcp.json"),
-      tip: "在 Cursor 设置 → MCP 刷新并启用即生效",
-      shortSub: "自动合并写入 .cursor/mcp.json",
+      detectDir: claudeDesktop.detectDir,
+      configPath: claudeDesktop.configPath,
+      tip: "重启 Claude Desktop 后在工具列表即可看到 9 个工具",
+      shortSub: "自动合并写入 claude_desktop_config.json",
+    },
+    {
+      id: "codex",
+      name: "Codex",
+      ico: "CX",
+      icoClass: "cx",
+      format: "toml",
+      detectDir: codex.detectDir,
+      configPath: codex.configPath,
+      tip: "重启 Codex 或新开会话即生效",
+      shortSub: "自动合并写入 config.toml",
+    },
+    {
+      id: "windsurf",
+      name: "Windsurf",
+      ico: "WS",
+      icoClass: "ws",
+      format: "json",
+      detectDir: path.join(home, ".codeium", "windsurf"),
+      configPath: path.join(home, ".codeium", "windsurf", "mcp_config.json"),
+      tip: "在 Windsurf MCP 面板点刷新即生效",
+      shortSub: "自动合并写入 windsurf/mcp_config.json",
+    },
+    {
+      id: "gemini-cli",
+      name: "Gemini CLI",
+      ico: "GM",
+      icoClass: "gm",
+      format: "json",
+      detectDir: path.join(home, ".gemini"),
+      configPath: path.join(home, ".gemini", "settings.json"),
+      tip: "新开一次 Gemini CLI 会话即自动加载 MCP",
+      shortSub: "自动合并写入 .gemini/settings.json",
+    },
+    {
+      id: "antigravity",
+      name: "Antigravity",
+      ico: "AG",
+      icoClass: "ag",
+      format: "json",
+      detectDir: path.join(home, ".gemini", "antigravity"),
+      configPath: path.join(home, ".gemini", "antigravity", "mcp_config.json"),
+      tip: "刷新 MCP 服务列表或重启窗口即生效",
+      shortSub: "自动合并写入 mcp_config.json",
     },
   ];
 }
@@ -580,7 +629,7 @@ export function cancelAccountLogin(provider) {
   return { ok: true, provider };
 }
 
-/** 扫描本机免填 API Key 可用的 AI 大脑：4 主卡（WorkBuddy / 通义千问 / Kimi / Magpie）+ 折叠高级（Codex / Claude / Ollama） */
+/** 扫描本机免填 API Key 可用的 AI 大脑：6 主卡（WorkBuddy / 通义千问 / Kimi / Ollama / Claude Code / Codex）+ 折叠高级（本机兼容网关） */
 export async function detectLocalBrains(settings = {}) {
   const [magpie, ollama] = await Promise.all([probeMagpieQuick(), probeOllamaQuick()]);
   const hasCodebuddy = Boolean(which("codebuddy"));
@@ -616,8 +665,8 @@ export async function detectLocalBrains(settings = {}) {
       sub: cbLoggedIn
         ? `微信已授权 · 共享 WorkBuddy 同号额度${mode === "codebuddy" && cliModel ? ` · ${cliModel}` : ""}`
         : hasCodebuddy
-          ? "官方组件已就绪，点按钮微信扫码即连通 WorkBuddy 额度"
-          : "微信扫一下，直接复用你 WorkBuddy 的免费/会员额度与内置模型",
+          ? "官方组件已就绪，点按钮跳腾讯页微信扫码，原软件不掉线"
+          : "点后跳腾讯官方页微信扫码 → 直接复用你 WorkBuddy 的免费/会员额度",
       models: cbModels,
       installPrompt:
         "请帮我在本机运行 npm install -g @tencent-ai/codebuddy-code 安装腾讯 WorkBuddy 同生态官方组件，装完后运行 codebuddy 引导我微信扫码登录。",
@@ -638,8 +687,8 @@ export async function detectLocalBrains(settings = {}) {
       sub: qwenLoggedIn
         ? "网页授权已连通 · 官方免费/套餐额度"
         : hasQwen
-          ? "官方组件已就绪，点按钮跳转阿里云官方页授权登录"
-          : "自动跳转阿里云官方页扫码或短信验证登录，免填密钥",
+          ? "官方组件已就绪，点按钮跳阿里云页扫码/短信登录"
+          : "点后跳阿里云官方页扫码或短信登录 → 直接复用官方额度，免买密钥",
       models: LOGIN_SPECS.qwen.defaultModels,
       installPrompt:
         "请帮我在本机运行 npm install -g @qwen-code/qwen-code@latest 安装通义千问官方组件，装完后运行 qwen 完成 Qwen OAuth 网页授权。",
@@ -660,64 +709,15 @@ export async function detectLocalBrains(settings = {}) {
       sub: kimiLoggedIn
         ? "官方授权已连通 · 支持长评论批处理"
         : hasKimi
-          ? "官方组件已就绪，点按钮跳转 Kimi 官方页登录"
-          : "自动跳转 Kimi 官方页登录授权，免填密钥直接使用",
+          ? "官方组件已就绪，点按钮跳 Kimi 官方页授权登录"
+          : "点后跳 Kimi 官方页登录授权 → 直接复用账号额度，免买密钥",
       models: LOGIN_SPECS.kimi.defaultModels,
       installPrompt:
         "请帮我在本机运行 npm install -g @moonshot-ai/kimi-code 安装 Kimi 官方组件，装完后运行 kimi login 完成网页登录。",
     },
     {
-      id: "magpie",
-      group: "main",
-      authSupported: false,
-      loginMethod: "检测网关",
-      name: "Magpie 本机网关",
-      ico: "MP",
-      icoClass: "mp",
-      installed: magpie.ok,
-      loggedIn: magpie.ok,
-      ready: magpie.ok,
-      active: usingMagpie && magpie.ok,
-      activeModel: usingMagpie ? settings.apiModel || "" : "",
-      sub: magpie.ok
-        ? `已连上（${magpie.models.length} 个模型）${settings.apiModel ? ` · ${settings.apiModel}` : ""}`
-        : "本机未运行 Magpie（127.0.0.1:3425）",
-      models: magpie.models,
-      installPrompt: "",
-    },
-    {
-      id: "codex",
-      group: "advanced",
-      authSupported: false,
-      name: "Codex 命令行",
-      ico: "CX",
-      icoClass: "cx",
-      installed: hasCodex,
-      loggedIn: hasCodex,
-      ready: hasCodex,
-      active: mode === "codex",
-      sub: hasCodex ? "本机已安装，开发者免填 API Key" : "未检测到 codex 命令",
-      models: [],
-      installPrompt: "请帮我检查并安装 Codex CLI（npm install -g @openai/codex），装好后告诉我如何登录。",
-    },
-    {
-      id: "claude",
-      group: "advanced",
-      authSupported: false,
-      name: "Claude Code 命令行",
-      ico: "CC",
-      icoClass: "cc",
-      installed: hasClaude,
-      loggedIn: hasClaude,
-      ready: hasClaude,
-      active: mode === "claude",
-      sub: hasClaude ? "本机已安装，开发者免填 API Key" : "未检测到 claude 命令",
-      models: [],
-      installPrompt: "请帮我安装 Claude Code CLI（npm install -g @anthropic-ai/claude-code），装好后引导我完成登录。",
-    },
-    {
       id: "ollama",
-      group: "advanced",
+      group: "main",
       authSupported: false,
       name: "Ollama 本地免费模型",
       ico: "OL",
@@ -726,14 +726,64 @@ export async function detectLocalBrains(settings = {}) {
       loggedIn: ollama.ok && ollama.models.length > 0,
       ready: ollama.ok && ollama.models.length > 0,
       active: mode === "ollama",
+      activeModel: mode === "ollama" ? cliModel || ollama.models[0] || "" : "",
       sub: ollama.ok
         ? ollama.models.length
-          ? `已运行 · ${ollama.models.slice(0, 2).join("、")}`
-          : "Ollama 已运行，但还没拉取模型（运行 ollama pull qwen2.5:7b）"
-        : "断网也能跑 Qwen / DeepSeek 本地免费模型",
+          ? `本地已运行 · ${ollama.models.slice(0, 2).join("、")}`
+          : "Ollama 已运行，运行 ollama pull qwen2.5:7b 拉取模型即可用"
+        : "断网免费跑 Qwen / DeepSeek 本地开源模型，零额度消耗",
       models: ollama.models,
       installPrompt:
         "请帮我安装 Ollama 本地大模型工具，并拉取一个适合中文的轻量模型（如 ollama pull qwen2.5:7b），装好后确认 http://127.0.0.1:11434 可以访问。",
+    },
+    {
+      id: "claude",
+      group: "main",
+      authSupported: false,
+      name: "Claude Code 命令行",
+      ico: "CC",
+      icoClass: "cc",
+      installed: hasClaude,
+      loggedIn: hasClaude,
+      ready: hasClaude,
+      active: mode === "claude",
+      sub: hasClaude ? "本机已安装，复用已有订阅免填 API Key" : "未检测到 claude 命令，开发者常用命令行通道",
+      models: [],
+      installPrompt: "请帮我安装 Claude Code CLI（npm install -g @anthropic-ai/claude-code），装好后引导我完成登录。",
+    },
+    {
+      id: "codex",
+      group: "main",
+      authSupported: false,
+      name: "Codex 命令行",
+      ico: "CX",
+      icoClass: "cx",
+      installed: hasCodex,
+      loggedIn: hasCodex,
+      ready: hasCodex,
+      active: mode === "codex",
+      sub: hasCodex ? "本机已安装，复用已有订阅免填 API Key" : "未检测到 codex 命令，OpenAI 官方命令行通道",
+      models: [],
+      installPrompt: "请帮我检查并安装 Codex CLI（npm install -g @openai/codex），装好后告诉我如何登录。",
+    },
+    {
+      id: "magpie",
+      group: "advanced",
+      authSupported: false,
+      loginMethod: "检测网关",
+      name: "本机 OpenAI 兼容网关",
+      ico: "GW",
+      icoClass: "mp",
+      installed: magpie.ok,
+      loggedIn: magpie.ok,
+      ready: magpie.ok,
+      active: usingMagpie && magpie.ok,
+      activeModel: usingMagpie ? settings.apiModel || "" : "",
+      sub: magpie.ok
+        ? `已连上（${magpie.models.length} 个模型）${settings.apiModel ? ` · ${settings.apiModel}` : ""}`
+        : "未检测到本机 127.0.0.1:3425 兼容网关（自建本地聚合网关可选用）",
+      models: magpie.models,
+      installPrompt: "",
     },
   ];
 }

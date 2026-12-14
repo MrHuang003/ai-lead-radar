@@ -32,5 +32,8 @@ Thumbs.db
 .idea/
 .claude/
 
-# Local UI preview pages
+# Local UI preview pages & demo recording assets
 public/preview-*.html
+public/preview-*.gif
+public/preview-*.png
+demo-video/

@@ -1,78 +1,115 @@
-# AI Lead Radar
+<div align="center">
 
-English | [简体中文](./README.md)
+# ⚡ AI Lead Radar
 
-A **local-first, plugin-based, multi-platform, MCP-ready** open-source workbench for AI social media lead qualification and content intelligence.
+[简体中文](./README.md) | **English**
 
-Search public works or import comment spreadsheets → qualify high-intent leads with AI → draft personalized outreach messages → review & confirm with human-in-the-loop guardrails, plus viral structure breakdown.
+[![License: MIT](https://img.shields.io/badge/License-MIT-1f883d.svg)](./LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-0969da.svg)](https://nodejs.org)
+[![MCP Server](https://img.shields.io/badge/MCP_Server-9_Tools-7a5af8.svg)](./docs/MCP-GUIDE.en.md)
+[![Local-First](https://img.shields.io/badge/Privacy-100%25_Local--First-2d5a3d.svg)](#-key-features)
 
-> **Compliance Notice**: This open-source repository strictly excludes private reverse-engineered signing algorithms, CAPTCHA/anti-bot bypasses, unauthenticated high-concurrency scrapers, or unattended spam bots. All outbound actions default to `dryRun: true` and require explicit human approval.
+A **local-first, plugin-based, 9-tool MCP-ready** open-source AI workbench for social comment lead qualification, outreach drafting, and viral structure breakdown.
+
+Collect public comments via built-in **Douyin / RedNote (Xiaohongshu)** adapters or import **CSV / Excel** spreadsheets from any platform → qualify high-intent leads with chunked AI scoring → review drafts with human-in-the-loop safety guardrails.
+
+<br />
+
+<img src="./docs/assets/demo.gif" alt="AI Lead Radar 12-second Live Demo" width="880" />
+
+</div>
 
 ---
 
-## One-click setup: paste this to your AI
+## ✨ Key Features
 
-Works with AI tools that can run commands on your computer (Claude Code, Codex, Cursor, WorkBuddy). Copy the block and paste it; the AI installs and opens the workbench.
+- **100% Local-First Privacy**: All works, comments, leads, and SQLite databases live on your own machine under `data/` (ignored by `.gitignore`). No cloud upload.
+- **Pluggable Adapters + Universal CSV Import**: Ships with compliant Douyin (`shuadouyin`) & Xiaohongshu (`xiaohongshu-mcp`) local browser adapters, TikHub channel, and a universal CSV/Excel comment importer (extendable to any platform via [docs/SPEC.md](./docs/SPEC.md)).
+- **6 Zero-Key AI Channels + Multi-Model Consensus**: Supports **WorkBuddy, Qwen, Kimi, local Ollama, Claude Code, Codex CLI**, plus any OpenAI-compatible `/v1` API (OpenAI, DeepSeek, OpenRouter, LM Studio, SiliconFlow) with up to 3-model consensus scoring and keyword fallback.
+- **Native 9-Tool stdio MCP Server**: One-click config merging (with automatic backup) for **Claude Desktop, Claude Code, Cursor, Windsurf, Codex, Gemini CLI, Antigravity, Trae & WorkBuddy**.
+- **Human-in-the-Loop Guardrails**: Defaults to `dryRun: true`. Manual draft review, 30–90s randomized delays, daily quota cap (default 20/day), multi-account rotation, and automatic rate-limit circuit breakers.
+- **Refined Apple-Minimalist UI**: Ready out of the box with 18 eye-care light/dark themes, 4-level frosted glass, 5 font presets, and an integrated streaming AI copilot drawer.
+
+---
+
+## 🚀 Quick Start (30 Seconds)
+
+### Option A: Paste to Your AI Agent
+
+Works with Claude Code, Codex, Cursor, Windsurf, Trae, or WorkBuddy:
 
 ```text
-Please install the "AI Lead Radar" workbench on this computer and open it:
-1. Make sure Node.js 22.19+ and Google Chrome are installed; install them if not.
-2. Clone https://github.com/MrHuang003/ai-lead-radar.git and run npm install in it.
-3. Run npm start in the clone dir (on Windows you can also double-click 启动获客雷达.bat).
-4. Open http://127.0.0.1:4173 in a browser and tell me whether it opened.
+Please install "AI Lead Radar" on this computer and open it:
+1. Ensure Node.js 22.19+ and Google Chrome are installed.
+2. Clone https://github.com/MrHuang003/ai-lead-radar.git and run npm install.
+3. Run npm start (on Windows you can also double-click 启动获客雷达.bat).
+4. Open http://127.0.0.1:4173 in a browser and confirm it loads.
 ```
 
-Then fill in your AI and TikHub keys under Settings, scan to log in to Douyin and Xiaohongshu, and talk to the built-in AI assistant on the right. Everything runs and is stored on your own computer.
-
-Advanced: to call the workbench from your own AI client, add it as an MCP server — see [docs/MCP接入指南.md](./docs/MCP接入指南.md). MCP can search, collect, score and queue drafts for review, but cannot send.
-
----
-
-## Key Features
-
-- **Local-First Privacy**: All comments, leads, and settings stay on your machine under `data/` (ignored by `.gitignore`).
-- **Pluggable Adapter Architecture**: Standard adapter interface for compliant local browser tools (currently `shuadouyin` / `dy`) and generic CSV/Excel imports (see [docs/SPEC.md](./docs/SPEC.md)).
-- **Bidirectional Zero-Key Agent Hub & Multi-Tier AI Fallback**: Automatically detects and switches between local zero-key brains (Magpie, Tencent CodeBuddy CLI, Codex CLI, Claude CLI, Ollama), custom OpenAI-compatible APIs (with multi-model consensus scoring), and local keyword rules; ships a 9-tool stdio MCP server with one-click MCP setup for WorkBuddy, Codex, Antigravity, Trae, Claude Code, and Cursor.
-- **Apple Minimalist UI & 4-Level Liquid Glass**: 18 eye-care themes (6 light × 3 brightness tones + 12 dark Morandi palettes), 4-level macOS frosted glass with theme-linked ambient orbs, 7 focus micro-animations, 5 font-size presets, and unified 320ms sidebar/AI-drawer collapse animations.
-- **Human-in-the-Loop Guardrails**: Default dry-run mode, manual draft review, 30–90s randomized delay, daily quota cap (default 20/day), and circuit breaker on rate limits.
-- **Viral Breakdown**: Extracts title patterns, opening hooks, and audience pain points into reusable templates.
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Node.js `>= 22.19` (Windows / macOS)
-- Optional for Douyin local adapter: Chrome + `npm install -g shuadouyin`
-
-### Run Locally
+### Option B: Run Manually
 
 ```bash
+git clone https://github.com/MrHuang003/ai-lead-radar.git
+cd ai-lead-radar
 npm install
-npm start
-```
-
-Open `http://127.0.0.1:4173` in your browser.
-
-### Syntax Check & Unit Tests
-
-```bash
-npm run check
-npm test
+npm start   # Open http://127.0.0.1:4173
 ```
 
 ---
 
-## Documentation & Roadmap
+## 🔌 AI Brains & 9-Client MCP Ecosystem
 
-- Architecture, SQLite schema, adapter contract & MCP tools: [docs/SPEC.md](./docs/SPEC.md)
-- Phased roadmap & tasks: [PLAN.md](./PLAN.md)
-- Live progress snapshot: [PROGRESS.md](./PROGRESS.md)
-- AI collaboration rules: [AGENTS.md](./AGENTS.md)
+| Layer | Supported Tools |
+| --- | --- |
+| **Zero-Key Main Cards (6)** | WorkBuddy · Qwen · Kimi · Ollama (Local) · Claude Code · Codex CLI |
+| **OpenAI-Compatible APIs** | OpenAI · DeepSeek · OpenRouter · Groq · LM Studio · Any `/v1` endpoint |
+| **One-Click MCP Clients (9)** | WorkBuddy · Trae · Cursor · Claude Code · Claude Desktop · Codex · Windsurf · Gemini CLI · Antigravity |
+
+Quick manual JSON config (full guide in [docs/MCP-GUIDE.en.md](./docs/MCP-GUIDE.en.md)):
+
+```json
+{
+  "mcpServers": {
+    "ai-lead-radar": {
+      "command": "node",
+      "args": ["/path/to/ai-lead-radar/src/mcp/server.mjs"]
+    }
+  }
+}
+```
+
+> **Security Boundary**: MCP exposes 9 read/collect/score/draft/notify tools only. It **never** exposes direct DM or comment sending—all outbound messages queue into the web UI for explicit human approval.
 
 ---
 
-## License
+## 🖥 UI Gallery
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/ui-comments.png" alt="Comment Pool & AI Copilot" />
+      <p align="center"><sub>Deduplicated comment pool, chunked AI scoring &amp; streaming AI copilot</sub></p>
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/ui-leads.png" alt="Lead Pool & Outreach Drafts" />
+      <p align="center"><sub>High-intent lead cards with composite scores, rationale &amp; editable drafts</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🛡 Compliance, Tests & Documentation
+
+> **Compliance Notice**: This repository strictly excludes reverse-engineered signing algorithms, CAPTCHA/anti-bot bypasses, unauthenticated high-concurrency scrapers, or unattended spam bots. All outbound actions default to `dryRun: true` and require explicit human approval.
+
+- Architecture, SQLite Schema, Adapter Contract & MCP Spec: [docs/SPEC.md](./docs/SPEC.md)
+- MCP Setup Guide: [English](./docs/MCP-GUIDE.en.md) | [简体中文](./docs/MCP接入指南.md)
+- Roadmap: [PLAN.md](./PLAN.md) · Progress Snapshot: [PROGRESS.md](./PROGRESS.md)
+- Syntax check & unit tests: `npm run check && npm test`
+
+---
+
+## 📄 License
 
 Released under the [MIT License](./LICENSE).

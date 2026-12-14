@@ -1,5 +1,5 @@
 /* ============================================================
-   过程面板 + AI 助手（路线 B：工作台后台直连 Magpie 流式接口）
+   过程面板 + AI 助手（工作台后台直连 OpenAI 兼容流式接口）
    - 过程面板：搜作品 → 采评论 → AI 挑客户，每拿到一篇作品、一条评论就从底部往上贴
    - AI 助手：流式回复、停止、插一句、权限三档、快捷指令、对话里的任务卡和拍板按钮
    依赖 app.js 里的全局函数：$、$$、api、toast、escapeHtml、switchTab、loadWorks 等
@@ -1116,7 +1116,8 @@ const AiChat = (() => {
         return;
       }
       node.classList.add("error");
-      node.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
+      const msg = typeof window.humanizeError === "function" ? window.humanizeError(error, "对话连接中断，请重试") : error.message;
+      node.innerHTML = `<p>${escapeHtml(msg)}</p>`;
       return;
     } finally {
       if (streaming === me) streaming = null;
