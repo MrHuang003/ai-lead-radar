@@ -1046,7 +1046,7 @@ app.post("/api/settings", (req, res) => {
   if (patch.webhookType && !["auto", "feishu", "wecom", "dingtalk"].includes(patch.webhookType)) {
     return res.status(400).json({ error: "群机器人类型不对。" });
   }
-  if (body.aiMode && !["auto", "codebuddy", "qwen", "kimi", "claude", "codex", "ollama", "api", "rules"].includes(body.aiMode)) {
+  if (body.aiMode && !["auto", "codebuddy", "qwen", "kimi", "antigravity", "claude", "codex", "ollama", "api", "rules"].includes(body.aiMode)) {
     return res.status(400).json({ error: "AI 模式不对。" });
   }
   const DEFAULT_SEND_NUMS = { dailyLimit: 20, delayMin: 30, delayMax: 90 };

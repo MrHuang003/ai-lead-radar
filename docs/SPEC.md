@@ -356,7 +356,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 - `leads.status`：`new` 待联系、`review` AI 拟好稿待你确认、`contacted` 已联系、`replied` 已回复、`won` 已成交、`ignored` 不联系。`PATCH /api/leads/:id` 接受上述状态，并支持独立更新 `draftMessage`、`replyDraft` 与清空 `sendStatus`（`null` / `""`）。
 - 触达聚合与筛选：`listLeads` / `getLead` 实时聚合 `send_logs` 返回 `dmSentAt`、`replySentAt`、`dmCount`、`replyCount`、`lastErrorAction`，支持 `status=dm_sent|reply_sent|both_sent`；`getLeadCounts()` 返回 `dmSent`、`replySent`。
-- 发送成功后状态改为 `contacted`（原 `replied` / `won` 保持不变）；允许对同一客户追发私信或追发评论并在顶部实心主色胶囊累计次数（`×2 / ×3`），仅保留同条在队防连点去重保护。
+- 发送成功后状态改为 `contacted`（原 `replied` / `won` 保持不变）；允许对同一客户追发私信或追发评论并在顶部实心主色胶囊累计次数（`×2 / ×3`），仅保留同条在队防连点去重保护；胶囊时间自动按跨日格式化（当天 `HH:mm`、今年跨日 `MM-DD HH:mm`、跨年 `YYYY-MM-DD`，悬停显示完整日期时间）。
 - 安全取消状态机（`POST /api/queue/:id/cancel`）：支持按队列项 ID 或 `leadId` 取消；30–90 秒等待期可毫秒级唤醒中断，执行期在每步边界及按下真实发送键前再次校验，取消后不发出消息、不扣今日额度、不写失败日志、不污染 `leads.send_status`，归档状态为 `cancelled`。
 
 ### 5.2c MCP 接入配置（`GET /api/mcp/config`）
@@ -364,11 +364,11 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 - 按当前代码所在目录生成路径，别人克隆后生成的是他们自己的路径。默认命令用 `node`，另给 `jsonFullPath`（node 完整路径）兜底。
 - `deployPrompt`：给新电脑的一段话，克隆 `package.json` 里 `repository` 的地址、`npm install`、接 MCP、调 `radar_get_status` 确认。fork 后自动换成 fork 的地址。
 
-- `GET /api/agents/overview`（2026-12-14 升级为 6 主卡 + 折叠高级分组 + 9 大 MCP 客户端）：扫描本机 9 大 MCP 客户端安装与接入态（WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity）；模型接入分为 `group: "main"` 6 主卡（腾讯 WorkBuddy / 通义千问 Qwen / 月之暗面 Kimi / Ollama 本地免费模型 / Claude Code / Codex）与 `group: "advanced"` 折叠高级项（本机 OpenAI 兼容网关），并携带各通道可用内置模型列表。
+- `GET /api/agents/overview`（2026-12-15 升级为 7 主卡 + 折叠高级分组 + 9 大 MCP 客户端）：扫描本机 9 大 MCP 客户端安装与接入态（WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity）；模型接入分为 `group: "main"` 7 主卡（腾讯 WorkBuddy / 通义千问 Qwen / 月之暗面 Kimi / Ollama 本地免费模型 / Antigravity 反重力命令行 `agy` / Claude Code / Codex）与 `group: "advanced"` 折叠高级项（本机 OpenAI 兼容网关），并携带各通道可用内置模型列表。
 - `POST /api/agents/login/start`、`GET /api/agents/login/status?provider=`、`POST /api/agents/login/cancel`（2026-12-14）：支持 `codebuddy`（腾讯 WorkBuddy）、`qwen`、`kimi` 三通道后台静默无黑框准备官方组件并拉起官方网页授权/微信扫码登录，实时轮询登录进度与凭据落盘状态。
 - `POST /api/agents/mcp/connect`（2026-12-13）：`{ clientId }` 自动备份原配置文件（`.bak-时间戳`）后，原子合并写入对应 JSON（`mcpServers["ai-lead-radar"]`）或 Codex TOML（`[mcp_servers.ai_lead_radar]`），不覆盖其他已有服务。
 - MCP Server 新增 2 个零 Key 挑客闭环工具（总数升至 9 个）：`radar_fetch_pending_comments`（黑名单预过滤后拉待筛评论与业务设定交由外部智能体自判）和 `radar_save_scored_leads`（按 `commentId` 精准回填作品/作者信息并将客户与草稿写入「待你确认」，同步标记已阅评论 `scored`）。
-- 正向 AI 链路（`lib/ai.mjs`、`chat-stream.mjs`、`viral.mjs`）支持 `codebuddy`（腾讯 WorkBuddy 微信扫码）、`qwen`（通义千问网页授权）、`kimi`（Kimi 网页授权）和 `ollama`（`127.0.0.1:11434/v1` 本地免费模型），并通过设置字段 `cliModel` 支持在卡片胶囊与右侧 AI 助手左下角直接切换账号内置模型（`--model`）。
+- 正向 AI 链路（`lib/ai.mjs`、`chat-stream.mjs`、`viral.mjs`）支持 `codebuddy`（腾讯 WorkBuddy 微信扫码）、`qwen`（通义千问网页授权）、`kimi`（Kimi 网页授权）、`antigravity`（Antigravity 反重力 `agy -p` 命令行，支持透传 `--model` 与 `--effort` 思考强度）和 `ollama`（`127.0.0.1:11434/v1` 本地免费模型），并通过设置字段 `cliModel` 支持在卡片胶囊与右侧 AI 助手左下角直接切换账号内置模型（`--model`）。
 
 ### 5.2e 登录状态、小红书工具路径、发送规则范围
 
@@ -432,7 +432,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
   - **4 档 macOS 毛玻璃材质**：`solid` / `soft` / `standard`（默认）/ `vivid`，联动三色主题径向光斑（`.glow`）与顶部镜面高光细边。
   - **7 档焦点胶囊微动效**（`none` / `rim` 默认 / `pulse` / `sheen` / `edge` / `aurora` / `breath`）与 **5 档全站字体大小**（`compact 92%` ～ `xlarge 118%`，仅作用于内容层，不缩放 `100vh` 外壳）。
 - **右侧 AI 栏统一 320ms 收展动画**：废除 `display: none` 硬切；宽屏（`>= 1281px`）始终维持三栏网格，在 `.app` 上定义 `--chat-slot-w: calc(var(--chat-w, 350px) + 10px)`（收起态 `0px`），避免挂在 `:root` 导致拖宽后的 `--chat-w` 失效；展开静息态内部容器 `min-width: 0; width: 100%` 防 `zoom` 与拖宽裁切发送键，仅在 `.ai-moving` / `.ai-collapsed` 320ms 过渡期按 `calc(var(--chat-w) / var(--ui-zoom))` 锁宽并暂关毛玻璃保 60fps；半屏/窄屏（`<= 1280px`）采用与左侧抽屉镜像的 `translate3d` 抽屉滑入滑出；中缝抓手支持双击还原 `350px`。
-- **设置页重组（2026-12-14 升级为 macOS 左侧分组导航）**：新增「界面外观」专页（18 套浅/暗主题置顶，毛玻璃强弱、焦点胶囊微动效与字体大小归组置于下方，并接入 `Ctrl+K` Spotlight）；左侧主导航「账号与设置」固定到底部左下角；设置弹窗桌面端改为 176px 左侧分组导航（业务与触达 / AI 与互联 / 偏好与帮助），窄屏（`<= 720px`）自动退回顶部横向分段胶囊条；将原「AI 与模型」拆分为 3 个免折叠独立专页：**「免密钥 AI」（`data-panel="ai"`，标题与刷新状态单行左右对齐、三步说明收成一行可展开条，一屏直接露出 6 张扫码主卡）**、**「API 与打分」（`data-panel="ai-api"`，本机网关＋自定义 API＋思考强度＋多模型打分自动拉取）**、**「MCP 接入」（`data-panel="ai-mcp"`，9 客户端一键写配置置顶、万能一键接法沉底兜底）**；切换设置页签自动将 `.settings-panels.scrollTop` 归零。
+- **设置页重组（2026-12-15 精修收紧）**：新增「界面外观」专页（18 套浅/暗主题置顶，毛玻璃强弱、焦点胶囊微动效与字体大小归组置于下方，并接入 `Ctrl+K` Spotlight）；左侧主导航「账号与设置」固定到底部左下角；设置弹窗桌面端改为 176px 左侧分组导航，窄屏（`<= 720px`）退回顶部横向分段胶囊条；「发送红线」的每日上限/最短等待/最长等待改为三列并排紧凑数字卡；「平台接入」抖音与小红书账号区副标题精简并锁定头部同行不换行对齐；原「AI 与模型」拆分的 3 个专页——**「免密钥 AI」（7 主卡含 Antigravity CLI）**、**「API 与打分」**、**「MCP 接入」（9 客户端置顶、万能接法沉底）**——全部统一为一行可展开的 3 步说明折叠条（`.ai-step-fold`）；切换页签自动将 `.settings-panels.scrollTop` 归零。
 - **全站 7 页统一紧凑页头与尺度（2026-12-15）**：首页、作品采集、评论池、客户池、自动私信、评论监控、爆款拆解全部统一 `.view > .page-head`（`H1` 统一 `22px`、一行 `12px` 副标题、小节 `H2` 统一 `15px`、`margin: 15px 0 8px`）；除首页保留 4 张总览大白卡外，其余 6 个业务页右侧全部统一为客户池同款紧凑圆角统计白卡（高 `52px`、数字 `18px`、页头总高齐平 `64px`），作品采集/评论池/客户池白卡支持点击联动下方筛选胶囊与滑块；自动私信演练提示收为一行紧凑提示条，评论监控去除重复介绍段，窄屏（`<= 720px`）自动换行贴齐零空隙。
 
 ## 六、AI 分片并发筛选流水线规范

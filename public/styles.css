@@ -6556,3 +6556,80 @@ html.theme-dark .send-step.active {
     animation: none !important;
   }
 }
+
+/* 发送红线：3 个短数字规则改为三列并排紧凑卡片，避免竖排占满一屏 */
+.modal-settings .field-row.three.send-rules-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 8px 0 10px;
+}
+.modal-settings .send-rules-grid .field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-height: 0;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--t1) 3.5%, var(--card));
+  box-shadow: inset 0 0 0 .5px var(--m-line);
+  border-bottom: 0;
+}
+.modal-settings .send-rules-grid .field + .field {
+  border-top: 0;
+}
+.modal-settings .send-rules-grid .field > span {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.modal-settings .send-rules-grid .field > input {
+  flex: 0 0 auto;
+  width: 100%;
+  height: 36px;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.modal-settings .send-rules-grid .field-hint {
+  margin: 0;
+  padding: 0;
+  flex-basis: auto;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--t2);
+}
+
+/* 平台接入：锁定抖音/小红书头部同行对齐，防止副标题把右侧控件挤换行 */
+.acct-plat-head {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+}
+.acct-plat-meta {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.acct-plat-meta .acct-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct-plat-head .acct-ctrl {
+  flex: none;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .modal-settings .field-row.three.send-rules-grid {
+    grid-template-columns: 1fr;
+  }
+  .acct-plat-head {
+    flex-wrap: wrap;
+  }
+}

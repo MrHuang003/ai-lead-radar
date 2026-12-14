@@ -10,7 +10,7 @@ import { isMonitorDue, isValidCronExpr } from "../src/engine/monitor-scheduler.m
 import { isValidXhsExePath } from "../lib/qr-login.mjs";
 import { runCliSafe } from "../lib/exec-safe.mjs";
 import { extractJson, normalizeReasoningEffort, buildCompletionPayload } from "../lib/ai.mjs";
-import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt, detectLocalBrains, getAccountLoginStatus } from "../src/engine/agent-connect.mjs";
+import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt, detectLocalBrains, detectMcpClients, getAccountLoginStatus } from "../src/engine/agent-connect.mjs";
 import { humanizeError } from "../src/engine/error-text.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -319,11 +319,11 @@ test("MCP server exposes 9 tools and completes zero-key fetch_pending -> save_sc
   }
 });
 
-test("detectLocalBrains groups 6 main cards and moves local gateway to advanced; 9 MCP clients supported", async () => {
+test("detectLocalBrains groups 7 main cards (incl. antigravity) and moves local gateway to advanced; 9 MCP clients supported", async () => {
   const brains = await detectLocalBrains({ aiMode: "auto", apiBase: "http://127.0.0.1:3425/v1" });
   const mainIds = brains.filter((b) => b.group === "main").map((b) => b.id);
   const advIds = brains.filter((b) => b.group === "advanced").map((b) => b.id);
-  assert.deepEqual(mainIds, ["codebuddy", "qwen", "kimi", "ollama", "claude", "codex"]);
+  assert.deepEqual(mainIds, ["codebuddy", "qwen", "kimi", "ollama", "antigravity", "claude", "codex"]);
   assert.deepEqual(advIds, ["magpie"]);
   const wb = brains.find((b) => b.id === "codebuddy");
   assert.equal(wb.recommended, true);
@@ -332,6 +332,9 @@ test("detectLocalBrains groups 6 main cards and moves local gateway to advanced;
   const st = getAccountLoginStatus("codebuddy");
   assert.equal(st.ok, true);
   assert.equal(st.provider, "codebuddy");
+  const clients = detectMcpClients({ rootDir: process.cwd() });
+  assert.equal(clients.length, 9);
+  assert.ok(clients.some((c) => c.id === "antigravity"));
 });
 
 test("humanizeError translates browser/Node English errors into Chinese without leaving raw English", () => {

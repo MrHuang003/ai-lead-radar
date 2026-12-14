@@ -629,7 +629,7 @@ export function cancelAccountLogin(provider) {
   return { ok: true, provider };
 }
 
-/** 扫描本机免填 API Key 可用的 AI 大脑：6 主卡（WorkBuddy / 通义千问 / Kimi / Ollama / Claude Code / Codex）+ 折叠高级（本机兼容网关） */
+/** 扫描本机免填 API Key 可用的 AI 大脑：7 主卡（WorkBuddy / 通义千问 / Kimi / Ollama / Antigravity / Claude Code / Codex）+ 折叠高级（本机兼容网关） */
 export async function detectLocalBrains(settings = {}) {
   const [magpie, ollama] = await Promise.all([probeMagpieQuick(), probeOllamaQuick()]);
   const hasCodebuddy = Boolean(which("codebuddy"));
@@ -638,6 +638,7 @@ export async function detectLocalBrains(settings = {}) {
   const qwenLoggedIn = hasQwen && hasCredentialFiles(LOGIN_SPECS.qwen);
   const hasKimi = Boolean(which("kimi"));
   const kimiLoggedIn = hasKimi && hasCredentialFiles(LOGIN_SPECS.kimi);
+  const hasAgy = Boolean(which("agy"));
   const hasCodex = Boolean(which("codex"));
   const hasClaude = Boolean(which("claude"));
 
@@ -735,6 +736,21 @@ export async function detectLocalBrains(settings = {}) {
       models: ollama.models,
       installPrompt:
         "请帮我安装 Ollama 本地大模型工具，并拉取一个适合中文的轻量模型（如 ollama pull qwen2.5:7b），装好后确认 http://127.0.0.1:11434 可以访问。",
+    },
+    {
+      id: "antigravity",
+      group: "main",
+      authSupported: false,
+      name: "Antigravity 反重力命令行",
+      ico: "AG",
+      icoClass: "ag",
+      installed: hasAgy,
+      loggedIn: hasAgy,
+      ready: hasAgy,
+      active: mode === "antigravity",
+      sub: hasAgy ? "本机已安装 agy 命令行，复用已有账号额度且支持思考强度" : "未检测到 agy 命令，安装并登录 Antigravity CLI 后免填密钥",
+      models: [],
+      installPrompt: "请帮我检查本机是否安装 Antigravity CLI（agy），装好后运行 agy login 引导我完成登录。",
     },
     {
       id: "claude",

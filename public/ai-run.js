@@ -1196,7 +1196,7 @@ const AiChat = (() => {
   }
   const modelChannel = (id) => (String(id).includes("/") ? String(id).split("/")[0] : "");
   const CLI_MODEL_MODES = new Set(["codebuddy", "qwen", "kimi"]);
-  const apiMode = (s) => !["codebuddy", "qwen", "kimi", "codex", "claude", "ollama", "rules"].includes(s?.aiMode || "auto");
+  const apiMode = (s) => !["codebuddy", "qwen", "kimi", "antigravity", "codex", "claude", "ollama", "rules"].includes(s?.aiMode || "auto");
   const REASON_EFFORTS = [
     ["auto", "自动", "按模型默认"],
     ["none", "关", "最快，不思考"],
@@ -1311,15 +1311,17 @@ const AiChat = (() => {
             ? prettyModel(s.cliModel) || "Kimi"
             : mode === "ollama"
               ? prettyModel(s.ollamaModel) || "Ollama"
-              : mode === "codex"
-                ? "Codex"
-                : mode === "claude"
-                  ? "Claude"
-                  : mode === "rules"
-                    ? "关键词规则"
-                    : prettyModel(s.apiModel) || "没选模型";
+              : mode === "antigravity"
+                ? "Antigravity"
+                : mode === "codex"
+                  ? "Codex"
+                  : mode === "claude"
+                    ? "Claude"
+                    : mode === "rules"
+                      ? "关键词规则"
+                      : prettyModel(s.apiModel) || "没选模型";
     const eff = curEffort(s);
-    const effTag = (apiMode(s) || CLI_MODEL_MODES.has(mode)) && EFFORT_SHORT[eff] ? ` · ${EFFORT_SHORT[eff]}` : "";
+    const effTag = (apiMode(s) || CLI_MODEL_MODES.has(mode) || mode === "antigravity") && EFFORT_SHORT[eff] ? ` · ${EFFORT_SHORT[eff]}` : "";
     const name = `${baseName}${effTag}`;
     if (el.textContent !== name) el.textContent = name;
     const vd = $("#aiModelVd");

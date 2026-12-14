@@ -1383,6 +1383,7 @@ function updateStatusBar() {
   if (mode === "codebuddy") text = "WorkBuddy";
   else if (mode === "qwen") text = "通义千问";
   else if (mode === "kimi") text = "Kimi";
+  else if (mode === "antigravity") text = "Antigravity";
   else if (mode === "ollama") text = "Ollama";
   else if (mode === "claude") text = "claude";
   else if (mode === "codex") text = "codex";
@@ -1392,6 +1393,7 @@ function updateStatusBar() {
   else if (ai.codebuddy) text = "WorkBuddy 可用";
   else if (ai.qwen) text = "通义千问 可用";
   else if (ai.kimi) text = "Kimi 可用";
+  else if (ai.antigravity) text = "Antigravity 可用";
   else if (ai.codex) text = "codex 可用";
   else if (ai.claude) text = "claude 可用";
   else if (ai.api) text = "API 可用";
@@ -2440,7 +2442,14 @@ function fmtShortTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return fmtDate(iso).slice(-5);
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  const pad = (n) => String(n).padStart(2, "0");
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const now = new Date();
+  const sameYear = d.getFullYear() === now.getFullYear();
+  const sameDay = sameYear && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  if (sameDay) return hm;
+  const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return sameYear ? `${md} ${hm}` : `${d.getFullYear()}-${md}`;
 }
 
 function parseLeadError(lead) {
@@ -2869,15 +2878,17 @@ function buildLeadBadgesHtml(lead, today) {
   if (dmCnt > 0) {
     const cntHtml = dmCnt > 1 ? `<span class="pill-cnt">×${dmCnt}</span>` : "";
     const timePart = lead.dmSentAt && !(rpCnt > 0 && dmCnt > 1) ? ` · ${escapeHtml(fmtShortTime(lead.dmSentAt))}` : "";
-    pills.push(`<span class="lead-sent-pill" title="已真实发送 ${dmCnt} 条私信">${LEAD_CHECK_SVG}已私信${cntHtml}${timePart}</span>`);
+    const fullTip = lead.dmSentAt ? ` · 最近 ${fmtDate(lead.dmSentAt)}` : "";
+    pills.push(`<span class="lead-sent-pill" title="已真实发送 ${dmCnt} 条私信${escapeHtml(fullTip)}">${LEAD_CHECK_SVG}已私信${cntHtml}${timePart}</span>`);
   }
   if (rpCnt > 0) {
     const cntHtml = rpCnt > 1 ? `<span class="pill-cnt">×${rpCnt}</span>` : "";
     const timePart = dmCnt === 0 && lead.replySentAt ? ` · ${escapeHtml(fmtShortTime(lead.replySentAt))}` : "";
-    pills.push(`<span class="lead-sent-pill" title="已真实回复 ${rpCnt} 条评论">${LEAD_CHECK_SVG}已回评${cntHtml}${timePart}</span>`);
+    const fullTip = lead.replySentAt ? ` · 最近 ${fmtDate(lead.replySentAt)}` : "";
+    pills.push(`<span class="lead-sent-pill" title="已真实回复 ${rpCnt} 条评论${escapeHtml(fullTip)}">${LEAD_CHECK_SVG}已回评${cntHtml}${timePart}</span>`);
   }
   if (!pills.length && lead.sendStatus === "sent" && lead.sentAt) {
-    pills.push(`<span class="lead-sent-pill">${LEAD_CHECK_SVG}已发送 · ${escapeHtml(fmtShortTime(lead.sentAt))}</span>`);
+    pills.push(`<span class="lead-sent-pill" title="已真实发送 · ${escapeHtml(fmtDate(lead.sentAt))}">${LEAD_CHECK_SVG}已发送 · ${escapeHtml(fmtShortTime(lead.sentAt))}</span>`);
   }
   if (!pills.length && today) {
     pills.push('<span class="lead-today" title="按分数排在前面、今天额度够发，建议今天先联系">今天先发</span>');
@@ -3995,7 +4006,7 @@ function renderAccountMgr() {
       }
       return `<section class="acct-plat">
         <div class="acct-plat-head">
-          <div><h3>${cfg.name}</h3><span class="acct-sub">已登录 ${ok} / ${info.slots} 个 · 每个号每天${info.actions.map((x) => ACTION_LABEL[x]).join("、")}${info.actions.length > 1 ? "各" : ""} ${limit} 条，今天最多能${quota}</span></div>
+          <div class="acct-plat-meta"><h3>${cfg.name}</h3><span class="acct-sub" title="已登录 ${ok}/${info.slots} 个 · 每个号每天${info.actions.map((x) => ACTION_LABEL[x]).join("、")}${info.actions.length > 1 ? "各" : ""} ${limit} 条，今天最多能${quota}">已登 ${ok}/${info.slots} · 今日${info.actions.length > 1 ? "私信/回评各" : "回评"} ${ok * limit || limit} 条</span></div>
           <div class="acct-ctrl">
             <div class="stepper" role="group" aria-label="${cfg.name}准备登记几个号">
               <button type="button" data-acct="step" data-p="${p}" data-delta="-1" aria-label="少登记一个" ${info.slots <= 1 ? "disabled" : ""}>−</button>
@@ -4626,6 +4637,7 @@ function syncAiFallbackSeg() {
       codebuddy: "腾讯 WorkBuddy",
       qwen: "通义千问 Qwen",
       kimi: "月之暗面 Kimi",
+      antigravity: "Antigravity 反重力",
       codex: "Codex 命令行",
       claude: "Claude Code",
       ollama: "本地 Ollama",

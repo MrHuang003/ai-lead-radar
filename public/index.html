@@ -667,7 +667,7 @@
                       </div>
                     </details>
                     <div class="login-grid-4" id="localBrainsGrid">
-                      <div class="panel-note" style="margin:0">正在扫描 6 个常用 AI 通道状态…</div>
+                      <div class="panel-note" style="margin:0">正在扫描 7 个常用 AI 通道状态…</div>
                     </div>
                   </section>
                 </section>
@@ -677,14 +677,14 @@
                   <section class="panel">
                     <h2>自定义 OpenAI 兼容 API 与本地网关</h2>
                     <p class="panel-note">兼容 DeepSeek、火山方舟豆包、硅基流动、OpenAI、OpenRouter、LM Studio 及任意本机 OpenAI 兼容网关。</p>
-                    <div class="ai-step-box">
-                      <div class="ai-step-title">填完 API 地址与密钥后会发生什么？</div>
+                    <details class="ai-step-fold">
+                      <summary><span class="ai-step-fold-t">填完 API 地址与密钥后会发生什么？</span><span class="ai-step-fold-hint">3 步说明 · 拉模型、自动生效、多模型打分</span><svg class="ai-step-fold-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.4 6 7.8l3.4-3.4"/></svg></summary>
                       <div class="ai-step-grid">
                         <div class="ai-step-item"><b>1. 填好并点「读取模型」</b>自动拉出该接口下全部可用模型（本机免 Key 网关或 Ollama 密钥可留空）。</div>
                         <div class="ai-step-item"><b>2. 自动保存立即生效</b>工作台挑客户、写私信草稿、右侧 AI 对话立刻改走此接口，按服务商官方接口单价计费。</div>
                         <div class="ai-step-item"><b>3. 多模型联合打分</b>下方可开「几个一起打分」勾 2–3 个模型共同判评论，挑客更准（勾几个消耗对应倍数额度）。</div>
                       </div>
-                    </div>
+                    </details>
                     <div class="ag-grid" id="advancedBrainsGrid" style="margin-bottom:14px"></div>
                     <input type="hidden" id="setAiMode" value="auto" />
                     <div class="ai-fallback-row">
@@ -764,14 +764,14 @@
                   <section class="panel">
                     <h2>让外部 AI 软件遥控本工作台（MCP · 9 工具）</h2>
                     <p class="panel-note">与「免密钥 AI」方向相反：如果你平时习惯在 WorkBuddy、Trae、Cursor、Claude、Codex、Windsurf、Gemini CLI、Antigravity 里聊天干活，接通后可直接吩咐它们调用本工作台。</p>
-                    <div class="ai-step-box">
-                      <div class="ai-step-title">点「一键写 MCP」后会发生什么？</div>
+                    <details class="ai-step-fold">
+                      <summary><span class="ai-step-fold-t">点「一键写 MCP」后会发生什么？</span><span class="ai-step-fold-hint">3 步说明 · 自动备份写入、绝不替你发信</span><svg class="ai-step-fold-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.4 6 7.8l3.4-3.4"/></svg></summary>
                       <div class="ai-step-grid">
                         <div class="ai-step-item"><b>1. 自动备份再写入</b>先备份你原配置文件（<code>.bak</code>），只追加 <code>ai-lead-radar</code> 工具，<strong>绝不覆盖你原有的其他插件</strong>。</div>
                         <div class="ai-step-item"><b>2. 重启外部 AI 后</b>直接在对方对话框吩咐搜视频、采评论、用对方自带模型挑客，结果自动写回本工作台「待你确认」。</div>
                         <div class="ai-step-item"><b>3. 安全底线</b>外部 AI 只管查和写草稿，<strong>绝不替你发私信或回评论</strong>，外发必须回工作台人工点确认。</div>
                       </div>
-                    </div>
+                    </details>
                     <div class="set-cap" id="mcpClientsCap">直接点「一键写 MCP」（9 大客户端，写入前自动备份原配置）</div>
                     <div class="ag-grid" id="mcpClientsGrid">
                       <div class="panel-note" style="margin:0">正在扫描本机已安装的 MCP 客户端…</div>
@@ -820,21 +820,21 @@
                   <section class="panel">
                     <h2>发送规则</h2>
                     <p class="panel-note">默认演练，确认没问题再关掉演练。不知道填多少就照建议值填，空着也按建议值执行。</p>
-                    <div class="field-row three">
+                    <div class="field-row three send-rules-grid">
                       <label class="field">
-                        <span>每个号每天最多（条）</span>
+                        <span>每日上限（条/号）</span>
                         <input id="setDailyLimit" type="number" min="1" max="50" placeholder="建议 20" />
-                        <small class="field-hint">私信、回复评论各算这么多条。新号建议 20，最多 50。</small>
+                        <small class="field-hint">私信与回评各算，建议 20、最多 50</small>
                       </label>
                       <label class="field">
                         <span>最短等待（秒）</span>
                         <input id="setDelayMin" type="number" min="20" max="300" placeholder="建议 30" />
-                        <small class="field-hint">发完一条至少隔这么久再发下一条。建议 30，不能低于 20。</small>
+                        <small class="field-hint">每条最少间隔，建议 30、不低于 20</small>
                       </label>
                       <label class="field">
                         <span>最长等待（秒）</span>
                         <input id="setDelayMax" type="number" min="20" max="600" placeholder="建议 90" />
-                        <small class="field-hint">每次在最短和最长之间随机挑一个时间，像真人。建议 90，要比最短等待大。</small>
+                        <small class="field-hint">区间内随机等待，建议 90、需大于最短</small>
                       </label>
                     </div>
                     <p class="send-rule-now" id="sendRuleNow"></p>
