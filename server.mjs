@@ -1111,6 +1111,13 @@ app.post("/api/settings", (req, res) => {
       patch.businessFields = out;
     }
   }
+  if (body.reasoningEffort !== undefined) {
+    const val = String(body.reasoningEffort || "").trim().toLowerCase();
+    if (!["auto", "none", "low", "medium", "high"].includes(val)) {
+      return res.status(400).json({ error: "思考强度不对。" });
+    }
+    patch.reasoningEffort = val;
+  }
   if (body.scoreModels !== undefined) {
     if (!Array.isArray(body.scoreModels)) return res.status(400).json({ error: "打分模型要传一个列表。" });
     const list = [...new Set(body.scoreModels.map((m) => String(m || "").trim()).filter(Boolean))];
@@ -1198,6 +1205,10 @@ app.post("/api/chat", async (req, res) => {
   try {
     const settings = getSettings();
     const overrideModel = String(req.body?.model || "").trim();
+    const overrideEffort = String(req.body?.reasoningEffort || "").trim().toLowerCase();
+    if (["auto", "none", "low", "medium", "high"].includes(overrideEffort)) {
+      settings.reasoningEffort = overrideEffort;
+    }
     if (overrideModel) {
       const isMagpieModel = /^(trae-cn|codearts|workbuddy|codex|group)\//.test(overrideModel);
       if (isMagpieModel || !String(settings.apiBase || "").trim()) settings.apiBase = `${MAGPIE_BASE}/v1`;
@@ -1356,6 +1367,10 @@ app.post("/api/chat/stream", async (req, res) => {
   try {
     const settings = getSettings();
     const overrideModel = String(req.body?.model || "").trim();
+    const overrideEffort = String(req.body?.reasoningEffort || "").trim().toLowerCase();
+    if (["auto", "none", "low", "medium", "high"].includes(overrideEffort)) {
+      settings.reasoningEffort = overrideEffort;
+    }
     if (overrideModel) {
       const isMagpieModel = /^(trae-cn|codearts|workbuddy|codex|group)\//.test(overrideModel);
       Object.assign(settings, {

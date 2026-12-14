@@ -9,7 +9,7 @@ import { CsvImportAdapter } from "../src/adapters/csv-import.mjs";
 import { isMonitorDue, isValidCronExpr } from "../src/engine/monitor-scheduler.mjs";
 import { isValidXhsExePath } from "../lib/qr-login.mjs";
 import { runCliSafe } from "../lib/exec-safe.mjs";
-import { extractJson } from "../lib/ai.mjs";
+import { extractJson, normalizeReasoningEffort, buildCompletionPayload } from "../lib/ai.mjs";
 import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt, detectLocalBrains, getAccountLoginStatus } from "../src/engine/agent-connect.mjs";
 import { humanizeError } from "../src/engine/error-text.mjs";
 import fs from "node:fs";
@@ -343,4 +343,14 @@ test("humanizeError translates browser/Node English errors into Chinese without 
   assert.match(humanizeError("Unexpected token '<' in JSON", { context: "server" }), /返回数据格式有误/);
   assert.match(humanizeError("SQLITE_BUSY: database is locked", { context: "server" }), /数据库正忙/);
   assert.equal(humanizeError("监控任务不存在", { context: "server" }), "监控任务不存在");
+});
+
+test("normalizeReasoningEffort and buildCompletionPayload pass reasoning_effort only when non-auto", () => {
+  assert.equal(normalizeReasoningEffort("HIGH"), "high");
+  assert.equal(normalizeReasoningEffort("none"), "none");
+  assert.equal(normalizeReasoningEffort("weird"), "auto");
+  const base = { model: "deepseek-r1", messages: [] };
+  assert.equal("reasoning_effort" in buildCompletionPayload(base, { reasoningEffort: "auto" }), false);
+  assert.equal(buildCompletionPayload(base, { reasoningEffort: "medium" }).reasoning_effort, "medium");
+  assert.equal(buildCompletionPayload(base, { reasoningEffort: "low" }).reasoning_effort, "low");
 });

@@ -2,7 +2,7 @@
 // 回复格式：先写给用户看的话，最后单独一行 <<<ACTIONS>>> 后跟动作 JSON 数组；标记前的文字流式发给前端，标记后的解析成动作。
 // 接口不可用时退回 codex / claude 命令（不流式，一次回完），再不行用关键词规则兜底。
 
-import { runChat, resolveOllamaConfig } from "../../lib/ai.mjs";
+import { runChat, resolveOllamaConfig, buildCompletionPayload } from "../../lib/ai.mjs";
 
 export const ACTION_MARK = "<<<ACTIONS>>>";
 const STREAM_TIMEOUT = 120_000;
@@ -18,12 +18,27 @@ export async function streamCompletion({ settings, messages, signal, onDelta }) 
   const onOuterAbort = () => ctrl.abort(new Error("已停止"));
   signal?.addEventListener("abort", onOuterAbort, { once: true });
   try {
-    const response = await fetch(`${base}/chat/completions`, {
+    const basePayload = { model: settings.apiModel || "gpt-4o-mini", temperature: 0.4, stream: true, messages };
+    const payload = buildCompletionPayload(basePayload, settings);
+    let response = await fetch(`${base}/chat/completions`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ model: settings.apiModel || "gpt-4o-mini", temperature: 0.4, stream: true, messages }),
+      body: JSON.stringify(payload),
       signal: ctrl.signal,
     });
+    if (!response.ok && payload.reasoning_effort !== undefined && (response.status === 400 || response.status === 422)) {
+      const errText = await response.text().catch(() => "");
+      if (/reasoning[_-]?effort|unsupported|unknown|extra[_ ]?field|invalid/i.test(errText)) {
+        response = await fetch(`${base}/chat/completions`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(basePayload),
+          signal: ctrl.signal,
+        });
+      } else {
+        throw new Error(`API 返回 ${response.status}：${errText.slice(0, 200)}`);
+      }
+    }
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       throw new Error(`API 返回 ${response.status}：${text.slice(0, 200)}`);

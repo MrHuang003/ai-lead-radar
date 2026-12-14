@@ -330,6 +330,19 @@
       <h2>界面外观</h2>
       <p class="panel-note">自由切换 18 套护眼主题、4 档 macOS 毛玻璃质感、7 档焦点微动效与 5 档字号，设置自动保存在本机浏览器。</p>
 
+      <div class="look-head-row" style="margin-top:8px">
+        <div class="look-section-title">浅色主题（6 套 × 3 档护眼亮度）</div>
+        <div class="glass-seg" id="lookToneSeg">${toneOpts.map(([k, l]) => `<button type="button" data-tone-pick="${k}" class="${k === state.lightTone ? "on" : ""}">${l}</button>`).join("")}</div>
+      </div>
+      <div class="theme-grid">${lightCards}</div>
+
+      <div class="look-head-row">
+        <div class="look-section-title">暗夜护眼（2 档底色 × 6 种莫兰迪点缀＝12 套）</div>
+        <div class="glass-seg" id="lookDarkBaseSeg">${darkBaseOpts.map(([k, l]) => `<button type="button" data-dark-base="${k}" class="${k === state.darkBase ? "on" : ""}">${l}</button>`).join("")}</div>
+      </div>
+      <div class="theme-grid" id="lookDarkGrid"></div>
+
+      <div class="look-section-title" style="margin-top:18px">质感、动效与字号</div>
       <div class="glass-row">
         <div>
           <b>毛玻璃强弱</b>
@@ -349,19 +362,7 @@
         <div class="glass-seg" id="lookCapSeg">${capOpts.map(([k, l]) => `<button type="button" data-cap-pick="${k}" class="${k === state.capAnim ? "on" : ""}">${l}</button>`).join("")}</div>
       </div>
 
-      <div class="look-head-row">
-        <div class="look-section-title">浅色主题（6 套 × 3 档护眼亮度）</div>
-        <div class="glass-seg" id="lookToneSeg">${toneOpts.map(([k, l]) => `<button type="button" data-tone-pick="${k}" class="${k === state.lightTone ? "on" : ""}">${l}</button>`).join("")}</div>
-      </div>
-      <div class="theme-grid">${lightCards}</div>
-
-      <div class="look-head-row">
-        <div class="look-section-title">暗夜护眼（2 档底色 × 6 种莫兰迪点缀＝12 套）</div>
-        <div class="glass-seg" id="lookDarkBaseSeg">${darkBaseOpts.map(([k, l]) => `<button type="button" data-dark-base="${k}" class="${k === state.darkBase ? "on" : ""}">${l}</button>`).join("")}</div>
-      </div>
-      <div class="theme-grid" id="lookDarkGrid"></div>
-
-      <div class="glass-row" style="margin-top:14px">
+      <div class="glass-row">
         <div>
           <b>字体大小</b>
           <small>5 档全站缩放（紧凑 92% ～ 特大 118%），仅缩放内容层不撑坏窗口骨架</small>

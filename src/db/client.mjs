@@ -17,6 +17,7 @@ export const DEFAULT_SETTINGS = {
   apiBase: "https://api.openai.com/v1",
   apiKey: "",
   apiModel: "gpt-4o-mini",
+  reasoningEffort: "auto", // auto / none / low / medium / high
   cliModel: "",
   ollamaModel: "",
   scoreModels: [], // 挑客户一起打分的模型（2–3 个，走接口）；空 = 只用 apiModel 一个

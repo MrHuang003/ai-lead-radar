@@ -636,14 +636,14 @@
                       </div>
                       <button class="ghost-btn small" type="button" id="refreshAgentsBtn">刷新状态</button>
                     </div>
-                    <div class="ai-step-box">
-                      <div class="ai-step-title">点「扫码登录」后会发生什么？（先看清再点，放心不踩坑）</div>
+                    <details class="ai-step-fold">
+                      <summary><span class="ai-step-fold-t">点「扫码登录」后会发生什么？</span><span class="ai-step-fold-hint">3 步说明 · 原软件不掉线、不另花钱</span><svg class="ai-step-fold-chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 4.4 6 7.8l3.4-3.4"/></svg></summary>
                       <div class="ai-step-grid">
                         <div class="ai-step-item"><b>1. 点按钮后发生什么</b>首次约 10–30 秒后台静默装官方组件（不弹黑框），随后自动打开官方网页给你扫码或输验证码。</div>
                         <div class="ai-step-item"><b>2. 手机扫完码之后会怎样</b>点「同意授权」后卡片变绿「已登录」，<strong>原软件不会被顶掉线</strong>，登录凭据只存在你本机电脑，并自动拉出自带模型。</div>
                         <div class="ai-step-item"><b>3. 扫完怎么用＆扣不扣费</b>直接消耗原账号的免费/会员额度，<strong>不用另买 API Key、不额外扣费</strong>；接通后在右侧 AI 助手左下角直接选模型干活。</div>
                       </div>
-                    </div>
+                    </details>
                     <div class="login-grid-4" id="localBrainsGrid">
                       <div class="panel-note" style="margin:0">正在扫描 6 个常用 AI 通道状态…</div>
                     </div>
@@ -691,6 +691,19 @@
                       <select id="apiModelSelect" aria-label="模型" data-ms-search="1" data-ms-group="1" data-ms-empty="没有匹配的模型"></select>
                       <button class="ghost-btn small" id="readModelsBtn" type="button">读取模型</button>
                     </div>
+                    <div class="reason-field" id="reasoningEffortRow">
+                      <div class="reason-txt">
+                        <b>思考强度（推理深度）</b>
+                        <small>支持推理的模型按所选深度思考，普通模型选「自动」或不支持时会自动忽略不报错；也可在右侧 AI 助手模型二级菜单随时切换</small>
+                      </div>
+                      <div class="reason-seg" id="reasoningEffortSeg" role="radiogroup" aria-label="思考强度">
+                        <button type="button" role="radio" data-effort="auto" class="on">自动</button>
+                        <button type="button" role="radio" data-effort="none">关</button>
+                        <button type="button" role="radio" data-effort="low">低</button>
+                        <button type="button" role="radio" data-effort="medium">中</button>
+                        <button type="button" role="radio" data-effort="high">高</button>
+                      </div>
+                    </div>
                     <!-- 挑客户打分：只用上面一个，或勾 2–3 个模型一起打分 -->
                     <div class="sm-block" id="scoreModelsBlock">
                       <div class="sm-head">
@@ -737,6 +750,11 @@
                         <div class="ai-step-item"><b>3. 安全底线</b>外部 AI 只管查和写草稿，<strong>绝不替你发私信或回评论</strong>，外发必须回工作台人工点确认。</div>
                       </div>
                     </div>
+                    <div class="set-cap" id="mcpClientsCap">直接点「一键写 MCP」（9 大客户端，写入前自动备份原配置）</div>
+                    <div class="ag-grid" id="mcpClientsGrid">
+                      <div class="panel-note" style="margin:0">正在扫描本机已安装的 MCP 客户端…</div>
+                    </div>
+                    <div class="set-cap">没扫到你的客户端，或想接其他 AI 软件？用下面的万能一键接法</div>
                     <div class="ag-hero">
                       <div class="ag-hero-txt">
                         <b>万能一键接法：复制 MCP 接入指令</b>
@@ -748,10 +766,6 @@
                       </div>
                     </div>
                     <div class="ag-prompt-box hidden" id="unifiedMcpPromptBox">正在生成本机 MCP 接入指令…</div>
-                    <div class="set-cap" id="mcpClientsCap">或直接点下方「一键写 MCP」（9 大客户端，写入前自动备份原配置）</div>
-                    <div class="ag-grid" id="mcpClientsGrid">
-                      <div class="panel-note" style="margin:0">正在扫描本机已安装的 MCP 客户端…</div>
-                    </div>
                     <div class="ag-flow">
                       <b>MCP 零 Key 闭环（9 个工具）：</b>搜作品 → 采评论 → <b>拉待筛评论交给外部智能体自带大模型判</b> → <b>写回挑好的客户与草稿到工作台</b> → 你在工作台逐条确认发送（绝不自动群发）。
                     </div>

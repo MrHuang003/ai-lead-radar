@@ -712,6 +712,8 @@ const AiChat = (() => {
   const HIST_CHECK_SVG = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.2 6.3 4.8 8.8 9.8 3.4"/></svg>`;
   const HIST_TRASH_SVG = `<svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M6 6l1 14a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-14"/></svg>`;
   let histItems = [];
+  let histLoaded = false;
+  let histReqSeq = 0;
   const histSelected = new Set();
   let confirmResolver = null;
 
@@ -814,22 +816,36 @@ const AiChat = (() => {
         return `<div class="ai-hist-row${on ? " on" : ""}${checked ? " checked" : ""}" data-hist-id="${escapeHtml(c.id)}"><button class="ai-hist-chk" type="button" data-hist-chk="${escapeHtml(c.id)}" aria-label="选中这段对话" aria-pressed="${checked ? "true" : "false"}">${HIST_CHECK_SVG}</button><span class="t">${escapeHtml(c.title)}</span><small>${escapeHtml(fmtDate(c.updatedAt))}</small><button class="ai-hist-del" type="button" data-hist-del="${escapeHtml(c.id)}" title="删除这段对话" aria-label="删除">${HIST_TRASH_SVG}</button></div>`;
       })
       .join("");
-    h.innerHTML = `${topHtml}<div class="ai-hist-list">${rows || '<div class="ai-hist-empty">还没有历史对话</div>'}</div>`;
+    h.innerHTML = `${topHtml}<div class="ai-hist-list">${rows || '<div class="ai-hist-empty"><b>还没有历史对话</b><span>发第一句话后会自动保存，下次点开秒出列表</span></div>'}</div>`;
   }
 
-  async function openHist() {
+  async function openHist({ forceReload = false } = {}) {
     const h = $("#aiHist");
     h.classList.remove("hidden");
     $("#aiHistBtn").classList.add("on");
     $("#aiHistBtn").setAttribute("aria-expanded", "true");
-    h.innerHTML = `<div class="ai-hist-top"><button class="ai-hist-btn" type="button" data-hist-new="1">＋ 新对话</button></div><div class="ai-hist-list"><div class="ai-hist-empty">读取中…</div></div>`;
-    try {
-      const { conversations } = await api("/api/conversations");
-      histItems = Array.isArray(conversations) ? conversations : [];
+    const seq = ++histReqSeq;
+    // 已经拉过一次时先秒出缓存（空态直接显示「还没有历史对话」），后台静默刷新，避免每次闪「读取中…」
+    if (histLoaded && !forceReload) {
       renderHist();
+    } else {
+      h.innerHTML = `<div class="ai-hist-top"><button class="ai-hist-btn" type="button" data-hist-new="1">＋ 新对话</button></div><div class="ai-hist-list"><div class="ai-hist-empty">读取中…</div></div>`;
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(new Error("超时")), 5000);
+    try {
+      const { conversations } = await api("/api/conversations", { signal: ctrl.signal });
+      if (seq !== histReqSeq) return;
+      histItems = Array.isArray(conversations) ? conversations : [];
+      histLoaded = true;
+      if (!h.classList.contains("hidden")) renderHist();
     } catch (error) {
-      const empty = h.querySelector(".ai-hist-empty");
-      if (empty) empty.textContent = `没读到：${error.message}`;
+      if (seq !== histReqSeq) return;
+      if (histLoaded && !forceReload) return;
+      const msg = ctrl.signal.aborted ? "读取历史超时，已停止等待" : `没读到历史：${error.message}`;
+      h.innerHTML = `<div class="ai-hist-top"><button class="ai-hist-btn" type="button" data-hist-new="1">＋ 新对话</button></div><div class="ai-hist-list"><div class="ai-hist-empty"><b>${escapeHtml(msg)}</b><button type="button" class="ai-hist-retry" data-hist-retry="1">重新读取</button></div></div>`;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -1181,14 +1197,112 @@ const AiChat = (() => {
   const modelChannel = (id) => (String(id).includes("/") ? String(id).split("/")[0] : "");
   const CLI_MODEL_MODES = new Set(["codebuddy", "qwen", "kimi"]);
   const apiMode = (s) => !["codebuddy", "qwen", "kimi", "codex", "claude", "ollama", "rules"].includes(s?.aiMode || "auto");
+  const REASON_EFFORTS = [
+    ["auto", "自动", "按模型默认"],
+    ["none", "关", "最快，不思考"],
+    ["low", "低", "轻度推理"],
+    ["medium", "中", "日常均衡"],
+    ["high", "高", "深度推理"],
+  ];
+  const EFFORT_SHORT = { auto: "", none: "关", low: "低", medium: "中", high: "高" };
+  const curEffort = (s = state.settings) => {
+    const v = String(s?.reasoningEffort || "auto").toLowerCase();
+    return v in EFFORT_SHORT ? v : "auto";
+  };
   let modelList = null;
+  let modelSubEl = null;
+  let subHoverTimer = 0;
+  let subCloseTimer = 0;
+  let subTarget = null; // { model, kind: "api" | "cli", row }
+  let menuMainHtml = "";
+
+  function ensureModelSub() {
+    if (modelSubEl) return modelSubEl;
+    modelSubEl = document.createElement("div");
+    modelSubEl.id = "aiModelSub";
+    modelSubEl.className = "ai-model-sub hidden";
+    modelSubEl.setAttribute("role", "menu");
+    modelSubEl.setAttribute("aria-label", "选择思考强度");
+    document.body.appendChild(modelSubEl);
+    modelSubEl.addEventListener("mouseenter", () => clearTimeout(subCloseTimer));
+    modelSubEl.addEventListener("mouseleave", () => scheduleCloseSub());
+    modelSubEl.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const opt = e.target.closest("[data-sub-effort]");
+      if (!opt || !subTarget) return;
+      pickModelWithEffort(subTarget.model, subTarget.kind, opt.dataset.subEffort);
+    });
+    return modelSubEl;
+  }
+
+  function closeModelSub() {
+    clearTimeout(subHoverTimer);
+    clearTimeout(subCloseTimer);
+    subTarget = null;
+    if (modelSubEl) modelSubEl.classList.add("hidden");
+    $("#aiModelMenu")?.querySelectorAll(".ai-model-opt.sub-open").forEach((el) => el.classList.remove("sub-open"));
+  }
+
+  function scheduleCloseSub() {
+    clearTimeout(subHoverTimer);
+    clearTimeout(subCloseTimer);
+    subCloseTimer = setTimeout(() => closeModelSub(), 180);
+  }
+
+  function renderSubOptions(model, kind) {
+    const s = state.settings || {};
+    const activeModel = kind === "cli" ? s.cliModel || "" : s.apiModel || "";
+    const isCurModel = model === activeModel;
+    const eff = curEffort(s);
+    return REASON_EFFORTS.map(([k, label, desc]) => {
+      const on = isCurModel && eff === k;
+      return `<button type="button" role="menuitemradio" class="ai-model-sub-opt${on ? " on" : ""}" aria-checked="${on}" data-sub-effort="${k}" data-sub-model="${escapeHtml(model)}" data-sub-kind="${kind}"><span class="lb">${escapeHtml(label)}</span><small>${escapeHtml(desc)}</small></button>`;
+    }).join("");
+  }
+
+  function openModelSub(row, { inlineOnly = false } = {}) {
+    if (!row) return;
+    const model = row.dataset.cliModel || row.dataset.model || "";
+    const kind = row.dataset.cliModel ? "cli" : "api";
+    if (!model) return;
+    clearTimeout(subCloseTimer);
+    const menu = $("#aiModelMenu");
+    if (!menu || menu.classList.contains("hidden")) return;
+    const menuRect = menu.getBoundingClientRect();
+    const subW = 196;
+
+    // 窄屏或左侧放不下二级卡时，切入菜单内二级视图（带「← 返回模型」）避免溢出屏幕
+    if (inlineOnly || menuRect.left < subW + 14) {
+      closeModelSub();
+      subTarget = { model, kind, row: null };
+      menu.innerHTML =
+        `<div class="ai-model-sub-nav"><button type="button" class="ai-model-sub-back" data-sub-back="1">‹ 返回模型</button><span class="ai-model-sub-title" title="${escapeHtml(model)}">${escapeHtml(prettyModel(model))}</span></div>` +
+        `<div class="ai-model-sub-h">思考强度（推理深度）</div>` +
+        `<div class="ai-model-sub-list">${renderSubOptions(model, kind)}</div>`;
+      return;
+    }
+
+    const sub = ensureModelSub();
+    subTarget = { model, kind, row };
+    menu.querySelectorAll(".ai-model-opt.sub-open").forEach((el) => el.classList.toggle("sub-open", el === row));
+    sub.innerHTML =
+      `<div class="ai-model-sub-h" title="${escapeHtml(model)}">${escapeHtml(prettyModel(model))} · 思考强度</div>` +
+      `<div class="ai-model-sub-list">${renderSubOptions(model, kind)}</div>`;
+    sub.classList.remove("hidden");
+    const rowRect = row.getBoundingClientRect();
+    const subH = sub.offsetHeight || 208;
+    const left = Math.max(8, Math.round(menuRect.left - subW - 6));
+    const top = Math.max(10, Math.min(window.innerHeight - subH - 10, Math.round(rowRect.top - 8)));
+    sub.style.left = `${left}px`;
+    sub.style.top = `${top}px`;
+  }
 
   function syncModelName() {
     const s = state.settings;
     const el = $("#aiModelName");
     if (!el || !s) return;
     const mode = s.aiMode || "auto";
-    const name =
+    const baseName =
       mode === "codebuddy"
         ? prettyModel(s.cliModel) || "WorkBuddy"
         : mode === "qwen"
@@ -1204,6 +1318,9 @@ const AiChat = (() => {
                   : mode === "rules"
                     ? "关键词规则"
                     : prettyModel(s.apiModel) || "没选模型";
+    const eff = curEffort(s);
+    const effTag = (apiMode(s) || CLI_MODEL_MODES.has(mode)) && EFFORT_SHORT[eff] ? ` · ${EFFORT_SHORT[eff]}` : "";
+    const name = `${baseName}${effTag}`;
     if (el.textContent !== name) el.textContent = name;
     const vd = $("#aiModelVd");
     if (vd && typeof modelVendor === "function") {
@@ -1212,18 +1329,24 @@ const AiChat = (() => {
       vd.className = `vd ${k}`;
       vd.textContent = t;
     }
+    const effDesc = REASON_EFFORTS.find(([k]) => k === eff)?.[1] || "自动";
     $("#aiModelBtn").title =
       apiMode(s) || CLI_MODEL_MODES.has(mode)
-        ? `对话用的模型：${apiMode(s) ? s.apiModel || "没选" : s.cliModel || name}（点开换）`
-        : "现在走本机命令行，在设置「AI 与模型」里换";
+        ? `对话模型：${apiMode(s) ? s.apiModel || "没选" : s.cliModel || baseName}｜思考强度：${effDesc}（点开换模型或右侧 › 选思考强度）`
+        : "现在走本机命令行，在设置「免密钥 AI / API 与打分」里换";
   }
 
+  const SUB_CHEV_SVG = `<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>`;
+
   async function openModelMenu() {
+    closeModelSub();
     const menu = $("#aiModelMenu");
     const s = state.settings || {};
     const mode = s.aiMode || "auto";
-    const head = '<div class="ai-model-h">对话用的模型</div>';
-    const foot = '<button type="button" class="ai-model-more" data-more="1">切换 AI 账号、挑客户打分模型在「设置 → AI 与模型」里改</button>';
+    const eff = curEffort(s);
+    const effShort = EFFORT_SHORT[eff];
+    const head = '<div class="ai-model-h"><span>对话用的模型</span><small>悬停或点 › 选思考强度</small></div>';
+    const foot = '<button type="button" class="ai-model-more" data-more="1">切换 AI 账号、挑客户打分模型在「设置」里改</button>';
     menu.classList.remove("hidden");
     $("#aiModelBtn").setAttribute("aria-expanded", "true");
     if (CLI_MODEL_MODES.has(mode)) {
@@ -1245,15 +1368,18 @@ const AiChat = (() => {
         menu.innerHTML = `${head}<div class="ai-model-tip">未读到 ${escapeHtml(chName)} 内置模型，请先在设置里扫码登录。</div>${foot}`;
         return;
       }
-      menu.innerHTML =
+      menuMainHtml =
         head +
         `<div class="ai-model-list">${list
           .map((m) => {
             const [k, , t] = modelVendor(m);
-            return `<button type="button" role="option" class="ai-model-opt${m === cur ? " on" : ""}" aria-selected="${m === cur}" data-cli-model="${escapeHtml(m)}"><span class="vd ${k}" aria-hidden="true">${t}</span><span class="nm">${escapeHtml(prettyModel(m))}</span><small>${escapeHtml(chName)}</small></button>`;
+            const on = m === cur;
+            const badge = on && effShort ? `<span class="ai-model-eff">${escapeHtml(effShort)}</span>` : "";
+            return `<button type="button" role="option" class="ai-model-opt${on ? " on" : ""}" aria-selected="${on}" data-cli-model="${escapeHtml(m)}"><span class="vd ${k}" aria-hidden="true">${t}</span><span class="nm">${escapeHtml(prettyModel(m))}</span>${badge}<small>${escapeHtml(chName)}</small><span class="ai-model-chev" data-open-sub="1" title="选思考强度" aria-label="选思考强度">${SUB_CHEV_SVG}</span></button>`;
           })
           .join("")}</div>` +
         foot;
+      menu.innerHTML = menuMainHtml;
       menu.querySelector(".ai-model-opt.on")?.scrollIntoView({ block: "nearest" });
       return;
     }
@@ -1279,21 +1405,45 @@ const AiChat = (() => {
       const vb = order.indexOf(modelVendor(b)[1]);
       return va - vb || prettyModel(a).localeCompare(prettyModel(b));
     });
-    menu.innerHTML =
+    menuMainHtml =
       head +
       `<div class="ai-model-list">${list
         .map((m) => {
           const [k, , t] = modelVendor(m);
-          return `<button type="button" role="option" class="ai-model-opt${m === cur ? " on" : ""}" aria-selected="${m === cur}" data-model="${escapeHtml(m)}"><span class="vd ${k}" aria-hidden="true">${t}</span><span class="nm">${escapeHtml(prettyModel(m))}</span><small>${escapeHtml(modelChannel(m))}</small></button>`;
+          const on = m === cur;
+          const badge = on && effShort ? `<span class="ai-model-eff">${escapeHtml(effShort)}</span>` : "";
+          return `<button type="button" role="option" class="ai-model-opt${on ? " on" : ""}" aria-selected="${on}" data-model="${escapeHtml(m)}"><span class="vd ${k}" aria-hidden="true">${t}</span><span class="nm">${escapeHtml(prettyModel(m))}</span>${badge}<small>${escapeHtml(modelChannel(m))}</small><span class="ai-model-chev" data-open-sub="1" title="选思考强度" aria-label="选思考强度">${SUB_CHEV_SVG}</span></button>`;
         })
         .join("")}</div>` +
       foot;
+    menu.innerHTML = menuMainHtml;
     menu.querySelector(".ai-model-opt.on")?.scrollIntoView({ block: "nearest" });
   }
 
   function closeModelMenu() {
+    closeModelSub();
     $("#aiModelMenu")?.classList.add("hidden");
     $("#aiModelBtn")?.setAttribute("aria-expanded", "false");
+  }
+
+  async function pickModelWithEffort(m, kind, effort) {
+    closeModelMenu();
+    if (!m) return;
+    const eff = ["auto", "none", "low", "medium", "high"].includes(effort) ? effort : curEffort();
+    const field = kind === "cli" ? "cliModel" : "apiModel";
+    const unchanged = m === state.settings?.[field] && eff === curEffort();
+    if (unchanged) return;
+    try {
+      const { settings } = await api("/api/settings", { method: "POST", body: { [field]: m, reasoningEffort: eff } });
+      if (settings) state.settings = settings;
+      if (kind !== "cli" && $("#setApiModel")) $("#setApiModel").value = m;
+      window.syncReasoningEffortSeg?.(eff);
+      syncModelName();
+      const effLbl = REASON_EFFORTS.find(([k]) => k === eff)?.[1] || "自动";
+      toast(`已切为 ${prettyModel(m)}（思考：${effLbl}）`);
+    } catch (error) {
+      toast(`设置没保存：${error.message}`, "error");
+    }
   }
 
   async function pickModel(m) {
@@ -1302,7 +1452,6 @@ const AiChat = (() => {
     try {
       const { settings } = await api("/api/settings", { method: "POST", body: { apiModel: m } });
       if (settings) state.settings = settings;
-      // 设置弹窗里的输入框也跟着改，免得在那边保存时又改回去
       if ($("#setApiModel")) $("#setApiModel").value = m;
       syncModelName();
       toast(`对话改用 ${prettyModel(m)}`);
@@ -1332,8 +1481,36 @@ const AiChat = (() => {
       e.stopPropagation();
       menu.classList.contains("hidden") ? openModelMenu() : closeModelMenu();
     });
+    menu.addEventListener("pointerover", (e) => {
+      if (e.pointerType !== "mouse") return;
+      const row = e.target.closest(".ai-model-opt[data-model], .ai-model-opt[data-cli-model]");
+      if (!row) return;
+      clearTimeout(subCloseTimer);
+      if (subTarget?.row === row) return;
+      clearTimeout(subHoverTimer);
+      subHoverTimer = setTimeout(() => {
+        const rect = menu.getBoundingClientRect();
+        if (rect.left >= 210) openModelSub(row);
+      }, 110);
+    });
+    menu.addEventListener("mouseleave", () => scheduleCloseSub());
     menu.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (e.target.closest("[data-sub-back]")) {
+        subTarget = null;
+        if (menuMainHtml) menu.innerHTML = menuMainHtml;
+        return;
+      }
+      const inlineEff = e.target.closest("[data-sub-effort]");
+      if (inlineEff) {
+        return pickModelWithEffort(inlineEff.dataset.subModel, inlineEff.dataset.subKind, inlineEff.dataset.subEffort);
+      }
+      const chev = e.target.closest("[data-open-sub]");
+      if (chev) {
+        const row = chev.closest(".ai-model-opt");
+        if (row) openModelSub(row);
+        return;
+      }
       const cliOpt = e.target.closest("[data-cli-model]");
       if (cliOpt) return pickCliModel(cliOpt.dataset.cliModel);
       const opt = e.target.closest("[data-model]");
@@ -1343,8 +1520,12 @@ const AiChat = (() => {
         if (typeof openSettingsModal === "function") openSettingsModal("ai");
       }
     });
-    document.addEventListener("click", closeModelMenu);
+    document.addEventListener("click", (e) => {
+      if (e.target.closest("#aiModelSub")) return;
+      closeModelMenu();
+    });
     document.addEventListener("keydown", (e) => e.key === "Escape" && !menu.classList.contains("hidden") && closeModelMenu());
+    window.addEventListener("resize", closeModelSub);
   }
 
   /** 对话里的任务卡：跟着过程面板实时变 */
@@ -1671,6 +1852,7 @@ const AiChat = (() => {
     $("#aiHist").addEventListener("click", async (e) => {
       e.stopPropagation();
       if (e.target.closest("[data-hist-new]")) return newChat();
+      if (e.target.closest("[data-hist-retry]")) return openHist({ forceReload: true });
       if (e.target.closest("[data-hist-clear]")) {
         histSelected.clear();
         return renderHist();

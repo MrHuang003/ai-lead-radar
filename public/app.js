@@ -813,12 +813,13 @@ function renderMagpieUi() {
   const probeBtn = $("#magpieProbeBtn");
   const status = $("#magpieStatus");
   const applyBtn = $("#magpieApplyBtn");
-  if (!probeBtn || !applyBtn) return;
   const probing = m.status === "probing";
-  const connected = m.status === "ok" && isMagpieBase($("#setApiBase").value);
+  const connected = m.status === "ok" && isMagpieBase($("#setApiBase")?.value);
 
-  probeBtn.disabled = probing;
-  probeBtn.textContent = probing ? "检测中…" : m.status === "ok" || m.status === "error" ? "重新检测" : "检测";
+  if (probeBtn) {
+    probeBtn.disabled = probing;
+    probeBtn.textContent = probing ? "检测中…" : m.status === "ok" || m.status === "error" ? "重新检测" : "检测";
+  }
   if (status) {
     // 已接入：绿；检测到但没接入：主色；没检测到：灰
     const cls = probing ? "busy" : connected ? "ok" : m.status === "ok" ? "biz" : "off";
@@ -835,10 +836,12 @@ function renderMagpieUi() {
     status.innerHTML = `<i></i>${escapeHtml(text)}`;
     status.title = m.status === "error" ? m.error : connected ? "AI 正在走本机 Magpie 网关" : "";
   }
-  // 已接入就不再显示「接入」按钮，状态看左边的绿色胶囊
-  applyBtn.classList.toggle("hidden", connected || m.status !== "ok");
-  applyBtn.disabled = probing;
-  applyBtn.title = "把 API 地址设为本机 Magpie 网关、清空 Key";
+  if (applyBtn) {
+    // 已接入就不再显示「接入」按钮，状态看左边的绿色胶囊
+    applyBtn.classList.toggle("hidden", connected || m.status !== "ok");
+    applyBtn.disabled = probing;
+    applyBtn.title = "把 API 地址设为本机 Magpie 网关、清空 Key";
+  }
 
   renderModelField();
 }
@@ -1134,12 +1137,45 @@ function onScoreModelsChanged() {
   saveSettings({ silent: true });
 }
 
+let scoreModelsLoading = false;
+
+async function ensureScoreModelsLoaded() {
+  if (scoreUi.models.length || scoreModelsLoading) return;
+  const base = String($("#setApiBase")?.value || "").trim().replace(/\/+$/, "");
+  if (!base) return;
+  scoreModelsLoading = true;
+  const list = $("#scoreModelList");
+  if (list && !scoreUi.models.length) {
+    list.innerHTML = `<p class="sm-rule">正在读取可选模型…</p>`;
+  }
+  try {
+    if (isMagpieBase(base) && state.magpie.status !== "ok") {
+      await probeMagpie();
+    }
+    if (!scoreUi.models.length) {
+      const res = await api("/api/ai/models", { method: "POST", body: { base, key: $("#setApiKey")?.value?.trim() || "" } });
+      if (res.ok && Array.isArray(res.models) && res.models.length) {
+        state.apiModels = { base, list: res.models };
+        renderModelField();
+      }
+    }
+  } catch {
+    /* 读取失败退回原引导提示 */
+  } finally {
+    scoreModelsLoading = false;
+    if (!scoreUi.models.length) renderScoreModels();
+  }
+}
+
 function setScoreDd(open) {
   const dd = $("#scoreModelDd");
   if (!dd || dd.classList.contains("open") === open) return;
   dd.classList.toggle("open", open);
   $("#scoreModelTrigger").setAttribute("aria-expanded", String(open));
-  if (open) $("#scoreModelSearch").focus();
+  if (open) {
+    $("#scoreModelSearch").focus();
+    if (!scoreUi.models.length) ensureScoreModelsLoaded();
+  }
 }
 
 function bindScoreModels() {
@@ -2866,6 +2902,39 @@ async function loadContentDrafts() {
 
 /* ---------------- settings ---------------- */
 
+function syncReasoningEffortSeg(val = state.settings?.reasoningEffort || "auto") {
+  const seg = $("#reasoningEffortSeg");
+  if (!seg) return;
+  const cur = ["auto", "none", "low", "medium", "high"].includes(val) ? val : "auto";
+  seg.dataset.value = cur;
+  seg.querySelectorAll("button[data-effort]").forEach((b) => {
+    const on = b.dataset.effort === cur;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+  });
+}
+
+function getReasoningEffort() {
+  return $("#reasoningEffortSeg")?.dataset.value || state.settings?.reasoningEffort || "auto";
+}
+
+function bindReasoningEffortSeg() {
+  const seg = $("#reasoningEffortSeg");
+  if (!seg || seg.dataset.bound) return;
+  seg.dataset.bound = "1";
+  seg.addEventListener("click", (e) => {
+    const btn = e.target.closest("button[data-effort]");
+    if (!btn) return;
+    const next = btn.dataset.effort;
+    if (next === getReasoningEffort()) return;
+    syncReasoningEffortSeg(next);
+    if (state.settings) state.settings.reasoningEffort = next;
+    saveSettings({ silent: true });
+    window.onSettingsChanged?.();
+  });
+}
+window.syncReasoningEffortSeg = syncReasoningEffortSeg;
+
 function fillSettings() {
   const s = state.settings;
   if (!s) return;
@@ -2876,6 +2945,7 @@ function fillSettings() {
   $("#setApiBase").value = s.apiBase || "";
   $("#setApiModel").value = s.apiModel || "";
   $("#setApiKey").value = s.apiKey || "";
+  syncReasoningEffortSeg(s.reasoningEffort || "auto");
   fillScoreModels(s);
   renderScoreModels();
   // 存的是 0 或空：框里留空显示建议值，实际按建议值执行
@@ -3015,6 +3085,7 @@ async function saveSettings({ silent = false } = {}) {
         aiMode: $("#setAiMode").value,
         apiBase: $("#setApiBase").value,
         apiModel: $("#setApiModel").value,
+        reasoningEffort: getReasoningEffort(),
         ...($("#setApiKey") ? { apiKey: $("#setApiKey").value } : {}),
         scoreModels: scoreModelsForSave(),
         ...sendRules.values,
@@ -3576,7 +3647,7 @@ function renderAgentsOverview() {
   const installedCount = clients.filter((c) => c.installed).length;
   const cap = $("#mcpClientsCap");
   if (cap) {
-    cap.textContent = `或直接点下方「一键写 MCP」（本机已扫出 ${installedCount} 个 MCP 客户端，写入前自动备份原配置）`;
+    cap.textContent = `直接点「一键写 MCP」（本机已扫出 ${installedCount} 个 MCP 客户端，写入前自动备份原配置）`;
   }
   const mcpGrid = $("#mcpClientsGrid");
   if (mcpGrid) {
@@ -5300,6 +5371,7 @@ function bindEvents() {
   if ($("#magpieApplyBtn")) $("#magpieApplyBtn").addEventListener("click", applyMagpie);
   if ($("#readModelsBtn")) $("#readModelsBtn").addEventListener("click", readApiModels);
   bindScoreModels();
+  bindReasoningEffortSeg();
   bindBusiness();
   bindAiFallbackSeg();
   $("#homeQuick").addEventListener("click", (event) => {
