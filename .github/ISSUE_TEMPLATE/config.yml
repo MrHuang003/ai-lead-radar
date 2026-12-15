@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 社区讨论、玩法分享与新平台投票 / GitHub Discussions
+    url: https://github.com/MrHuang003/ai-lead-radar/discussions
+    about: 交流行业搜索词库、AI 挑客提示词、部署排障，或投票决定下一个适配的平台
+  - name: MCP 接入与排障文档 / MCP Setup Guide
+    url: https://github.com/MrHuang003/ai-lead-radar/blob/main/docs/MCP%E6%8E%A5%E5%85%A5%E6%8C%87%E5%8D%97.md
+    about: 查看 9 大 AI 客户端一键配置方法与常见排障说明

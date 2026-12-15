@@ -2,16 +2,21 @@
 
 # ⚡ AI 自动获客工作台（AI Lead Radar）
 
-**简体中文** | [English](./README.en.md)
+**🌐 简体中文** ｜ **[English README →](./README.en.md)**
 
+[![CI](https://github.com/MrHuang003/ai-lead-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/MrHuang003/ai-lead-radar/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f883d.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-0969da.svg)](https://nodejs.org)
 [![MCP Server](https://img.shields.io/badge/MCP_Server-9_Tools-7a5af8.svg)](./docs/MCP接入指南.md)
 [![Local-First](https://img.shields.io/badge/Privacy-100%25_Local--First-2d5a3d.svg)](#-核心特性)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
+[![GitHub Stars](https://img.shields.io/github/stars/MrHuang003/ai-lead-radar?style=social)](https://github.com/MrHuang003/ai-lead-radar)
 
 **本地优先、插件化、支持 9 工具标准 MCP 的开源 AI 社媒线索与内容情报工作台**
 
-搜同行作品或导入评论表格 → AI 分片识别高意向客户并拟好首条私信草稿 → 人工审核确认后按拟人化节奏安全触达，同时拆解同行爆款结构。
+搜同行作品或导入评论表格 → AI 分片识别高意向客户并同步拟好「评论＋私信」双话术 → 人工审核确认后按拟人化节奏安全触达，同时拆解同行爆款结构。
+
+[30 秒上手](#-30-秒快速上手) · [对比传统方案](#-为什么用它而不是脚本或云端-saas) · [9 大 MCP 生态](#-ai-模型与-9-大-mcp-客户端生态) · [界面实拍](#-界面实拍与首次使用步骤) · [社区与交流群](#-社区交流与新平台投票)
 
 <br />
 
@@ -25,10 +30,21 @@
 
 - **100% 本地优先，数据不出本机**：所有作品、评论、客户与 SQLite 数据库全部留在你电脑的 `data/` 目录（默认已被 `.gitignore` 忽略），不上传任何云端服务器。
 - **抖音 / 小红书全闭环 ＋ 通用表格导入**：通过统一适配器接入合规本地浏览器（抖音 `shuadouyin` / 小红书 `xiaohongshu-mcp`）、[TikHub](https://user.tikhub.io/register?ref=raAd4ufg) 免登录通道（含作者推荐链接），以及任意平台导出的 CSV / Excel 评论表（详见 [docs/SPEC.md](./docs/SPEC.md)）。
-- **6 大免 Key AI 通道 ＋ 多模型联合打分**：开箱支持 **腾讯 WorkBuddy（微信扫码）、通义千问 Qwen、月之暗面 Kimi、本机 Ollama、Claude Code、Codex CLI**，兼容任意 OpenAI `/v1` 接口（DeepSeek / 火山方舟 / 硅基流动 / OpenRouter 等）并支持最多 3 个模型共同打分，最后有关键词规则兜底。
+- **7 大免 Key AI 通道 ＋ 多模型联合打分**：开箱支持 **腾讯 WorkBuddy（微信扫码）、通义千问 Qwen、月之暗面 Kimi、本机 Antigravity CLI、本机 Ollama、Claude Code、Codex CLI**，兼容任意 OpenAI `/v1` 接口（DeepSeek / 火山方舟 / 硅基流动 / OpenRouter 等）并支持最多 3 个模型共同打分，最后有关键词规则兜底。
 - **9 工具标准 MCP 双向互联**：一键写入 **WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity** 配置，用外部 AI 客户端自带大模型零 Key 挑客写稿并写回「待你确认」。
-- **人在回路防封号护栏**：新装默认演练模式（`dryRun: true`），必须逐条人工改稿确认才发；保留 30–90 秒随机间隔、单号每日上限 20 条、多号自动轮换与风控自动熔断。
+- **人在回路防封号护栏与双通道触达**：新装默认演练模式（`dryRun: true`），必须逐条人工改稿确认才发；支持抖音私信＋兜底回评、小红书关注＋评论区精准回复、30–90 秒随机间隔、单号每日上限 20 条、多号自动轮换、执行期安全取消与风控自动熔断。
 - **开箱即用的清爽高颜值界面**：自带苹果极简毛玻璃风格、18 套护眼浅/暗色主题、5 档字号缩放与右侧流式 AI 助手，一句话即可遥控采集与筛选。
+
+---
+
+## 🔍 为什么用它而不是脚本或云端 SaaS？
+
+| 对比维度 | 开源爬虫/群发脚本 | 收费云端获客 SaaS | ⚡ AI 自动获客工作台 |
+| --- | --- | --- | --- |
+| **数据与账号隐私** | 易误传配置或硬编码 Cookie | 账号/客户全放别人云端 | **100% 本地 SQLite，数据不出本机** |
+| **封号风险控制** | 高频群发极易触发风控 | 黑盒调度，出事难追溯 | **默认演练＋逐条人工审稿＋限额熔断** |
+| **AI 使用门槛** | 要买 API Key、自己写提示词 | 按条加价，绑定固定模型 | **7 家免 Key 通道＋任意 OpenAI 接口＋9 家 MCP** |
+| **上手与可维护性** | 改代码跑命令，报错难看懂 | 按月付费、功能锁死 | **AI 一键部署＋中文大白话报错＋MIT 开源可二开** |
 
 ---
 
@@ -65,7 +81,7 @@ npm start
 
 | 接入层级 | 开箱支持的国内外工具 |
 | --- | --- |
-| **免填 API Key 主卡（6 家）** | 腾讯 WorkBuddy（微信扫码） · 通义千问 Qwen · 月之暗面 Kimi · 本机 Ollama · Claude Code · Codex CLI |
+| **免填 API Key 主卡（7 家）** | 腾讯 WorkBuddy（微信扫码） · 通义千问 Qwen · 月之暗面 Kimi · 本机 Antigravity CLI · 本机 Ollama · Claude Code · Codex CLI |
 | **OpenAI 兼容接口** | DeepSeek · 火山方舟豆包 · 硅基流动 · OpenAI · OpenRouter · LM Studio · 任意本机 `/v1` 兼容网关 |
 | **一键写入 MCP 客户端（9 家）** | WorkBuddy · Trae · Cursor · Claude Code · Claude Desktop · Codex · Windsurf · Gemini CLI · Antigravity |
 
@@ -114,12 +130,22 @@ npm start
 
 - 架构设计、SQLite 表结构、适配器契约与 MCP 协议：[docs/SPEC.md](./docs/SPEC.md)
 - MCP 智能体接入指南（中文）：[docs/MCP接入指南.md](./docs/MCP接入指南.md) ｜ [English MCP Guide](./docs/MCP-GUIDE.en.md)
-- 开发路线图与任务清单：[PLAN.md](./PLAN.md)
-- 当前进度快照：[PROGRESS.md](./PROGRESS.md)
+- 贡献指南与新平台适配规范：[CONTRIBUTING.md](./CONTRIBUTING.md) ｜ 安全与合规政策：[SECURITY.md](./SECURITY.md)
+- 版本更新日志：[CHANGELOG.md](./CHANGELOG.md) ｜ 路线图：[PLAN.md](./PLAN.md) ｜ 当前进度：[PROGRESS.md](./PROGRESS.md)
 - 语法自检与单元测试：`npm run check && npm test`
 
 ---
 
-## 📄 开源协议
+## 💬 社区交流与新平台投票
 
-基于 [MIT License](./LICENSE) 开源。如果这个项目帮你省了找客户的时间，欢迎点一个 ⭐ Star 支持持续迭代！
+- **投票决定下一个适配平台**（快手 / B站 / 视频号 / TikTok / X / LinkedIn）或分享你的行业搜索词库、挑客提示词：欢迎前往 [GitHub Discussions 讨论区](https://github.com/MrHuang003/ai-lead-radar/discussions) 留言交流。
+- **微信交流群**：想和同行交流行业词库、AI 挑客模板与部署避坑，欢迎点进 [Discussions 置顶「微信交流群」贴](https://github.com/MrHuang003/ai-lead-radar/discussions) 扫码进群（正式公开后将放置长期有效活码入口）。
+- **提交问题与建议**：遇到部署报错或想要新功能，欢迎直接提 [Issue](https://github.com/MrHuang003/ai-lead-radar/issues/new/choose) 或 PR。
+
+---
+
+## 📈 Star 趋势与开源协议
+
+[![Star History Chart](https://api.star-history.com/svg?repos=MrHuang003/ai-lead-radar&type=Date)](https://star-history.com/#MrHuang003/ai-lead-radar&Date)
+
+基于 [MIT License](./LICENSE) 开源。如果这个项目帮你省了找客户的时间，欢迎点一个 ⭐ **Star** 支持持续迭代！

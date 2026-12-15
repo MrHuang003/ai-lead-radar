@@ -1,0 +1,59 @@
+name: 问题反馈 / Bug Report
+description: 反馈运行报错、采集异常、界面错位或 MCP 调用问题
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈！提交前请先脱敏，**切勿粘贴 Cookie、API Key、个人手机号或客户真实私信截图**。
+  - type: dropdown
+    id: os
+    attributes:
+      label: 操作系统 / OS
+      options:
+        - Windows 11
+        - Windows 10
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: node_version
+    attributes:
+      label: Node.js 版本
+      description: 在终端运行 `node -v` 查看（要求 >= 22.19）
+      placeholder: v22.19.0
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: 涉及模块 / Module
+      options:
+        - 作品采集与评论池
+        - AI 分片挑客 / 流式 AI 助手
+        - 客户库与发送队列
+        - 评论监控
+        - MCP 服务端接入
+        - 界面布局 / 主题外观
+        - 安装启动脚本
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤与现象 / Steps to Reproduce
+      description: 请尽量写清你点了哪里、预期是什么、实际发生了什么
+      placeholder: |
+        1. 打开「作品采集」输入关键词...
+        2. 点击「开始」后出现...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错信息或脱敏日志（可选）
+      description: 可附上 data/server.log 中的关键报错行（注意先删除密钥与个人路径）
+      render: text

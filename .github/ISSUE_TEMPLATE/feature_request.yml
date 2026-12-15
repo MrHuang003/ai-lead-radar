@@ -1,0 +1,38 @@
+name: 功能建议与新平台适配 / Feature Request
+description: 提议新功能、新 AI 通道或新社媒平台适配器（如快手、B站、视频号、TikTok 等）
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: 建议类型 / Category
+      options:
+        - 新增社媒平台适配器
+        - 新增 AI 模型 / MCP 客户端接入
+        - 挑客与话术工作流优化
+        - 界面与交互体验优化
+        - 其他建议
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你想解决什么业务痛点？ / Problem
+      description: 描述你日常找客户或看评论时遇到的具体卡点
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你期望的交互或方案 / Proposed Solution
+      description: 简述你希望怎么操作、达到什么效果
+    validations:
+      required: true
+  - type: checkboxes
+    id: compliance
+    attributes:
+      label: 合规确认 / Compliance Check
+      options:
+        - label: 该建议不涉及平台逆向签名、绕过验证码/风控或无人值守自动群发
+          required: true
