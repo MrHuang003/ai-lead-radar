@@ -48,7 +48,7 @@ const TOOLS = [
       type: "object",
       properties: {
         platform: { type: "string", description: "平台适配器 ID，默认 douyin-dy", default: "douyin-dy" },
-        keyword: { type: "string", description: "搜索关键词，如：合肥驾校" },
+        keyword: { type: "string", description: "搜索关键词，如：杭州全屋定制" },
         limit: { type: "number", description: "最多采集作品数（1-150），默认 10", default: 10 },
         publishDays: { type: "number", description: "可选：只要近 N 天发布的作品，0 不限。四个筛选都不填时用工作台里存的默认筛选" },
         sortType: { type: "string", description: "可选：0 综合 | 1 最多点赞 | 2 最新发布（仅 TikHub 通道生效）" },

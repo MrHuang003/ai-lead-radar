@@ -179,7 +179,7 @@ export function ruleIntent(message) {
   for (const [re, tab] of nav) {
     if (re.test(text)) return { reply: "带你过去。", actions: [{ type: "nav", tab }] };
   }
-  return { reply: "现在连不上 AI，我只听得懂简单指令，比如「搜合肥驾校并挑客户」「挑客户」「看客户库」。", actions: [] };
+  return { reply: "现在连不上 AI，我只听得懂简单指令，比如「搜全屋定制并挑客户」「挑客户」「看客户库」。", actions: [] };
 }
 
 /**

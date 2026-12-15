@@ -63,7 +63,7 @@
           `<button type="button" data-pick="${i}" class="${i === p ? "on" : ""}">${esc(b.city)} · ${esc(b.industry)}<small>地区 ${b.region.length} · 行业 ${b.words.length}</small></button>`,
       ).join("") +
       (ui.adding
-        ? `<form class="sp-newform" data-newform="1"><input name="city" placeholder="城市，如 芜湖" maxlength="20" /><input name="industry" placeholder="行业，如 贷款" maxlength="20" /><div class="sp-newbtns"><button class="primary-btn small" type="submit">加上</button><button class="ghost-btn small" type="button" data-cancelnew="1">取消</button></div></form>`
+        ? `<form class="sp-newform" data-newform="1"><input name="city" placeholder="城市，如 杭州" maxlength="20" /><input name="industry" placeholder="行业，如 全屋定制" maxlength="20" /><div class="sp-newbtns"><button class="primary-btn small" type="submit">加上</button><button class="ghost-btn small" type="button" data-cancelnew="1">取消</button></div></form>`
         : `<button type="button" class="sp-newbiz" data-newbiz="1">＋ 加一项业务</button>`);
     const pane = cur
       ? `<div class="sp-pane">
@@ -72,7 +72,7 @@
         </div>`
       : `<div class="sp-pane sp-empty">还没有业务。点左边「加一项业务」，填城市和行业，地区词和行业词会自动带出来。</div>`;
     box.innerHTML = `<div class="field-head"><span>搜索词库</span><small>一项业务 = 一个城市 + 一个行业；做几项业务就加几项，词只在同一项业务里组合</small></div>
-      <div class="sp-rule"><b>怎么搜：</b>搜「合肥贷款」会先搜原词，再按这项业务的行业词挨个搜「合肥助贷」「合肥房贷」…，够数就停。
+      <div class="sp-rule"><b>怎么搜：</b>搜「杭州全屋定制」会先搜原词，再按这项业务的行业词挨个搜「杭州定制衣柜」「杭州家装设计」…，够数就停。
       <b>怎么算精准：</b>标题、话题、作者名里同时有这项业务的任一个地区词和任一个行业词，并且没有排除词。不够数就报实际篇数，不拿不相关的凑数。</div>
       <div class="sp-two"><div class="sp-list">${items}</div>${pane}</div>`;
     if (ui.adding) box.querySelector('[data-newform] input[name="city"]')?.focus();

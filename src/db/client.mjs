@@ -11,8 +11,8 @@ const defaultDataDir = path.join(rootDir, "data");
 const schemaPath = path.join(__dirname, "schema.sql");
 
 export const DEFAULT_SETTINGS = {
-  industry: "合肥驾校",
-  business: "合肥本地驾校招生，C1 / C2 都能报，可以分期，主推周末班。",
+  industry: "",
+  business: "",
   aiMode: "auto",
   apiBase: "https://api.openai.com/v1",
   apiKey: "",

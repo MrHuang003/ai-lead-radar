@@ -1175,8 +1175,8 @@ app.post("/api/search-profiles/suggest", async (req, res) => {
     }
     const prompt =
       kind === "region"
-        ? `列出「${city}」本地人常用、但不是正式区县名的地名叫法（片区、新区、商圈、乡镇），比如合肥的「滨湖」「政务区」。只输出 JSON，格式 {"words":["词1","词2"]}，最多 10 个，每个 2 到 6 个字，不要解释。已经有的不要重复：${[...have].join("、")}`
-        : `列出做「${industry}」生意时，客户在抖音标题、话题里常用的近义词和细分说法，比如贷款的「助贷」「房贷」「抵押」。只输出 JSON，格式 {"words":["词1","词2"]}，最多 10 个，每个 2 到 6 个字，不要解释。已经有的不要重复：${[...have].join("、")}`;
+        ? `列出「${city}」本地人常用、但不是正式区县名的地名叫法（片区、新区、商圈、乡镇），比如杭州的「滨江」「未来科技城」。只输出 JSON，格式 {"words":["词1","词2"]}，最多 10 个，每个 2 到 6 个字，不要解释。已经有的不要重复：${[...have].join("、")}`
+        : `列出做「${industry}」生意时，客户在抖音标题、话题里常用的近义词和细分说法，比如全屋定制的「定制衣柜」「整装设计」「局部改造」。只输出 JSON，格式 {"words":["词1","词2"]}，最多 10 个，每个 2 到 6 个字，不要解释。已经有的不要重复：${[...have].join("、")}`;
     const result = await runChat({ settings, prompt, cwd: root, systemText: "你只输出 JSON，不要输出解释或 Markdown 代码块。" });
     const json = extractJson(result.text);
     res.json({ words: clean(Array.isArray(json?.words) ? json.words : []), source: "AI" });
@@ -1196,7 +1196,7 @@ const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助�
 - collect 和 search_works 都可以带筛选参数（可选，用户提到才带，没提到就不带，沿用工作台当前筛选）：
   publishDays（只要近 N 天发布的作品，0 不限）、sortType（"0" 综合 / "1" 最多点赞 / "2" 最新发布）、contentType（"0" 不限 / "1" 视频 / "2" 图文）、minComments（作品评论至少多少条）、
   sinceDays（只要近 N 天的评论，0 不限）、locations（评论归属地，如 "安徽"）、includeWords（评论必须含的词，逗号分隔）、excludeWords（要排除的词，逗号分隔）。
-  例：用户说"搜合肥驾校最近一周的视频，只要安徽的评论" → {"type":"collect","keyword":"合肥驾校","publishDays":7,"contentType":"1","locations":"安徽"}
+  例：用户说"搜杭州全屋定制最近一周的视频，只要浙江的评论" → {"type":"collect","keyword":"杭州全屋定制","publishDays":7,"contentType":"1","locations":"浙江"}
 - analyze_latest：对最新一批数据让 AI 挑客户。无参数。
 - nav：跳转到某个页面。参数 tab，取值 home/works/comments/leads/monitor/viral/settings。
 - prepare_send：涉及给客户发私信或关注时用它。无参数，前端只会带用户去客户库，绝不自动发送。
@@ -1204,7 +1204,7 @@ const CHAT_SYSTEM_PROMPT = `你是「AI 获客雷达」工作台里的操作助�
 硬规则：
 1. 搜作品、采评论、挑客户这类「读取数据」的动作可以直接给动作；私信、关注、对外推送一律用 prepare_send，绝不自动发送。
 2. 用户只是问问题、要建议、要看数据时，actions 用空数组 []，把答案写进 reply。
-3. 用户话里带了明确关键词（比如"合肥驾校"）且要"扫/搜/采/获客/跑一下"时，才给 collect 或 search_works；没有关键词就 nav 到对应页面让用户填。
+3. 用户话里带了明确关键词（比如"杭州全屋定制"）且要"扫/搜/采/获客/跑一下"时，才给 collect 或 search_works；没有关键词就 nav 到对应页面让用户填。
 4. reply 用中文大白话，一句话，不要长篇。`;
 
 app.post("/api/chat", async (req, res) => {
@@ -1313,9 +1313,9 @@ const CHAT_STREAM_SYSTEM = `你是「AI 获客雷达」工作台里的操作助�
 - 发私信、关注、评论一律用 prepare_send，绝不自动对外发送。
 - 用户只是问问题、看数据时不要写动作行，答案直接写在回复里（可以用下面的工作台状态回答）。
 - 用户话里没有明确关键词却要搜，先用 nav 带去作品采集页，并在回复里请他说关键词。
-- 动作行示例（用户说「把合肥驾校采一下近一周的 10 篇视频」）：
+- 动作行示例（用户说「把杭州全屋定制采一下近一周的 10 篇视频」）：
 ${ACTION_MARK}
-[{"type":"search_works","keyword":"合肥驾校","workLimit":10,"publishDays":7,"contentType":"1"}]`;
+[{"type":"search_works","keyword":"杭州全屋定制","workLimit":10,"publishDays":7,"contentType":"1"}]`;
 
 function chatSnapshot() {
   const settings = getSettings();

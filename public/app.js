@@ -906,8 +906,8 @@ const BIZ_FIELDS = [
 ];
 // 提示语按行业关键词换例子，不写死某个行业
 const BIZ_EXAMPLES = {
-  loan: { product: "房屋抵押贷、车抵贷、个人信用贷", people: "本地有房或有车的个体户、小老板", area: "合肥及周边", edge: "最快 3 天放款，额度最高 300 万", price: "月息 0.5% 起，要有本地房产", deny: "不说包下款、无视征信、低息秒批" },
-  drive: { product: "C1 / C2 驾照培训", people: "想考驾照的学生、上班族", area: "合肥市区", edge: "周末班、随到随学", price: "学费 3800 起，可分期", deny: "不说包过、保过" },
+  loan: { product: "房屋抵押、车抵、企业经营周转", people: "本地有房或有车的个体户、小老板", area: "本市及周边", edge: "流程透明、方案匹配快", price: "按银行实际政策评估", deny: "不说包通过、无视资质、秒批" },
+  drive: { product: "C1 / C2 驾照培训", people: "想考驾照的学生、上班族", area: "本地市区", edge: "周末班、随到随学", price: "透明学费、可分期", deny: "不说包过、保过" },
   generic: { product: "你卖的产品或服务", people: "最可能买的人", area: "你服务的城市或区域", edge: "比同行强在哪", price: "大概价格或购买门槛", deny: "不能承诺、平台不让说的话" },
 };
 function bizExamples() {

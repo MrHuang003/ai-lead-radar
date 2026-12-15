@@ -232,9 +232,9 @@ test("MCP server exposes 9 tools and completes zero-key fetch_pending -> save_sc
     closeDb();
     process.env.RADAR_DB_PATH = tmpDb;
     getDb(tmpDb);
-    upsertWorks([{ id: "douyin:w99", platform: "douyin", platformWorkId: "w99", keyword: "合肥贷款", title: "合肥房抵攻略", workUrl: "https://www.douyin.com/video/w99" }]);
+    upsertWorks([{ id: "douyin:w99", platform: "douyin", platformWorkId: "w99", keyword: "杭州全屋定制", title: "杭州全屋定制实拍攻略", workUrl: "https://www.douyin.com/video/w99" }]);
     upsertComments([
-      { id: "douyin:c_hit", workId: "douyin:w99", platform: "douyin", platformCommentId: "c_hit", authorName: "王先生", authorUid: "sec_wang", content: "我在合肥包河有套房想抵押，怎么联系？" },
+      { id: "douyin:c_hit", workId: "douyin:w99", platform: "douyin", platformCommentId: "c_hit", authorName: "王先生", authorUid: "sec_wang", content: "我在杭州滨江有套新房想做全屋定制，怎么联系？" },
       { id: "douyin:c_pass", workId: "douyin:w99", platform: "douyin", platformCommentId: "c_pass", authorName: "路人甲", content: "哈哈哈哈太真实了" },
     ]);
     closeDb();
@@ -294,8 +294,8 @@ test("MCP server exposes 9 tools and completes zero-key fetch_pending -> save_sc
               commentId: "douyin:c_hit",
               score: 92,
               intent: "报名",
-              reason: "明确合肥有房想做抵押并问联系方式",
-              draft: "您好，我在合肥做银行房抵，方便问下包河这套是全款还是按揭？",
+              reason: "明确杭州滨江有新房想做全屋定制并问联系方式",
+              draft: "您好，我们在杭州做全屋定制工厂直营，方便问下大概多大面积、计划什么时候量房吗？",
             },
           ],
         },

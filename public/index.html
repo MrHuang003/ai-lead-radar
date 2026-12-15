@@ -110,7 +110,7 @@
           </div>
           <div class="hero compact">
             <form class="search-bar" id="worksSearchForm">
-              <input id="keywordInput" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
+              <input id="keywordInput" type="text" placeholder="比如：全屋定制" autocomplete="off" />
               <button class="primary-btn" type="submit" id="searchWorksBtn">仅搜作品</button>
               <button class="ghost-btn" type="button" id="quickCollectBtn" title="搜 3 条视频并立刻采评论加挑客">一步快扫</button>
             </form>
@@ -514,7 +514,7 @@
             <div><h1>一键获客</h1><p>输入一个词，自动搜作品 → 采评论 → AI 挑客户，一条龙跑完。</p></div>
           </div>
           <div class="panel quick-bar">
-            <input id="quickKeyword" type="text" placeholder="比如：合肥驾校" autocomplete="off" />
+            <input id="quickKeyword" type="text" placeholder="比如：全屋定制" autocomplete="off" />
             <select id="quickAdapter" class="mini-select"><option value="tikhub">TikHub（抖音+小红书）</option><option value="local" selected>本地插件（抖音+小红书）</option></select>
             <select id="quickCommentLimit" class="mini-select"><option value="30" selected>每篇 30 条</option><option value="50">每篇 50 条</option><option value="100">每篇 100 条</option></select>
             <button class="primary-btn" id="quickRunBtn">开始一键获客</button>
@@ -538,7 +538,7 @@
         </section>
 
         <section class="view hidden" id="view-dm"><div class="page-head"><div><h1>自动私信</h1><p>发送队列与各账号今日额度，默认演练，确认后才会真发；发满自动换号。</p></div><div class="lead-stats lead-stats-compact"><div class="lead-stat-card static accent-stat"><strong id="dmSentToday">0</strong><span>今日合计已发</span></div><div class="lead-stat-card static"><strong id="dmQueued">0</strong><span>队列待发</span></div></div></div><div class="queue-banner hidden" id="dmQueueBanner"><div class="queue-banner-text" id="dmQueueText"></div><div class="works-actions"><button class="primary-btn small hidden" id="dmResumeBtn">解除熔断并继续</button><button class="ghost-btn small" id="dmPauseBtn">暂停队列</button></div></div><div class="acct-notice hidden" id="dmNotice"></div><p class="dm-note" id="dmDryRunNote"></p><div class="section-head"><h2>发信账号</h2><span class="section-note">今天每个号还剩多少额度</span></div><div id="dmAccountBoard" class="acct-board"></div><div class="section-head"><h2>发送队列</h2><span class="section-note" id="dmDelayNote">按 30–90 秒随机间隔一条条发</span></div><div id="dmQueueList" class="dm-queue"></div></section>
-        <section class="view hidden" id="view-script"><div class="page-head"><div><h1>评论话术</h1><p>只生成话术，你手动去发（不做无人值守自动发评论）。</p></div></div><div class="panel quick-bar"><input id="scriptTopic" placeholder="比如：合肥驾校招学员" /><button class="primary-btn" id="scriptGenBtn">生成话术</button></div><div id="scriptList"></div></section>
+        <section class="view hidden" id="view-script"><div class="page-head"><div><h1>评论话术</h1><p>只生成话术，你手动去发（不做无人值守自动发评论）。</p></div></div><div class="panel quick-bar"><input id="scriptTopic" placeholder="比如：全屋定制免费量房" /><button class="primary-btn" id="scriptGenBtn">生成话术</button></div><div id="scriptList"></div></section>
         <section class="view hidden" id="view-monitor">
           <div class="page-head"><div><h1>评论监控</h1><p>按周期抓增量新评论并自动挑客，重复运行不重复入库；默认本地通道不花钱。</p></div><div class="lead-stats lead-stats-compact"><div class="lead-stat-card static accent-stat"><strong id="monStatRunning">0</strong><span>运行中</span></div><div class="lead-stat-card static"><strong id="monStatTotal">0</strong><span>总任务</span></div></div></div>
           <section class="panel mon-panel">
@@ -627,7 +627,7 @@
                     <p class="panel-note">AI 挑客户、拆爆款、写仿写稿时，会先读这两行。和你业务对得上的留言会被标成潜在客户，私信草稿和仿写稿也会按这里写的卖点来写。</p>
                     <label class="field">
                       <span>行业关键词</span>
-                      <input id="setIndustry" type="text" placeholder="合肥驾校, 学车, 考驾照" />
+                      <input id="setIndustry" type="text" placeholder="全屋定制, 家装设计, 局部改造" />
                     </label>
                     <!-- 业务情况：分栏填（方案 C），拼成一段存进 setBusiness 给 AI 看 -->
                     <div class="bz-wrap" id="bizBlock">
@@ -1132,7 +1132,7 @@
           <div class="field-row">
             <label class="field">
               <span>归属关键词/批次名</span>
-              <input id="csvKeyword" type="text" placeholder="比如：合肥驾校（小红书导出）" />
+              <input id="csvKeyword" type="text" placeholder="比如：全屋定制（小红书导出）" />
             </label>
             <label class="field">
               <span>默认平台</span>
