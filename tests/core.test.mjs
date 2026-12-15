@@ -332,6 +332,8 @@ test("detectLocalBrains groups 7 main cards (incl. antigravity) and moves local 
   const st = getAccountLoginStatus("codebuddy");
   assert.equal(st.ok, true);
   assert.equal(st.provider, "codebuddy");
+  assert.equal(st.loggedIn, false);
+  assert.ok(wb.models.includes("default-model"));
   const clients = detectMcpClients({ rootDir: process.cwd() });
   assert.equal(clients.length, 9);
   assert.ok(clients.some((c) => c.id === "antigravity"));

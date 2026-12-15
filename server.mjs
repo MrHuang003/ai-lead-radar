@@ -83,6 +83,7 @@ import {
   detectLocalBrains,
   startAccountLogin,
   getAccountLoginStatus,
+  verifyAccountLogin,
   cancelAccountLogin,
 } from "./src/engine/agent-connect.mjs";
 import { humanizeError } from "./src/engine/error-text.mjs";
@@ -989,11 +990,13 @@ app.post("/api/agents/login/start", (req, res) => {
   }
 });
 
-app.get("/api/agents/login/status", (req, res) => {
+app.get("/api/agents/login/status", async (req, res) => {
   const provider = String(req.query?.provider || "").trim();
+  const verify = req.query?.verify === "1";
   if (!provider) return res.status(400).json({ error: "请指定要查询的 AI 账号。" });
   try {
-    res.json(getAccountLoginStatus(provider));
+    const data = verify ? await verifyAccountLogin(provider) : getAccountLoginStatus(provider);
+    res.json(data);
   } catch (error) {
     res.status(400).json({ error: error.message });
   }

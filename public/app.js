@@ -1123,15 +1123,36 @@ function renderScoreModels(models = scoreUi.models) {
   }
 
   // 底部一句话：现在实际怎么打分
-  const mode = $("#setAiMode")?.value || "auto";
+  const mode = $("#setAiMode")?.value || state.settings?.aiMode || "auto";
   const apiOn = mode === "api" || (mode === "auto" && String($("#setApiBase")?.value || "").trim());
   const single = modelShort($("#setApiModel")?.value || "") || "上面选的模型";
   const note = $("#scoreModelNote");
-  if (!scoreUi.multi) note.textContent = `现在只用「${single}」一个模型打分。`;
-  else if (!apiOn) note.textContent = "「先用谁」选的不是接口，几个一起打分不生效，仍按上面的方式单个打分。";
-  else if (picked.length < 2) note.textContent = `至少勾 2 个才会一起打分，现在还是只用「${single}」。`;
-  else note.textContent = `现在用 ${picked.length} 个模型一起打分：${picked.map(modelShort).join("、")}。`;
-  note.classList.toggle("warn", scoreUi.multi && (!apiOn || picked.length < 2));
+  const modeNames = {
+    codebuddy: "腾讯 WorkBuddy",
+    qwen: "通义千问 Qwen",
+    kimi: "月之暗面 Kimi",
+    ollama: "Ollama 本地模型",
+    antigravity: "Antigravity 反重力命令行",
+    claude: "Claude Code 命令行",
+    codex: "Codex 命令行",
+    rules: "关键词规则兜底",
+  };
+  if (!apiOn && modeNames[mode]) {
+    const curCliModel = String(state.settings?.cliModel || "").trim();
+    const legacyCb = mode === "codebuddy" && ["DeepSeek-V4-Pro", "hunyuan-turbo", "GLM-5"].includes(curCliModel);
+    const modelPart = curCliModel && !legacyCb ? `（${modelShort(curCliModel)}）` : "";
+    note.textContent = `当前正在用「免密钥 AI：${modeNames[mode]}${modelPart}」挑客户打分；本页接口模型和「几个一起打分」仅在切回 API 接口 / 本机兼容网关时生效。`;
+    note.classList.add("warn");
+  } else if (!scoreUi.multi) {
+    note.textContent = `现在只用「${single}」一个模型打分。`;
+    note.classList.remove("warn");
+  } else if (picked.length < 2) {
+    note.textContent = `至少勾 2 个才会一起打分，现在还是只用「${single}」。`;
+    note.classList.add("warn");
+  } else {
+    note.textContent = `现在用 ${picked.length} 个模型一起打分：${picked.map(modelShort).join("、")}。`;
+    note.classList.remove("warn");
+  }
 }
 
 function onScoreModelsChanged() {
@@ -4363,8 +4384,9 @@ function renderAgentsOverview() {
   }
 
   const brains = Array.isArray(data.brains) ? data.brains : [];
-  const mainBrains = brains.filter((b) => b.group !== "advanced");
-  const advBrains = brains.filter((b) => b.group === "advanced");
+  // 本机检测到 Magpie 等兼容网关时，直接在「免密钥 AI」主卡区展示，免得老用户找不到
+  const mainBrains = brains.filter((b) => b.group !== "advanced" || b.showInMain);
+  const advBrains = brains.filter((b) => b.group === "advanced" && !b.showInMain);
   const shortModelLabel = (m) => {
     const raw = String(m || "").split("/").pop().replace(/-(max|latest|preview)$/i, "");
     return raw.replace(/[-_]+/g, " ");
@@ -4518,59 +4540,66 @@ async function activateLoggedInProvider(provider) {
     syncSelectLabel(sel);
   }
   window.onSettingsChanged?.();
+  renderScoreModels();
   updateStatusBar();
   await loadAgentsOverview();
 }
 
 async function pollAiLoginOnce({ manual = false } = {}) {
   if (!aiLoginProvider) return;
+  const checkBtn = $("#aiLoginCheckBtn");
+  if (manual && checkBtn) {
+    checkBtn.disabled = true;
+    checkBtn.textContent = "正在真机探活检测…";
+  }
   try {
-    const st = await api(`/api/agents/login/status?provider=${encodeURIComponent(aiLoginProvider)}`);
+    const q = manual ? "&verify=1" : "";
+    const st = await api(`/api/agents/login/status?provider=${encodeURIComponent(aiLoginProvider)}${q}`);
     renderAiLoginState(st);
-    if (st.phase === "done" || st.loggedIn) {
+    if (st.phase === "done" && st.loggedIn) {
       const doneProv = aiLoginProvider;
       closeAiLoginModal({ cancelBackend: false });
       await activateLoggedInProvider(doneProv);
       const label = doneProv === "codebuddy" ? "腾讯 WorkBuddy" : doneProv === "qwen" ? "通义千问 Qwen" : "月之暗面 Kimi";
-      toast(`${label} 登录成功！已自动启用，可在对话框左下角随时切换内置模型`);
+      toast(`${label} 真机验证通过！已自动启用，可在卡片底部随时切换内置模型`);
       return;
     }
     if (st.phase === "error") {
       clearInterval(aiLoginTimer);
       aiLoginTimer = null;
     } else if (manual) {
-      toast("还没检测到登录完成，请先在浏览器扫码并点「同意授权」", "warn");
+      toast(st.message || "还没检测到登录完成，请先在弹窗里完成扫码授权", "warn");
     }
   } catch (error) {
     if (manual) toast(`查询状态失败：${error.message}`, "error");
+  } finally {
+    if (manual && checkBtn) {
+      checkBtn.disabled = false;
+      checkBtn.textContent = "我已完成扫码，立即检测";
+    }
   }
 }
 
 async function openAiLoginModal(provider) {
   const brain = (state.agentsOverview?.brains || []).find((b) => b.id === provider);
   aiLoginProvider = provider;
+  const slashCmd = provider === "qwen" ? "/auth" : "/login";
   $("#aiLoginTitle").textContent =
     provider === "codebuddy" ? "微信扫码登录腾讯 WorkBuddy" : `网页授权登录 ${brain?.name || provider}`;
   $("#aiLoginHint").textContent =
     provider === "codebuddy"
-      ? "请用登过 WorkBuddy 的微信扫官方页二维码并点「同意授权」，完成后此处自动变绿。"
-      : "请在浏览器官方页完成扫码或短信验证登录，完成后此处自动变绿。";
+      ? `组件就绪后会自动弹出登录窗口，输入 ${slashCmd} 回车并在浏览器微信扫码授权，完成后点下方「我已完成扫码，立即检测」。`
+      : `组件就绪后会自动弹出登录窗口，输入 ${slashCmd} 回车完成网页授权，完成后点下方「我已完成扫码，立即检测」。`;
   $("#aiLoginErr").classList.add("hidden");
   $("#aiLoginRetryBtn").classList.add("hidden");
   $("#aiLoginLinkWrap").classList.add("hidden");
   $("#aiLoginFill").style.width = "14%";
-  $("#aiLoginMsg").textContent = "正在后台静默检查官方登录组件（不弹黑框）…";
+  $("#aiLoginMsg").textContent = "正在后台静默检查官方登录组件…";
   $("#aiLoginModal")?.classList.remove("hidden");
   clearInterval(aiLoginTimer);
   try {
     const st = await api("/api/agents/login/start", { method: "POST", body: { provider } });
     renderAiLoginState(st);
-    if (st.phase === "done" || st.loggedIn) {
-      closeAiLoginModal({ cancelBackend: false });
-      await activateLoggedInProvider(provider);
-      toast(`${brain?.name || provider} 已连通！`);
-      return;
-    }
     aiLoginTimer = setInterval(() => pollAiLoginOnce({ manual: false }), 1500);
   } catch (error) {
     renderAiLoginState({ phase: "error", progress: 100, message: "启动登录失败", error: error.message });
@@ -4818,6 +4847,7 @@ function bindAgentsHub() {
     const id = useBtn.dataset.brainUse;
     if (id === "magpie") {
       await applyMagpie();
+      renderScoreModels();
       await loadAgentsOverview();
       return;
     }
@@ -4828,8 +4858,17 @@ function bindAgentsHub() {
     }
     const ok = await saveSettings({ silent: true });
     if (ok) {
-      const names = { codebuddy: "腾讯 WorkBuddy", qwen: "通义千问 Qwen", kimi: "月之暗面 Kimi", ollama: "本地 Ollama" };
+      const names = {
+        codebuddy: "腾讯 WorkBuddy",
+        qwen: "通义千问 Qwen",
+        kimi: "月之暗面 Kimi",
+        ollama: "本地 Ollama",
+        antigravity: "Antigravity 反重力命令行",
+        claude: "Claude Code 命令行",
+        codex: "Codex 命令行",
+      };
       toast(`已切换工作台默认 AI 为：${names[id] || id}`);
+      renderScoreModels();
       await loadAgentsOverview();
     }
   };
