@@ -184,7 +184,9 @@ test("Monitor cron validates and evaluates day-of-week/day-of-month correctly", 
 
 test("Security helpers: isValidXhsExePath, extractJson, and runCliSafe without shell", async () => {
   assert.equal(isValidXhsExePath("C:\\tools\\xiaohongshu-mcp.exe"), true);
+  assert.equal(isValidXhsExePath("/usr/local/bin/xiaohongshu-mcp-darwin-arm64"), true);
   assert.equal(isValidXhsExePath("C:\\Windows\\System32\\cmd.exe"), false);
+  assert.equal(isValidXhsExePath("/bin/sh"), false);
   assert.deepEqual(extractJson('```json\n{"a": "hello ``` world", "b": 1}\n```'), { a: "hello ``` world", b: 1 });
   const res = await runCliSafe(process.execPath, ["-e", "console.log(process.argv[1])", "a&b|c"], { timeout: 5000 });
   assert.equal(res.code, 0);
