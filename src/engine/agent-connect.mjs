@@ -397,20 +397,24 @@ export async function probeCodebuddyAcp({ cwd = process.cwd(), force = false, ti
     let done = false;
     let initSent = false;
 
-    const finish = (res) => {
+    const finish = (res, { cache = true } = {}) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       if (child.pid) killProcessTree(child.pid);
       if (res.loggedIn) verifiedLogins.add("codebuddy");
-      else verifiedLogins.delete("codebuddy");
-      codebuddyAcpCache = { at: Date.now(), ...res };
+      else if (cache) verifiedLogins.delete("codebuddy");
+      const next = { at: cache ? Date.now() : 0, ...res };
+      if (cache) codebuddyAcpCache = next;
       codebuddyAcpInflight = null;
-      resolve(codebuddyAcpCache);
+      resolve(next);
     };
 
     const timer = setTimeout(() => {
-      finish({ loggedIn: verifiedLogins.has("codebuddy"), models: codebuddyAcpCache.models || [], currentModel: codebuddyAcpCache.currentModel || "" });
+      finish(
+        { loggedIn: verifiedLogins.has("codebuddy"), models: codebuddyAcpCache.models || [], currentModel: codebuddyAcpCache.currentModel || "" },
+        { cache: false },
+      );
     }, timeout);
 
     const extractModels = (msg) => {
@@ -959,7 +963,7 @@ export async function detectLocalBrains(settings = {}, { force = false } = {}) {
   const [magpie, ollama, cbAcp] = await Promise.all([
     probeMagpieQuick(),
     probeOllamaQuick(),
-    probeCodebuddyAcp({ force, timeout: force ? 9000 : 6500 }),
+    probeCodebuddyAcp({ force, timeout: force ? 12000 : 11000 }),
   ]);
   const hasCodebuddy = Boolean(which("codebuddy"));
   const cbLoggedIn = Boolean(hasCodebuddy && cbAcp.loggedIn);

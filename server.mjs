@@ -237,7 +237,37 @@ app.use("/api", (req, res, next) => {
   next();
 });
 app.use(express.json({ limit: "10mb" }));
-app.use(express.static(path.join(root, "public")));
+const publicDir = path.join(root, "public");
+const VERSIONED_ASSETS = ["/styles.css", "/appearance.js", "/app.js", "/search-profiles.js", "/ai-run.js", "/ui-shell.js"];
+function renderNoCacheIndexHtml() {
+  let html = fs.readFileSync(path.join(publicDir, "index.html"), "utf8");
+  for (const asset of VERSIONED_ASSETS) {
+    try {
+      const mtime = Math.floor(fs.statSync(path.join(publicDir, asset.slice(1))).mtimeMs);
+      html = html.replaceAll(`"${asset}"`, `"${asset}?v=${mtime}"`);
+    } catch {
+      /* ignore missing asset */
+    }
+  }
+  return html;
+}
+app.get(["/", "/index.html"], (_req, res) => {
+  res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+  res.setHeader("Pragma", "no-cache");
+  res.type("html").send(renderNoCacheIndexHtml());
+});
+app.use(
+  express.static(publicDir, {
+    etag: false,
+    lastModified: false,
+    setHeaders(res, filePath) {
+      if (/\.(?:html|js|mjs|css)$/i.test(filePath)) {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        res.setHeader("Pragma", "no-cache");
+      }
+    },
+  }),
+);
 app.use(
   createHealthRouter({
     version: "1.0.0",

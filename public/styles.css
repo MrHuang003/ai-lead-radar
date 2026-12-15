@@ -2661,22 +2661,22 @@ textarea:focus,
 html.theme-dark .filter-token, html.theme-dark .filter-group { background: transparent; }
 html.theme-dark .filter-token { background: color-mix(in srgb, var(--t1) 8%, transparent); }
 html.theme-dark .filter-token.biz { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-/* 分段按钮：灰底轨道 + 淡雾主色坐标滑块（和「全部作品 / 待采评论」同款） */
-.seg { position: relative; padding: 2px; gap: 2px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--t1) 6%, transparent); }
+/* 分段按钮：灰底轨道 + 主题主色实心滑块＋白字（全站 5 处分段统一） */
+.seg { position: relative; padding: 3px; gap: 2px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--t1) 6.5%, transparent); }
 .seg button {
   position: relative;
   z-index: 1;
   border-radius: var(--r-pill);
-  padding: 4px 11px;
+  padding: 5px 11px;
   font-size: 12px;
   color: var(--t2);
   opacity: 1;
   transition: color .16s ease;
 }
 .seg button:hover { color: var(--ink); }
-.seg button.on { background: transparent; box-shadow: none; color: var(--accent); font-weight: 500; }
-.seg .thumb { background: color-mix(in srgb, var(--accent) 11%, transparent); box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 30%, transparent); }
-html.theme-dark .seg button.on { background: transparent; }
+.seg button.on, .seg button.on:hover { background: transparent; box-shadow: none; color: #fff; font-weight: 600; }
+.seg .thumb { background: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent); }
+html.theme-dark .seg button.on, html.theme-dark .seg button.on:hover { background: transparent; color: #fff; }
 .batch-drop-btn { box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 30%, transparent); }
 .batch-menu { background: color-mix(in srgb, var(--card) 88%, transparent); backdrop-filter: blur(26px) saturate(185%); box-shadow: var(--shadow-pop); }
 .batch-menu .batch-card + .batch-card { box-shadow: inset 0 .5px 0 var(--m-line); border-radius: 0; }
@@ -4005,10 +4005,10 @@ html.theme-dark .pl-thumb.dy { background: #3a3a3c; }
 #scoreModelsBlock .sm-rule { margin: 10px 0 0; font-size: 12px; color: var(--t2); line-height: 1.7; }
 #scoreModelsBlock .sm-rule em { font-style: normal; color: var(--ink); font-weight: 500; }
 #scoreModelNote.warn { color: var(--warn); }
-.sm-seg { position: relative; display: inline-grid; grid-auto-flow: column; padding: 2px; border-radius: 99px; background: color-mix(in srgb, var(--t1) 7%, transparent); }
-.sm-seg button { position: relative; z-index: 1; border: 0; background: transparent; padding: 4px 12px; font-size: 12px; color: var(--t2); border-radius: 99px; cursor: pointer; white-space: nowrap; }
-.sm-seg button.on { color: var(--ink); font-weight: 500; }
-.sm-seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 99px; background: var(--card); box-shadow: 0 1px 3px rgba(0,0,0,.1), inset 0 0 0 .5px var(--m-line); transition: transform .32s var(--ease-pop), width .32s var(--ease-pop); }
+.sm-seg { position: relative; display: inline-grid; grid-auto-flow: column; padding: 3px; border-radius: 99px; background: color-mix(in srgb, var(--t1) 7%, transparent); }
+.sm-seg button { position: relative; z-index: 1; border: 0; background: transparent; padding: 5px 12px; font-size: 12px; color: var(--t2); border-radius: 99px; cursor: pointer; white-space: nowrap; transition: color .16s ease; }
+.sm-seg button.on { color: #fff; font-weight: 600; }
+.sm-seg .thumb { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 99px; background: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent); transition: transform .32s var(--ease-pop), width .32s var(--ease-pop); }
 .sm-collapse { display: grid; grid-template-rows: 1fr; transition: grid-template-rows .32s var(--ease-out), opacity .2s ease; }
 .sm-collapse.off { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
 .sm-collapse > div { min-height: 0; overflow: hidden; }
@@ -4385,8 +4385,8 @@ html.theme-dark .ai-model-sub-opt.on { color: color-mix(in srgb, var(--accent) 5
 .reason-seg { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--t1) 6%, transparent); flex: none; }
 .reason-seg button { border: 0; background: transparent; padding: 5px 11px; border-radius: var(--r-pill); font-size: 12px; color: var(--t2); cursor: pointer; transition: background-color .16s ease, color .16s ease; }
 .reason-seg button:hover:not(.on) { color: var(--ink); }
-.reason-seg button.on { background: color-mix(in srgb, var(--accent) 14%, var(--card)); color: var(--accent); font-weight: 600; box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--accent) 28%, transparent); }
-html.theme-dark .reason-seg button.on { background: color-mix(in srgb, var(--accent) 22%, var(--inner)); color: color-mix(in srgb, var(--accent) 58%, #ffffff); }
+.reason-seg button.on { background: var(--accent); color: #fff; font-weight: 600; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent); }
+html.theme-dark .reason-seg button.on { background: var(--accent); color: #fff; }
 .ai-model-tip { font-size: 12px; color: var(--t2); padding: 8px; line-height: 1.6; }
 .ai-model-more { display: block; width: 100%; margin-top: 4px; padding: 8px; border: 0; border-top: .5px solid var(--m-line); background: transparent; color: var(--t3); font-size: 11px; text-align: left; cursor: pointer; line-height: 1.5; }
 .ai-model-more:hover { color: var(--accent); }
@@ -4674,8 +4674,19 @@ html.theme-dark .inline-ext-link { color: color-mix(in srgb, var(--accent) 68%, 
   min-width: 0;
 }
 .ag-card.connected {
-  border-color: color-mix(in srgb, var(--good) 45%, transparent);
-  background: color-mix(in srgb, var(--good) 6%, var(--card));
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+}
+.ag-btn.is-active-brain {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+.ag-btn.is-active-brain .sf-check-badge {
+  width: 14px;
+  height: 14px;
+  flex: none;
 }
 .ag-ico {
   width: 34px;
@@ -4808,10 +4819,10 @@ html.theme-dark .inline-ext-link { color: color-mix(in srgb, var(--accent) 68%, 
 .ai-fallback-txt small { display: block; font-size: 11.5px; color: var(--t3); margin-top: 2px; line-height: 1.45; }
 .ai-fallback-row .seg { flex: none; }
 .ai-fallback-row .seg button.active {
-  background: var(--card);
-  color: var(--accent);
+  background: var(--accent);
+  color: #fff;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, .12);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .brain-model-pop {
   position: fixed;
@@ -5368,8 +5379,8 @@ html[data-font-size] .settings-panels { zoom: var(--ui-zoom); }
 }
 .glass-seg > .seg-thumb {
   position: absolute; top: 0; left: 0; border-radius: 999px; pointer-events: none; z-index: 0;
-  background: var(--accent-tint);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  background: var(--accent);
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent);
   transition: transform .28s cubic-bezier(.22,1.1,.36,1), width .28s cubic-bezier(.22,1.1,.36,1), height .22s ease;
 }
 .glass-seg button {
@@ -5379,7 +5390,7 @@ html[data-font-size] .settings-panels { zoom: var(--ui-zoom); }
 }
 .glass-seg button:hover:not(.on) { color: var(--ink); }
 .glass-seg button:active { transform: scale(.96); }
-.glass-seg button.on { color: var(--accent); font-weight: 600; }
+.glass-seg button.on { color: #fff; font-weight: 600; }
 
 .theme-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin: 6px 0 4px; }
 @media (max-width: 780px) { .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

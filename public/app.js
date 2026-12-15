@@ -4486,7 +4486,12 @@ function renderAgentsOverview() {
     mcpGrid.innerHTML = clients
       .map((c) => {
         const dotCls = c.connected ? "ok" : c.installed ? "ready" : "";
-        const btnText = c.connected ? "已接入" : c.installed ? "一键写 MCP" : "写入 MCP";
+        const btnCls = c.connected ? "primary-btn is-active-brain" : "ghost-btn";
+        const btnHtml = c.connected
+          ? `${LEAD_CHECK_SVG}<span>已接入</span>`
+          : c.installed
+            ? "一键写 MCP"
+            : "写入 MCP";
         const tag = c.connected ? '<span class="ag-tag">已接入</span>' : c.installed ? "" : '<span class="ag-tag mute">未装</span>';
         return `<div class="ag-card${c.connected ? " connected" : ""}" data-mcp-client="${escapeHtml(c.id)}">
           <span class="ag-ico ${escapeHtml(c.icoClass || "ag")}" aria-hidden="true">${escapeHtml(c.ico || "AI")}</span>
@@ -4494,7 +4499,7 @@ function renderAgentsOverview() {
             <div class="ag-name"><i class="ag-dot ${dotCls}"></i>${escapeHtml(c.name)}${tag}</div>
             <div class="ag-sub" title="${escapeHtml(c.configPath || "")}">${escapeHtml(c.shortSub || c.tip || "")}</div>
           </div>
-          <button class="ghost-btn small ag-btn" type="button" data-auto-connect="${escapeHtml(c.id)}">${btnText}</button>
+          <button class="${btnCls} small ag-btn" type="button" data-auto-connect="${escapeHtml(c.id)}" aria-pressed="${Boolean(c.connected)}">${btnHtml}</button>
         </div>`;
       })
       .join("");
@@ -4526,10 +4531,10 @@ function renderAgentsOverview() {
         let btnHtml = "";
         if (b.id === "magpie") {
           btnHtml = b.ready
-            ? `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="magpie" aria-pressed="${Boolean(b.active)}">${b.active ? "✓ 已启用" : "切到这家"}</button>`
+            ? `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="magpie" aria-pressed="${Boolean(b.active)}">${b.active ? `${LEAD_CHECK_SVG}<span>已启用</span>` : "切到这家"}</button>`
             : `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测网关</button>`;
         } else if (connected) {
-          btnHtml = `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}" aria-pressed="${Boolean(b.active)}">${b.active ? "✓ 已启用" : "切到这家"}</button>`;
+          btnHtml = `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}" aria-pressed="${Boolean(b.active)}">${b.active ? `${LEAD_CHECK_SVG}<span>已启用</span>` : "切到这家"}</button>`;
         } else if (b.authSupported) {
           btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-login="${escapeHtml(b.id)}">${escapeHtml(b.loginMethod || "一键登录")}</button>`;
         } else {
@@ -4586,7 +4591,7 @@ function renderAgentsOverview() {
             ? '<span class="ag-tag">已就绪</span>'
             : '<span class="ag-tag mute">未装</span>';
         const btnHtml = b.ready
-          ? `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}" aria-pressed="${Boolean(b.active)}">${b.active ? "✓ 已启用" : "切到这家"}</button>`
+          ? `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}" aria-pressed="${Boolean(b.active)}">${b.active ? `${LEAD_CHECK_SVG}<span>已启用</span>` : "切到这家"}</button>`
           : b.id === "magpie"
             ? `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测网关</button>`
             : `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
@@ -5345,6 +5350,11 @@ function syncSegSelect(select) {
     seg.dataset.for = select.id;
     seg.setAttribute("role", "radiogroup");
     select.after(seg);
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(() => {
+        if (seg.offsetWidth) moveThumb(seg, ".thumb", ".on", true);
+      }).observe(seg);
+    }
     seg.addEventListener("click", (event) => {
       event.preventDefault();
       const btn = event.target.closest("button[data-value]");
@@ -5788,6 +5798,11 @@ function bindEvents() {
       else stopAllQr();
       if (panel === "ai" || panel === "ai-api" || panel === "ai-mcp") loadAgentsOverview();
       if (panel === "look") setTimeout(() => window.RadarAppearance?.syncThumbs(true), 40);
+      requestAnimationFrame(() => {
+        const activePanel = document.querySelector(`.settings-panel[data-panel="${panel}"]`);
+        activePanel?.querySelectorAll(".seg[data-for]").forEach((s) => s.offsetWidth && moveThumb(s, ".thumb", ".on", true));
+        if (panel === "ai-api" && $("#scoreModeSeg")?.offsetWidth) moveThumb($("#scoreModeSeg"), ".thumb", "button.on", true);
+      });
     });
   }
 
