@@ -4726,9 +4726,14 @@ html.theme-dark .inline-ext-link { color: color-mix(in srgb, var(--accent) 68%, 
 }
 .login-card:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--m-line)); }
 .login-card.connected {
-  border-color: color-mix(in srgb, var(--good) 48%, transparent);
-  background: color-mix(in srgb, var(--good) 6%, var(--card));
+  border-color: color-mix(in srgb, var(--t1) 14%, var(--m-line));
+  background: color-mix(in srgb, var(--t1) 2.5%, var(--card));
 }
+.login-card.active {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--card));
+}
+.login-card .ag-btn.is-active-brain { cursor: default; }
 .login-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .login-card-foot {
   display: flex;

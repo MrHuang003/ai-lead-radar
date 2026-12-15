@@ -796,21 +796,30 @@ async function probeMagpie({ manual = false } = {}) {
   renderMagpieUi();
 }
 
-/** 「接入 Magpie」只改地址、清 Key；「用哪个」保持用户自己的选择，只有选了「只用关键词规则」才切到 API。 */
+/** 切到本机 Magpie 兼容网关：强制切 aiMode=api、清空 Key、补齐模型并同步打分通道 */
 async function applyMagpie() {
   $("#setApiBase").value = MAGPIE_API_BASE;
   $("#setApiKey").value = "";
-  if ($("#setAiMode").value === "rules") {
-    $("#setAiMode").value = "api";
-    syncSelectLabel($("#setAiMode"));
+  const sel = $("#setAiMode");
+  if (sel) {
+    sel.value = "api";
+    syncSelectLabel(sel);
+  }
+  syncAiFallbackSeg();
+  if (state.magpie.status !== "ok" || !(state.magpie.models || []).length) {
+    await probeMagpie();
+  }
+  const models = state.magpie.models || [];
+  const curModel = $("#setApiModel").value.trim();
+  if (!curModel && models.length) {
+    $("#setApiModel").value = models[0];
   }
   renderMagpieUi();
   const saved = await saveSettings({ silent: true });
-  if (!saved) return;
-  if (state.magpie.status !== "ok") await probeMagpie();
-  else renderMagpieUi();
+  if (!saved) return false;
   const model = $("#setApiModel").value.trim();
-  toast(model ? `已接入 Magpie：${model}` : "已接入 Magpie，在下面的「模型」里选一个");
+  toast(model ? `已切到本机 Magpie 网关：${model.split("/").pop()}` : "已切到本机 Magpie 网关，请在「API 与打分」选一个模型");
+  return true;
 }
 
 function renderMagpieUi() {
@@ -1079,16 +1088,19 @@ function activeScoreContext() {
   const mode = $("#setAiMode")?.value || state.settings?.aiMode || "auto";
   const apiBase = String($("#setApiBase")?.value || state.settings?.apiBase || "").trim();
   const apiOn = mode === "api" || (mode === "auto" && Boolean(apiBase));
+  const brains = Array.isArray(state.agentsOverview?.brains) ? state.agentsOverview.brains : [];
   if (apiOn) {
+    const magpieBrain = brains.find((b) => b.id === "magpie");
+    const fallbackModels = isMagpieBase(apiBase) && Array.isArray(magpieBrain?.models) ? magpieBrain.models : [];
+    const models = scoreUi.apiModels.length ? scoreUi.apiModels.slice() : fallbackModels.slice();
     return {
       key: "api",
       label: apiBase.startsWith("http://127.0.0.1:3425") ? "本机兼容网关（Magpie）" : "API 接口",
       supportsMulti: true,
-      models: scoreUi.apiModels.slice(),
+      models,
       single: modelShort($("#setApiModel")?.value || state.settings?.apiModel || "") || "上面选的模型",
     };
   }
-  const brains = Array.isArray(state.agentsOverview?.brains) ? state.agentsOverview.brains : [];
   const brain = brains.find((b) => b.id === mode);
   const names = {
     codebuddy: "腾讯 WorkBuddy",
@@ -1127,6 +1139,9 @@ function pickCrossVendorDefaults(models) {
 function syncScoreChannel({ preservePickedIfMatch = true } = {}) {
   const ctx = activeScoreContext();
   const changed = scoreUi.channelKey && scoreUi.channelKey !== ctx.key;
+  if (changed && scoreUi.picked.length) {
+    writeScoreChannelPick(scoreUi.channelKey, scoreUi.picked);
+  }
   scoreUi.channelKey = ctx.key;
   scoreUi.models = ctx.models;
   if (!ctx.supportsMulti) {
@@ -3888,7 +3903,7 @@ function renderSendRuleNow() {
     : `现在实际执行：每个号每天私信、回复评论各 ${limit} 条，每发一条随机等 ${dMin}–${dMax} 秒。`;
 }
 
-async function saveSettings({ silent = false } = {}) {
+async function saveSettings({ silent = false, extraBody = null } = {}) {
   const sendRules = readSendRules();
   renderSendRuleNow();
   try {
@@ -3918,6 +3933,7 @@ async function saveSettings({ silent = false } = {}) {
         tikhubApiBase: $("#setTikhubApiBase")?.value || "https://api.tikhub.io",
         tikhubConcurrency: Number($("#setTikhubConcurrency")?.value) || 5,
         ...($("#setSrcDouyin") ? { searchSources: { douyin: $("#setSrcDouyin").value, xhs: $("#setSrcXhs").value } } : {}),
+        ...(extraBody && typeof extraBody === "object" ? extraBody : {}),
       },
     });
     state.settings = settings;
@@ -4510,12 +4526,12 @@ function renderAgentsOverview() {
         let btnHtml = "";
         if (b.id === "magpie") {
           btnHtml = b.ready
-            ? `<button class="${b.active ? "ghost-btn" : "primary-btn"} small ag-btn" type="button" data-brain-use="magpie">${b.active ? "已启用" : "切到这家"}</button>`
+            ? `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="magpie" aria-pressed="${Boolean(b.active)}">${b.active ? "✓ 已启用" : "切到这家"}</button>`
             : `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测网关</button>`;
         } else if (connected) {
-          btnHtml = `<button class="${b.active ? "ghost-btn" : "primary-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "已启用" : "切到这家"}</button>`;
+          btnHtml = `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}" aria-pressed="${Boolean(b.active)}">${b.active ? "✓ 已启用" : "切到这家"}</button>`;
         } else if (b.authSupported) {
-          btnHtml = `<button class="primary-btn small ag-btn" type="button" data-brain-login="${escapeHtml(b.id)}">${escapeHtml(b.loginMethod || "一键登录")}</button>`;
+          btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-login="${escapeHtml(b.id)}">${escapeHtml(b.loginMethod || "一键登录")}</button>`;
         } else {
           btnHtml = `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
         }
@@ -4542,7 +4558,7 @@ function renderAgentsOverview() {
           footLeft = '<span class="login-foot-tip">启动本机兼容网关后点右侧「检测网关」即连</span>';
         }
 
-        return `<div class="login-card${connected ? " connected" : ""}" data-brain-card="${escapeHtml(b.id)}">
+        return `<div class="login-card${b.active ? " active" : connected ? " connected" : ""}" data-brain-card="${escapeHtml(b.id)}">
           <div class="login-card-top">
             <span class="ag-ico ${escapeHtml(b.icoClass || "mp")}" aria-hidden="true">${escapeHtml(b.ico || "AI")}</span>
             <div class="ag-info">
@@ -4570,7 +4586,7 @@ function renderAgentsOverview() {
             ? '<span class="ag-tag">已就绪</span>'
             : '<span class="ag-tag mute">未装</span>';
         const btnHtml = b.ready
-          ? `<button class="ghost-btn small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}">${b.active ? "正在使用" : "设为默认"}</button>`
+          ? `<button class="${b.active ? "primary-btn is-active-brain" : "ghost-btn"} small ag-btn" type="button" data-brain-use="${escapeHtml(b.id)}" aria-pressed="${Boolean(b.active)}">${b.active ? "✓ 已启用" : "切到这家"}</button>`
           : b.id === "magpie"
             ? `<button class="ghost-btn small ag-btn" type="button" data-brain-probe="magpie">检测网关</button>`
             : `<button class="ghost-btn small ag-btn" type="button" data-brain-install="${escapeHtml(b.id)}">复制安装口令</button>`;
@@ -4808,18 +4824,34 @@ async function selectBrainModel(id, model) {
   if (!id || !model) return;
   closeBrainModelPop();
   try {
-    const body =
-      id === "magpie"
-        ? { aiMode: "auto", apiBase: "http://127.0.0.1:3425/v1", apiModel: model }
-        : { aiMode: id, cliModel: model };
-    const { settings } = await api("/api/settings", { method: "POST", body });
-    if (settings) state.settings = settings;
-    if (id === "magpie" && $("#setApiModel")) $("#setApiModel").value = model;
+    const nextMode = id === "magpie" ? "api" : id;
     const sel = $("#setAiMode");
     if (sel) {
-      sel.value = body.aiMode;
+      sel.value = nextMode;
       syncSelectLabel(sel);
     }
+    if (id === "magpie") {
+      if ($("#setApiBase")) $("#setApiBase").value = MAGPIE_API_BASE;
+      if ($("#setApiModel")) $("#setApiModel").value = model;
+      renderMagpieUi();
+    } else {
+      state.settings = {
+        ...(state.settings || {}),
+        aiMode: nextMode,
+        ...(id === "ollama" ? { ollamaModel: model } : { cliModel: model }),
+      };
+      renderScoreModels();
+    }
+    const body =
+      id === "magpie"
+        ? { aiMode: "api", apiBase: MAGPIE_API_BASE, apiModel: model, scoreModels: scoreModelsForSave() }
+        : id === "ollama"
+          ? { aiMode: "ollama", ollamaModel: model, scoreModels: scoreModelsForSave() }
+          : { aiMode: id, cliModel: model, scoreModels: scoreModelsForSave() };
+    const { settings } = await api("/api/settings", { method: "POST", body });
+    if (settings) state.settings = settings;
+    syncAiFallbackSeg();
+    renderScoreModels();
     window.onSettingsChanged?.();
     updateStatusBar();
     await loadAgentsOverview();
@@ -4945,34 +4977,56 @@ function bindAgentsHub() {
       return;
     }
     const useBtn = event.target.closest("[data-brain-use]");
-    if (!useBtn) return;
+    if (!useBtn || useBtn.disabled) return;
     const id = useBtn.dataset.brainUse;
-    if (id === "magpie") {
-      await applyMagpie();
-      renderScoreModels();
-      await loadAgentsOverview();
+    const brain = (state.agentsOverview?.brains || []).find((b) => b.id === id);
+    if (brain?.active) {
+      toast(`当前正在使用：${brain.name}`);
       return;
     }
-    const sel = $("#setAiMode");
-    if (sel) {
-      sel.value = id;
-      syncSelectLabel(sel);
-    }
-    const ok = await saveSettings({ silent: true });
-    if (ok) {
-      const names = {
-        codebuddy: "腾讯 WorkBuddy",
-        qwen: "通义千问 Qwen",
-        kimi: "月之暗面 Kimi",
-        ollama: "本地 Ollama",
-        antigravity: "Antigravity 反重力命令行",
-        claude: "Claude Code 命令行",
-        codex: "Codex 命令行",
-      };
-      toast(`已切换工作台默认 AI 为：${names[id] || id}`);
+    useBtn.disabled = true;
+    try {
+      if (id === "magpie") {
+        await applyMagpie();
+        await loadAgentsOverview();
+        return;
+      }
+      const sel = $("#setAiMode");
+      if (sel) {
+        sel.value = id;
+        syncSelectLabel(sel);
+      }
+      syncAiFallbackSeg();
+      const extraBody = {};
+      const models = Array.isArray(brain?.models) ? brain.models : [];
+      if (id === "ollama" && models.length) {
+        const cur = String(state.settings?.ollamaModel || "").trim();
+        if (!cur || !models.includes(cur)) extraBody.ollamaModel = brain?.activeModel || models[0];
+      } else if (["codebuddy", "qwen", "kimi"].includes(id) && models.length) {
+        const cur = String(state.settings?.cliModel || "").trim();
+        if (!cur || !models.includes(cur)) extraBody.cliModel = brain?.activeModel || models[0];
+      }
+      if (Object.keys(extraBody).length) {
+        state.settings = { ...(state.settings || {}), aiMode: id, ...extraBody };
+      }
       renderScoreModels();
-      await saveSettings({ silent: true });
-      await loadAgentsOverview();
+      const ok = await saveSettings({ silent: true, extraBody });
+      if (ok) {
+        const names = {
+          codebuddy: "腾讯 WorkBuddy",
+          qwen: "通义千问 Qwen",
+          kimi: "月之暗面 Kimi",
+          ollama: "本地 Ollama",
+          antigravity: "Antigravity 反重力命令行",
+          claude: "Claude Code 命令行",
+          codex: "Codex 命令行",
+        };
+        toast(`已切换工作台默认 AI 为：${names[id] || id}`);
+        renderScoreModels();
+        await loadAgentsOverview();
+      }
+    } finally {
+      useBtn.disabled = false;
     }
   };
   $("#localBrainsGrid")?.addEventListener("click", handleBrainGridClick);
