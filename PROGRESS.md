@@ -24,7 +24,8 @@
 
 ## 2. 最近改动与提交号
 
-- 2026-12-16（本轮提交）：修复 Ubuntu GitHub Actions CI 红叉并完成推送与私有门面收口：① `lib/qr-login.mjs` `isValidXhsExePath()` 先把反斜杠统一转 `/` 再用 `path.posix.basename()` 提取文件名，彻底解决 Linux 下无法识别 Windows 路径导致单测失败的问题，并在 `tests/core.test.mjs` 补齐 POSIX 路径正反断言；② 已补开本机 GitHub 令牌（已改名为「项目总部」）`workflow` 权限、将全部提交推送至 `origin/main`，并在 GitHub 仓库网页私有状态下配好 `Discussions`、`Issues`、`About` 双语简介与 20 个 `Topics`。
+- 2026-12-16（本轮提交）：`ai-lead-radar` 正式切为 GitHub 公开开源仓库，补传 `Social preview` 苹果蓝双语转发封面图，并在公开状态下上传中英文 `< 10 MB` 1080p 高清定稿 MP4，将 `README.md` 与 `README.en.md` 首屏从占位 `demo.gif` 升级为原生高清视频播放器。
+- `af660fc` 2026-12-16：修复 Ubuntu GitHub Actions CI 红叉并完成推送与私有门面收口：① `lib/qr-login.mjs` `isValidXhsExePath()` 先把反斜杠统一转 `/` 再用 `path.posix.basename()` 提取文件名，彻底解决 Linux 下无法识别 Windows 路径导致单测失败的问题，并在 `tests/core.test.mjs` 补齐 POSIX 路径正反断言；② 已补开本机 GitHub 令牌（已改名为「项目总部」）`workflow` 权限、将全部提交推送至 `origin/main`，并在 GitHub 仓库网页私有状态下配好 `Discussions`、`Issues`、`About` 双语简介与 20 个 `Topics`。
 - `9ba7e4f` 2026-12-16：完成 GitHub 推广页第 4、5 块收官：① 更新 `docs/MCP接入指南.md`、`docs/MCP-GUIDE.en.md`、`README.md`、`README.en.md`，修正旧设置路径为「账号与设置 → MCP 接入」，补齐 WorkBuddy（连接器信任）与 Antigravity（刷新重载 MCP）激活提示，清除指南里最后一处旧示例词；② 产出完整上线与 48h 站内引爆包（`github-launch-kit.md`：PAT 解锁推送步骤、HD MP4 拖入 README 替换指南、About/20 Topics/Social Preview、Discussions 群活码与投票置顶模板、`v1.0.0` Release 文案、HelloGitHub/阮一峰周刊/awesome-mcp-servers 投稿文案）。
 - `c9c97ab` 2026-12-16：完成 GitHub 宣传页第 2 块定稿收尾与第 3 块「操作过程秀」升级：① 基于桌面同款苹果风 4 步动态扫满进度条＋3.6s 动效片头＋5.0s 四卡便当格片尾＋OpenScreen 2K 30 帧点击追焦，输出中英文高清演示视频至桌面（中文 2K 母版 `28.04 MB`、中文 1080p 直显版 `9.84 MB`、英文 1080p 直显版 `9.68 MB`），并刷新仓库 `docs/assets/demo.gif`（`2.32 MB`）；② 基于隔离演示库（全线脱敏）补拍 5 张苹果云蓝静态高清操作图（`ui-works.png`、`ui-comments.png`、`ui-leads.png`、`ui-ai-zero-key.png`、`ui-ai-mcp.png`），同步升级 `README.md` / `README.en.md` 为 2×2 四步操作画廊与 9 客户端 MCP 实拍专区；经逐张读图目检（零漏码、零报错、零溢出）与 `npm run check`、`npm test` 全过。
 - `e89cf98` 2026-12-16：修复 Windows 下抖音小号实发评论/私信卡死与漏建会话的 3 处真根因，并落地苹果蓝纯音乐全流程实测版 `docs/assets/demo.gif`（含实采 10 篇 `合肥全屋定制` 视频、169 条真实评论、AI 滚屏挑 28 客、真小号实发评论回复＋私信与抖音原页打码铁证）：① `lib/qr-login.mjs` 将屏外隐藏坐标由 Windows 最小化保留值 `-32000` 改为 `-2400, 0` 防 Chrome 渲染冻结导致点击/输入失效，并在 `ensureHiddenDyBrowser()` 已运行且端口同步时走快路径直接返回；② `lib/dy.mjs` 在 `openWork()`/`openProfileDm()` 前补 `Page.bringToFront`，在 `replyComment()` 前先关闭残留私信浮窗，将 `openProfileDm()` 未见编辑器时的等待延至 2.5s 匹配抖音新版消息列表同步节奏；经 `npm run check`（124 文件）、`npm test`（14/14）与抖音小号真发评论回复＋真发私信端到端核验通过。
@@ -124,5 +125,5 @@
 
 ## 4. 下次开工第一步
 
-1. 按桌面发布包（`AI获客雷达-GitHub开源发布包`）将仓库切为公开（`Make public`），随即补传 `Social preview` 封面图并拖入中英文 1080p 高清 MP4 替换 README 动图，再发布 `v1.0.0` Release、Discussions 置顶活码帖与 48h 社区投稿。
+1. 发布 `v1.0.0` Release（附件传桌面 2K 原画母版）、在 Discussions 发置顶微信群活码帖与新平台投票帖，并在 48 小时内完成 HelloGitHub / 阮一峰周刊 / `awesome-mcp-servers` 投稿。
 2. 开源上线后启动站外引流短片（抖音 / 小红书 / 视频号 9:16 竖屏防限流拆版），或领取 `PLAN.md` 唯一剩余项 `T3.2`（Tauri 桌面端打包）。

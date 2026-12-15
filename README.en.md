@@ -18,11 +18,9 @@ Open-source **Bidirectional AI** lead workbench — **bring your existing AI sub
 
 [Quick Start](#-quick-start-30-seconds) · [Key Differentiators](#-why-teams--builders-pick-ai-lead-radar) · [Comparison](#-why-ai-lead-radar) · [9-Client MCP](#-ai-brains--9-client-mcp-ecosystem) · [UI Gallery](#-ui-gallery) · [Community](#-community--roadmap-voting)
 
-<br />
-
-<img src="./docs/assets/demo.gif" alt="AI Lead Radar Apple Blue Demo: 1-Prompt AI Sidebar Search -> Pull 50 Comments/Vid -> Live AI Qualification -> Human-Approved Reply & DM -> Blurred Live Douyin Proof -> Bidirectional AI & 9-Client MCP" width="900" />
-
 </div>
+
+https://github.com/user-attachments/assets/98d0f98f-6b24-4642-bb32-9c2922d3d924
 
 ---
 
