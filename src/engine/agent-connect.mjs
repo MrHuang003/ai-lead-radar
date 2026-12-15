@@ -343,7 +343,7 @@ const LOGIN_SPECS = {
     loginSlash: "/login",
     probeArgs: ["-p", "--output-format", "text"],
     probeInput: "Reply OK",
-    defaultModels: ["default-model", "deepseek-v4.1-flash", "hy4-preview", "glm-5.3", "kimi-k3", "gemini-3.5-flash"],
+    defaultModels: ["hy4-preview", "deepseek-v4.1-flash", "glm-5.3", "kimi-k3-2", "minimax-m3-pay", "deepseek-v4-pro"],
     defaultUrl: "https://copilot.tencent.com",
     method: "微信扫码登录",
   },
@@ -376,9 +376,114 @@ const LOGIN_SPECS = {
 const activeLogins = new Map();
 const verifiedLogins = new Set();
 const probeState = new Map();
+let codebuddyAcpCache = { at: 0, loggedIn: false, models: [], currentModel: "" };
+let codebuddyAcpInflight = null;
+
+/** 零积分、秒级读取腾讯 WorkBuddy 当前登录账号真实开放的全部内置模型与登录态 */
+export async function probeCodebuddyAcp({ cwd = process.cwd(), force = false, timeout = 8000 } = {}) {
+  if (!which("codebuddy")) {
+    verifiedLogins.delete("codebuddy");
+    codebuddyAcpCache = { at: Date.now(), loggedIn: false, models: [], currentModel: "" };
+    return codebuddyAcpCache;
+  }
+  if (!force && codebuddyAcpCache.at && Date.now() - codebuddyAcpCache.at < 300_000) {
+    return codebuddyAcpCache;
+  }
+  if (codebuddyAcpInflight) return codebuddyAcpInflight;
+
+  codebuddyAcpInflight = new Promise((resolve) => {
+    const child = spawnSafe("codebuddy", ["--acp"], { stdio: ["pipe", "pipe", "pipe"] });
+    let buf = "";
+    let done = false;
+    let initSent = false;
+
+    const finish = (res) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (child.pid) killProcessTree(child.pid);
+      if (res.loggedIn) verifiedLogins.add("codebuddy");
+      else verifiedLogins.delete("codebuddy");
+      codebuddyAcpCache = { at: Date.now(), ...res };
+      codebuddyAcpInflight = null;
+      resolve(codebuddyAcpCache);
+    };
+
+    const timer = setTimeout(() => {
+      finish({ loggedIn: verifiedLogins.has("codebuddy"), models: codebuddyAcpCache.models || [], currentModel: codebuddyAcpCache.currentModel || "" });
+    }, timeout);
+
+    const extractModels = (msg) => {
+      const opts = msg?.params?.update?.configOptions || msg?.result?.configOptions || [];
+      if (!Array.isArray(opts)) return null;
+      const modelOpt = opts.find((o) => o?.id === "model" && Array.isArray(o?.options));
+      if (!modelOpt) return null;
+      const models = [...new Set(modelOpt.options.map((m) => String(m?.value || "").trim()).filter(Boolean))];
+      return { models, currentModel: String(modelOpt.currentValue || models[0] || "") };
+    };
+
+    child.stdout?.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || "";
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed.startsWith("{")) continue;
+        let msg;
+        try {
+          msg = JSON.parse(trimmed);
+        } catch {
+          continue;
+        }
+        if (msg.id === 1 && !initSent) {
+          initSent = true;
+          try {
+            child.stdin?.write(`${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/new", params: { cwd, mcpServers: [] } })}\n`);
+          } catch {
+            finish({ loggedIn: false, models: [], currentModel: "" });
+          }
+          continue;
+        }
+        const extracted = extractModels(msg);
+        if (extracted && extracted.models.length) {
+          finish({ loggedIn: true, models: extracted.models, currentModel: extracted.currentModel });
+          return;
+        }
+        if (msg.id === 2) {
+          if (msg.error) {
+            finish({ loggedIn: false, models: [], currentModel: "" });
+          } else {
+            finish({ loggedIn: true, models: codebuddyAcpCache.models || [], currentModel: codebuddyAcpCache.currentModel || "" });
+          }
+          return;
+        }
+      }
+    });
+
+    child.on("error", () => finish({ loggedIn: false, models: [], currentModel: "" }));
+    child.on("close", () => {
+      if (!done) finish({ loggedIn: false, models: [], currentModel: "" });
+    });
+
+    try {
+      child.stdin?.write(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "ai-lead-radar", version: "1.0.0" } },
+        })}\n`,
+      );
+    } catch {
+      finish({ loggedIn: false, models: [], currentModel: "" });
+    }
+  });
+  return codebuddyAcpInflight;
+}
 
 /** 后台节流探活：服务重启后不用用户重新点检测，已登录的号会自动恢复绿灯 */
 function backgroundProbe(provider) {
+  if (provider === "codebuddy") return;
   const spec = LOGIN_SPECS[provider];
   if (!spec || !which(spec.cmd) || verifiedLogins.has(provider)) return;
   const st = probeState.get(provider) || { at: 0, running: false };
@@ -486,8 +591,9 @@ function launchCodebuddyAcpAuth(task, spec) {
           task.phase = "done";
           task.progress = 100;
           task.error = "";
-          task.message = `${spec.name} 微信扫码登录成功，已自动接通内置模型！`;
+          task.message = `${spec.name} 微信扫码登录成功，已自动拉取账号内置模型！`;
           cleanupLoginTask(task);
+          probeCodebuddyAcp({ force: true }).catch(() => {});
         }
       }
     }
@@ -586,6 +692,47 @@ export async function verifyAccountLogin(provider) {
       message: task?.phase === "installing" ? task.message : `${spec.name} 官方组件还没装好，请稍候或重试。`,
       authUrl: "",
       installed: false,
+      loggedIn: false,
+      error: "",
+    };
+  }
+  if (provider === "codebuddy") {
+    const acp = await probeCodebuddyAcp({ force: true, timeout: 10_000 });
+    if (acp.loggedIn) {
+      const msg = `${spec.name} 已连通（拉取到 ${acp.models.length || spec.defaultModels.length} 个账号内置模型）！`;
+      if (task) {
+        task.phase = "done";
+        task.progress = 100;
+        task.message = msg;
+        task.error = "";
+        cleanupLoginTask(task);
+      }
+      return {
+        ok: true,
+        provider,
+        phase: "done",
+        progress: 100,
+        message: msg,
+        authUrl: "",
+        installed: true,
+        loggedIn: true,
+        error: "",
+      };
+    }
+    const tip = "还没检测到登录完成：请确认已在浏览器完成微信扫码并点「同意授权」，再点一次检测。";
+    if (task) {
+      task.phase = "authorizing";
+      task.progress = 78;
+      task.message = tip;
+    }
+    return {
+      ok: true,
+      provider,
+      phase: "authorizing",
+      progress: 78,
+      message: tip,
+      authUrl: "",
+      installed: true,
       loggedIn: false,
       error: "",
     };
@@ -809,14 +956,18 @@ export function cancelAccountLogin(provider) {
 
 /** 扫描本机免填 API Key 可用的 AI 大脑：7 主卡（WorkBuddy / 通义千问 / Kimi / Ollama / Antigravity / Claude Code / Codex）+ 折叠高级（本机兼容网关） */
 export async function detectLocalBrains(settings = {}) {
-  const [magpie, ollama] = await Promise.all([probeMagpieQuick(), probeOllamaQuick()]);
+  const [magpie, ollama, cbAcp] = await Promise.all([
+    probeMagpieQuick(),
+    probeOllamaQuick(),
+    probeCodebuddyAcp({ timeout: 6500 }),
+  ]);
   const hasCodebuddy = Boolean(which("codebuddy"));
-  const cbLoggedIn = hasCodebuddy && verifiedLogins.has("codebuddy");
+  const cbLoggedIn = Boolean(hasCodebuddy && cbAcp.loggedIn);
   const hasQwen = Boolean(which("qwen"));
   const qwenLoggedIn = hasQwen && verifiedLogins.has("qwen");
   const hasKimi = Boolean(which("kimi"));
   const kimiLoggedIn = hasKimi && verifiedLogins.has("kimi");
-  for (const p of ["codebuddy", "qwen", "kimi"]) backgroundProbe(p);
+  for (const p of ["qwen", "kimi"]) backgroundProbe(p);
   const hasAgy = Boolean(which("agy"));
   const hasCodex = Boolean(which("codex"));
   const hasClaude = Boolean(which("claude"));
@@ -825,8 +976,8 @@ export async function detectLocalBrains(settings = {}) {
   const apiBase = String(settings.apiBase || "").trim();
   const usingMagpie = (mode === "api" || mode === "auto") && apiBase.startsWith(MAGPIE_BASE);
   const cliModel = String(settings.cliModel || "").trim();
-  const cbModels = LOGIN_SPECS.codebuddy.defaultModels;
-  const cbActiveModel = cliModel && cbModels.includes(cliModel) ? cliModel : cbModels[0];
+  const cbModels = cbAcp.models?.length ? cbAcp.models : LOGIN_SPECS.codebuddy.defaultModels;
+  const cbActiveModel = cliModel && cbModels.includes(cliModel) ? cliModel : cbAcp.currentModel || cbModels[0];
 
   return [
     {
@@ -844,7 +995,7 @@ export async function detectLocalBrains(settings = {}) {
       active: mode === "codebuddy",
       activeModel: mode === "codebuddy" ? cbActiveModel : "",
       sub: cbLoggedIn
-        ? `微信已授权 · 共享 WorkBuddy 同号额度${mode === "codebuddy" ? ` · ${cbActiveModel}` : ""}`
+        ? `微信已授权 · 共享 WorkBuddy 同号额度（${cbModels.length} 个模型）${mode === "codebuddy" ? ` · ${cbActiveModel}` : ""}`
         : hasCodebuddy
           ? "官方组件已就绪，点按钮跳腾讯页微信扫码，原软件不掉线"
           : "点后跳腾讯官方页微信扫码 → 直接复用你 WorkBuddy 的免费/会员额度",

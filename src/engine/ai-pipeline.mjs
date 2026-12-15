@@ -298,15 +298,21 @@ async function _runChunkedScoringPipeline({
 
   onProgress({ chunksPlanned: targetChunks.length, pendingCount: pendingRows.length });
 
-  // 选了 2–3 个打分模型、并且走接口时才多模型打分；只走命令行或规则时照旧单个
-  const apiFirst = settings.aiMode === "api" || (settings.aiMode === "auto" && String(settings.apiBase || "").trim());
-  const scoreModels = apiFirst
+  // 支持多模型并行联合打分的通道：API / 本机兼容网关、腾讯 WorkBuddy、通义千问、Kimi、Ollama
+  const mode = settings.aiMode || "auto";
+  const apiFirst = mode === "api" || (mode === "auto" && String(settings.apiBase || "").trim());
+  const multiMode = apiFirst
+    ? "api"
+    : ["codebuddy", "qwen", "kimi", "ollama"].includes(mode)
+      ? mode
+      : "";
+  const scoreModels = multiMode
     ? [...new Set((Array.isArray(settings.scoreModels) ? settings.scoreModels : []).map((m) => String(m || "").trim()).filter(Boolean))].slice(0, 3)
     : [];
 
   const effectiveConcurrency =
     concurrency ||
-    (settings.aiMode === "rules" ? 4 : apiFirst ? (scoreModels.length >= 2 ? 2 : 3) : 1);
+    (mode === "rules" ? 4 : apiFirst ? (scoreModels.length >= 2 ? 2 : 3) : 1);
 
   const batchRunId = `ai_run_${Date.now()}`;
   const markScored = db.prepare("UPDATE comments SET ai_status = 'scored', ai_batch_id = ? WHERE id = ?");
@@ -353,10 +359,15 @@ async function _runChunkedScoringPipeline({
       let rawLeads = [];
       let multiUsed = false;
       const models = scoreModels.length >= 2 ? scoreModels : [];
-      if (models.length) {
-        // 多模型一起打分：同一片评论同时发给每个模型，过半数说是客户才算，分数取这些模型的平均
+      if (models.length && multiMode) {
+        // 多模型一起打分：同一片评论同时发给当前通道的 2–3 个模型，过半数说是客户才算，分数取平均
+        const buildModelSettings = (m) => {
+          if (multiMode === "api") return { ...settings, aiMode: "api", apiModel: m };
+          if (multiMode === "ollama") return { ...settings, aiMode: "ollama", ollamaModel: m };
+          return { ...settings, aiMode: multiMode, cliModel: m };
+        };
         const settled = await Promise.allSettled(
-          models.map((m) => runAi({ settings: { ...settings, aiMode: "api", apiModel: m }, keyword, videos, mode: "leads", cwd })),
+          models.map((m) => runAi({ settings: buildModelSettings(m), keyword, videos, mode: "leads", cwd })),
         );
         const ok = [];
         settled.forEach((r, i) => {

@@ -1029,11 +1029,12 @@ function bindBusiness() {
 
 /* ---------------- 挑客户打分：勾 2–3 个模型一起打分 ---------------- */
 
-const scoreUi = { multi: false, picked: [], query: "", models: [] };
+const scoreUi = { multi: false, picked: [], query: "", models: [], apiModels: [], channelKey: "" };
 const SCORE_PICK_KEY = "aiScoreModelsLast";
+const SCORE_PICK_BY_CH_KEY = "aiScoreModelsByChannel";
 // 默认推荐三家不同的国产模型，不容易一起判错
 const SCORE_RECOMMEND = ["trae-cn/DeepSeek-V4-Pro-max", "trae-cn/kimi-k3-max", "trae-cn/Doubao-Seed-2.1-Pro"];
-const VENDOR_ORDER = ["DeepSeek（深度求索）", "Kimi（月之暗面）", "豆包（字节）", "GLM（智谱）", "混元（腾讯）", "MiMo（小米）", "国外模型", "Magpie 分组"];
+const VENDOR_ORDER = ["DeepSeek（深度求索）", "Kimi（月之暗面）", "豆包（字节）", "GLM（智谱）", "混元（腾讯）", "MiniMax", "千问（阿里）", "MiMo（小米）", "国外模型", "Magpie 分组"];
 
 function modelVendor(m) {
   const s = String(m).toLowerCase();
@@ -1042,7 +1043,9 @@ function modelVendor(m) {
   if (s.includes("kimi")) return ["km", "Kimi（月之暗面）", "K"];
   if (s.includes("doubao") || s.includes("seed")) return ["db", "豆包（字节）", "豆"];
   if (s.includes("glm")) return ["glm", "GLM（智谱）", "智"];
-  if (s.includes("hy4") || s.includes("hunyuan")) return ["hy", "混元（腾讯）", "混"];
+  if (s.includes("hy4") || s.includes("hy3") || s.includes("hunyuan")) return ["hy", "混元（腾讯）", "混"];
+  if (s.includes("minimax")) return ["mm", "MiniMax", "M"];
+  if (s.includes("qwen")) return ["qw", "千问（阿里）", "千"];
   if (s.includes("mimo")) return ["mi", "MiMo（小米）", "米"];
   return ["fx", "国外模型", "外"];
 }
@@ -1052,40 +1055,151 @@ const vendorBadge = (m) => {
   return `<span class="vd ${k}" aria-hidden="true">${t}</span>`;
 };
 
-function fillScoreModels(s) {
-  scoreUi.picked = Array.isArray(s.scoreModels) ? s.scoreModels.slice(0, 3) : [];
-  scoreUi.multi = scoreUi.picked.length > 0;
-  if (!scoreUi.multi) {
-    // 关着时也记住上次勾的，打开就恢复
-    try {
-      const last = JSON.parse(localStorage.getItem(SCORE_PICK_KEY) || "[]");
-      if (Array.isArray(last)) scoreUi.picked = last.slice(0, 3);
-    } catch {}
+function readScoreChannelMap() {
+  try {
+    const map = JSON.parse(localStorage.getItem(SCORE_PICK_BY_CH_KEY) || "{}");
+    return map && typeof map === "object" ? map : {};
+  } catch {
+    return {};
   }
 }
 
-/** 保存时用：关着存空列表，开着存勾选的（不到 2 个时后台不启用多模型） */
-function scoreModelsForSave() {
-  return scoreUi.multi ? scoreUi.picked.slice(0, 3) : [];
+function writeScoreChannelPick(channelKey, picked) {
+  if (!channelKey) return;
+  try {
+    const map = readScoreChannelMap();
+    map[channelKey] = picked.slice(0, 3);
+    localStorage.setItem(SCORE_PICK_BY_CH_KEY, JSON.stringify(map));
+    if (channelKey === "api") localStorage.setItem(SCORE_PICK_KEY, JSON.stringify(picked.slice(0, 3)));
+  } catch {}
 }
 
-function renderScoreModels(models = scoreUi.models) {
+/** 根据当前正在用的 AI 通道，动态决定「挑客户打分」的候选模型与单/多模型能力 */
+function activeScoreContext() {
+  const mode = $("#setAiMode")?.value || state.settings?.aiMode || "auto";
+  const apiBase = String($("#setApiBase")?.value || state.settings?.apiBase || "").trim();
+  const apiOn = mode === "api" || (mode === "auto" && Boolean(apiBase));
+  if (apiOn) {
+    return {
+      key: "api",
+      label: apiBase.startsWith("http://127.0.0.1:3425") ? "本机兼容网关（Magpie）" : "API 接口",
+      supportsMulti: true,
+      models: scoreUi.apiModels.slice(),
+      single: modelShort($("#setApiModel")?.value || state.settings?.apiModel || "") || "上面选的模型",
+    };
+  }
+  const brains = Array.isArray(state.agentsOverview?.brains) ? state.agentsOverview.brains : [];
+  const brain = brains.find((b) => b.id === mode);
+  const names = {
+    codebuddy: "腾讯 WorkBuddy",
+    qwen: "通义千问 Qwen",
+    kimi: "月之暗面 Kimi",
+    ollama: "Ollama 本地模型",
+    antigravity: "Antigravity 反重力命令行",
+    claude: "Claude Code 命令行",
+    codex: "Codex 命令行",
+    rules: "关键词规则兜底",
+  };
+  const label = brain?.name || names[mode] || mode;
+  const multiCli = ["codebuddy", "qwen", "kimi", "ollama"].includes(mode);
+  const models = multiCli && Array.isArray(brain?.models) ? brain.models.slice() : [];
+  const curCliModel =
+    mode === "ollama"
+      ? String(state.settings?.ollamaModel || brain?.activeModel || models[0] || "").trim()
+      : String(state.settings?.cliModel || brain?.activeModel || models[0] || "").trim();
+  const single = curCliModel && (!models.length || models.includes(curCliModel)) ? modelShort(curCliModel) : models[0] ? modelShort(models[0]) : label;
+  return { key: mode, label, supportsMulti: multiCli, models, single };
+}
+
+function pickCrossVendorDefaults(models) {
+  const picked = [];
+  const seenVendor = new Set();
+  for (const m of models) {
+    const v = modelVendor(m)[1];
+    if (seenVendor.has(v)) continue;
+    seenVendor.add(v);
+    picked.push(m);
+    if (picked.length >= 3) break;
+  }
+  return picked;
+}
+
+function syncScoreChannel({ preservePickedIfMatch = true } = {}) {
+  const ctx = activeScoreContext();
+  const changed = scoreUi.channelKey && scoreUi.channelKey !== ctx.key;
+  scoreUi.channelKey = ctx.key;
+  scoreUi.models = ctx.models;
+  if (!ctx.supportsMulti) {
+    scoreUi.picked = [];
+    return ctx;
+  }
+  const validSet = new Set(ctx.models);
+  const curValid = preservePickedIfMatch && !changed ? scoreUi.picked.filter((m) => !validSet.size || validSet.has(m)) : [];
+  if (curValid.length) {
+    scoreUi.picked = curValid.slice(0, 3);
+    return ctx;
+  }
+  const map = readScoreChannelMap();
+  const saved = Array.isArray(map[ctx.key]) ? map[ctx.key].filter((m) => !validSet.size || validSet.has(m)) : [];
+  if (saved.length) {
+    scoreUi.picked = saved.slice(0, 3);
+  } else if (ctx.key === "api") {
+    const rec = SCORE_RECOMMEND.filter((m) => validSet.has(m));
+    scoreUi.picked = rec.length >= 2 ? rec : pickCrossVendorDefaults(ctx.models);
+  } else {
+    scoreUi.picked = pickCrossVendorDefaults(ctx.models);
+  }
+  return ctx;
+}
+
+function fillScoreModels(s) {
+  const ctx = activeScoreContext();
+  scoreUi.channelKey = ctx.key;
+  scoreUi.picked = Array.isArray(s.scoreModels) ? s.scoreModels.slice(0, 3) : [];
+  scoreUi.multi = scoreUi.picked.length > 0;
+  if (!scoreUi.multi) {
+    const map = readScoreChannelMap();
+    const saved = Array.isArray(map[ctx.key]) ? map[ctx.key] : null;
+    if (saved && saved.length) {
+      scoreUi.picked = saved.slice(0, 3);
+    } else if (ctx.key === "api") {
+      try {
+        const last = JSON.parse(localStorage.getItem(SCORE_PICK_KEY) || "[]");
+        if (Array.isArray(last)) scoreUi.picked = last.slice(0, 3);
+      } catch {}
+    }
+  }
+}
+
+/** 保存时用：关着存空列表，开着只存当前通道下有效的勾选模型（不到 2 个时后台不启用多模型） */
+function scoreModelsForSave() {
+  const ctx = activeScoreContext();
+  if (!scoreUi.multi || !ctx.supportsMulti) return [];
+  const validSet = new Set(ctx.models);
+  return scoreUi.picked.filter((m) => !validSet.size || validSet.has(m)).slice(0, 3);
+}
+
+function renderScoreModels(models) {
   const block = $("#scoreModelsBlock");
   if (!block) return;
-  scoreUi.models = models;
+  if (Array.isArray(models)) scoreUi.apiModels = models.slice();
+  const ctx = syncScoreChannel({ preservePickedIfMatch: true });
+  const listModels = ctx.models;
   const seg = $("#scoreModeSeg");
   seg.querySelectorAll("button").forEach((b) => {
-    const on = (b.dataset.multi === "1") === scoreUi.multi;
+    const on = (b.dataset.multi === "1") === (scoreUi.multi && ctx.supportsMulti);
     b.classList.toggle("on", on);
     b.setAttribute("aria-checked", String(on));
+    b.disabled = b.dataset.multi === "1" && !ctx.supportsMulti;
   });
   moveThumb(seg, ".thumb", "button.on", true);
-  $("#scoreModelsBody").classList.toggle("off", !scoreUi.multi);
-  if (!scoreUi.multi) setScoreDd(false);
+  $("#scoreModelsBody").classList.toggle("off", !scoreUi.multi || !ctx.supportsMulti);
+  if (!scoreUi.multi || !ctx.supportsMulti) setScoreDd(false);
 
-  const picked = scoreUi.picked;
+  const validSet = new Set(listModels);
+  const picked = scoreUi.picked.filter((m) => !validSet.size || validSet.has(m)).slice(0, 3);
+  scoreUi.picked = picked;
   $("#scoreModelChips").innerHTML = picked
-    .slice(0, 3)
     .map(
       (m) =>
         `<span class="sb-chip" title="${escapeHtml(m)}">${vendorBadge(m)}<span class="nm">${escapeHtml(modelShort(m))}</span><button type="button" data-score-unpick="${escapeHtml(m)}" title="去掉" aria-label="去掉 ${escapeHtml(modelShort(m))}"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button></span>`,
@@ -1096,15 +1210,18 @@ function renderScoreModels(models = scoreUi.models) {
 
   const q = scoreUi.query.trim().toLowerCase();
   const byVendor = new Map();
-  for (const m of models) {
+  for (const m of listModels) {
     if (q && !m.toLowerCase().includes(q)) continue;
     const g = modelVendor(m)[1];
     if (!byVendor.has(g)) byVendor.set(g, []);
     byVendor.get(g).push(m);
   }
   const list = $("#scoreModelList");
-  if (!models.length) {
-    list.innerHTML = `<p class="sm-rule">先在上面填好 API 地址并点「读取模型」，才能在这里勾模型。</p>`;
+  if (!listModels.length) {
+    list.innerHTML =
+      ctx.key === "api"
+        ? `<p class="sm-rule">先在上面填好 API 地址并点「读取模型」，才能在这里勾模型。</p>`
+        : `<p class="sm-rule">当前通道（${escapeHtml(ctx.label)}）暂无可选模型列表，请先在「免密钥 AI」完成登录或点「刷新状态」。</p>`;
   } else {
     const html = VENDOR_ORDER.filter((g) => byVendor.has(g))
       .map(
@@ -1114,7 +1231,8 @@ function renderScoreModels(models = scoreUi.models) {
             .map((m) => {
               const on = picked.includes(m);
               const dis = !on && picked.length >= 3;
-              return `<button type="button" class="sb-item${on ? " on" : ""}" data-score-tog="${escapeHtml(m)}" ${dis ? "disabled" : ""} title="${escapeHtml(m)}" aria-pressed="${on}"><i></i>${vendorBadge(m)}<span class="n">${escapeHtml(modelShort(m))}<small>${escapeHtml(String(m).split("/")[0])}</small></span></button>`;
+              const sub = String(m).includes("/") ? String(m).split("/")[0] : ctx.label;
+              return `<button type="button" class="sb-item${on ? " on" : ""}" data-score-tog="${escapeHtml(m)}" ${dis ? "disabled" : ""} title="${escapeHtml(m)}" aria-pressed="${on}"><i></i>${vendorBadge(m)}<span class="n">${escapeHtml(modelShort(m))}<small>${escapeHtml(sub)}</small></span></button>`;
             })
             .join("")}</div>`,
       )
@@ -1122,43 +1240,26 @@ function renderScoreModels(models = scoreUi.models) {
     list.innerHTML = html || `<p class="sm-rule">没有匹配的模型</p>`;
   }
 
-  // 底部一句话：现在实际怎么打分
-  const mode = $("#setAiMode")?.value || state.settings?.aiMode || "auto";
-  const apiOn = mode === "api" || (mode === "auto" && String($("#setApiBase")?.value || "").trim());
-  const single = modelShort($("#setApiModel")?.value || "") || "上面选的模型";
+  // 底部一句话：清楚写明当前按哪个通道、哪几个模型打分
   const note = $("#scoreModelNote");
-  const modeNames = {
-    codebuddy: "腾讯 WorkBuddy",
-    qwen: "通义千问 Qwen",
-    kimi: "月之暗面 Kimi",
-    ollama: "Ollama 本地模型",
-    antigravity: "Antigravity 反重力命令行",
-    claude: "Claude Code 命令行",
-    codex: "Codex 命令行",
-    rules: "关键词规则兜底",
-  };
-  if (!apiOn && modeNames[mode]) {
-    const curCliModel = String(state.settings?.cliModel || "").trim();
-    const legacyCb = mode === "codebuddy" && ["DeepSeek-V4-Pro", "hunyuan-turbo", "GLM-5"].includes(curCliModel);
-    const modelPart = curCliModel && !legacyCb ? `（${modelShort(curCliModel)}）` : "";
-    note.textContent = `当前正在用「免密钥 AI：${modeNames[mode]}${modelPart}」挑客户打分；本页接口模型和「几个一起打分」仅在切回 API 接口 / 本机兼容网关时生效。`;
-    note.classList.add("warn");
+  if (!ctx.supportsMulti) {
+    note.textContent = `当前正在用「${ctx.label}」单个模型挑客户打分（该通道不支持多模型并发勾选）。`;
+    note.classList.remove("warn");
   } else if (!scoreUi.multi) {
-    note.textContent = `现在只用「${single}」一个模型打分。`;
+    note.textContent = `当前按「${ctx.label}」单个模型打分：${ctx.single}（可切右侧「几个一起打分」勾 2–3 个内置模型共同判客）。`;
     note.classList.remove("warn");
   } else if (picked.length < 2) {
-    note.textContent = `至少勾 2 个才会一起打分，现在还是只用「${single}」。`;
+    note.textContent = `至少勾 2 个「${ctx.label}」模型才会一起打分，现在还是只用「${ctx.single}」。`;
     note.classList.add("warn");
   } else {
-    note.textContent = `现在用 ${picked.length} 个模型一起打分：${picked.map(modelShort).join("、")}。`;
+    note.textContent = `当前按「${ctx.label}」${picked.length} 个模型一起打分：${picked.map(modelShort).join("、")}。`;
     note.classList.remove("warn");
   }
 }
 
 function onScoreModelsChanged() {
-  try {
-    if (scoreUi.picked.length) localStorage.setItem(SCORE_PICK_KEY, JSON.stringify(scoreUi.picked));
-  } catch {}
+  const ctx = activeScoreContext();
+  if (scoreUi.picked.length) writeScoreChannelPick(ctx.key, scoreUi.picked);
   renderScoreModels();
   saveSettings({ silent: true });
 }
@@ -4485,6 +4586,7 @@ function renderAgentsOverview() {
       .join("");
   }
   syncAiFallbackSeg();
+  renderScoreModels();
 }
 
 let aiLoginTimer = null;
@@ -4869,6 +4971,7 @@ function bindAgentsHub() {
       };
       toast(`已切换工作台默认 AI 为：${names[id] || id}`);
       renderScoreModels();
+      await saveSettings({ silent: true });
       await loadAgentsOverview();
     }
   };
