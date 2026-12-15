@@ -393,23 +393,15 @@ function backgroundProbe(provider) {
     });
 }
 
-function openInteractiveLoginTerminal(spec) {
-  const title = `${spec.name} 授权登录`;
-  const slash = spec.loginSlash || "/login";
+function stripAnsi(s) {
+  return String(s || "").replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
+}
+
+function openExternalUrlSafe(url) {
+  if (!/^https:\/\/[^\s"'<>]+$/i.test(url)) return false;
   try {
     if (process.platform === "win32") {
-      // 官方新版 codebuddy/qwen/kimi 均需交互式终端输 /login 或 /auth 唤起浏览器扫码
-      const cmdLine = [
-        "chcp 65001 >nul",
-        "echo ======================================================",
-        `echo  正在启动 ${spec.name} 官方登录界面`,
-        `echo  1. 启动后在下方输入 ${slash} 并按回车，浏览器将弹出扫码/登录页`,
-        "echo  2. 完成授权后关掉本窗口，回工作台点「我已完成扫码，立即检测」",
-        "echo ======================================================",
-        "echo.",
-        spec.cmd,
-      ].join(" & ");
-      const child = spawn("cmd.exe", ["/c", "start", title, "cmd.exe", "/k", cmdLine], {
+      const child = spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
         windowsHide: true,
         detached: true,
         stdio: "ignore",
@@ -417,16 +409,167 @@ function openInteractiveLoginTerminal(spec) {
       child.unref();
       return true;
     }
-    if (process.platform === "darwin") {
-      const script = `tell application "Terminal" to do script "echo '请在下方输入 ${slash} 并按回车完成授权，扫完后回工作台点检测'; ${spec.cmd}"`;
-      const child = spawn("osascript", ["-e", script], { detached: true, stdio: "ignore" });
-      child.unref();
-      return true;
-    }
-    return false;
+    const opener = process.platform === "darwin" ? "open" : "xdg-open";
+    const child = spawn(opener, [url], { detached: true, stdio: "ignore" });
+    child.unref();
+    return true;
   } catch {
     return false;
   }
+}
+
+/** 腾讯 WorkBuddy 专用：通过官方标准 ACP 协议无黑框拉起微信扫码浏览器页，扫完自动回调成功 */
+function launchCodebuddyAcpAuth(task, spec) {
+  if (activeLogins.get(spec.id) !== task) return;
+  task.phase = "authorizing";
+  task.progress = 72;
+  task.message = "正在唤起腾讯官方微信扫码页（无黑框），请稍候…";
+
+  const child = spawnSafe(spec.cmd, ["--acp"], { stdio: ["pipe", "pipe", "pipe"] });
+  task.child = child;
+  let buf = "";
+  let authSent = false;
+
+  const inspectUrl = (raw) => {
+    const clean = stripAnsi(raw);
+    const m = /https:\/\/[^\s"'<>)\]]+/i.exec(clean);
+    if (m && !task.authUrl) {
+      task.authUrl = m[0].replace(/[.,;]+$/, "");
+    }
+  };
+
+  child.stdout?.on("data", (chunk) => {
+    if (activeLogins.get(spec.id) !== task) return;
+    const text = chunk.toString("utf8");
+    inspectUrl(text);
+    buf += text;
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("{")) continue;
+      let msg;
+      try {
+        msg = JSON.parse(trimmed);
+      } catch {
+        continue;
+      }
+      if (msg.id === 1 && !authSent) {
+        authSent = true;
+        const methods = Array.isArray(msg.result?.authMethods) ? msg.result.authMethods : [];
+        const picked =
+          methods.find((m) => m?.id === "internal") ||
+          methods.find((m) => /wechat|微信/i.test(String(m?.name || ""))) ||
+          methods.find((m) => m?.id === "external") ||
+          { id: "internal" };
+        task.progress = 82;
+        task.message = "已打开腾讯官方微信扫码页，请在浏览器扫码并点「同意授权」（扫完此处自动变绿）…";
+        try {
+          child.stdin?.write(
+            `${JSON.stringify({ jsonrpc: "2.0", id: 2, method: "authenticate", params: { methodId: picked.id } })}\n`,
+          );
+        } catch (err) {
+          task.phase = "error";
+          task.error = `发送微信登录指令失败：${err.message}`;
+          task.message = task.error;
+          cleanupLoginTask(task);
+        }
+      } else if (msg.id === 2) {
+        if (msg.error) {
+          const detail = msg.error?.data?.details || msg.error?.message || "未完成授权";
+          task.phase = "error";
+          task.error = `微信扫码登录未完成：${detail}`;
+          task.message = task.error;
+          cleanupLoginTask(task);
+        } else {
+          verifiedLogins.add(spec.id);
+          task.phase = "done";
+          task.progress = 100;
+          task.error = "";
+          task.message = `${spec.name} 微信扫码登录成功，已自动接通内置模型！`;
+          cleanupLoginTask(task);
+        }
+      }
+    }
+  });
+
+  child.stderr?.on("data", (chunk) => {
+    if (activeLogins.get(spec.id) !== task) return;
+    inspectUrl(chunk.toString("utf8"));
+  });
+
+  child.on("error", (err) => {
+    if (activeLogins.get(spec.id) !== task || task.phase === "done") return;
+    task.phase = "error";
+    task.error = `启动腾讯官方登录失败：${err.message}`;
+    task.message = task.error;
+    cleanupLoginTask(task);
+  });
+
+  child.on("close", (code) => {
+    if (activeLogins.get(spec.id) !== task || task.phase === "done" || task.phase === "error") return;
+    if (code === 0 && verifiedLogins.has(spec.id)) {
+      task.phase = "done";
+      task.progress = 100;
+      task.message = `${spec.name} 登录成功！`;
+      cleanupLoginTask(task);
+    } else {
+      task.phase = "authorizing";
+      task.progress = 80;
+      task.message = "请确认浏览器里已完成微信扫码并点「同意授权」，完成后点下方「我已完成扫码，立即检测」。";
+    }
+  });
+
+  try {
+    child.stdin?.write(
+      `${JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "ai-lead-radar", version: "1.0.0" } },
+      })}\n`,
+    );
+  } catch (err) {
+    task.phase = "error";
+    task.error = `初始化官方登录失败：${err.message}`;
+    task.message = task.error;
+    cleanupLoginTask(task);
+  }
+}
+
+/** 通用无黑框网页授权（Qwen / Kimi）：后台静默尝试抓取 OAuth 链接并自动打开浏览器，绝不弹黑框 */
+function launchSilentWebAuth(task, spec) {
+  if (activeLogins.get(spec.id) !== task) return;
+  task.phase = "authorizing";
+  task.progress = 76;
+  task.message = `正在无黑框唤起 ${spec.name} 官方授权页…`;
+  const args = spec.id === "kimi" ? ["login"] : [];
+  const child = spawnSafe(spec.cmd, args, { stdio: ["pipe", "pipe", "pipe"] });
+  task.child = child;
+  let opened = false;
+  const onOut = (chunk) => {
+    if (activeLogins.get(spec.id) !== task) return;
+    const text = stripAnsi(chunk.toString("utf8"));
+    const m = /https:\/\/[^\s"'<>)\]]+/i.exec(text);
+    if (m && !task.authUrl) {
+      task.authUrl = m[0].replace(/[.,;]+$/, "");
+      task.progress = 84;
+      if (!opened) {
+        opened = true;
+        openExternalUrlSafe(task.authUrl);
+      }
+      task.message = `已打开 ${spec.name} 官方授权页，请在浏览器完成登录并点下方「我已完成扫码，立即检测」。`;
+    }
+  };
+  child.stdout?.on("data", onOut);
+  child.stderr?.on("data", onOut);
+  child.on("close", () => {
+    if (activeLogins.get(spec.id) !== task || task.phase === "done") return;
+    if (!task.authUrl) {
+      task.authUrl = spec.defaultUrl;
+      task.message = `组件已就绪（无黑框）：若浏览器未自动打开，请点下方链接或在终端运行 ${spec.cmd} 输入 ${spec.loginSlash} 完成授权，再点「立即检测」。`;
+    }
+  });
 }
 
 export async function verifyAccountLogin(provider) {
@@ -477,7 +620,7 @@ export async function verifyAccountLogin(provider) {
       };
     }
     verifiedLogins.delete(provider);
-    const tip = `还没检测到登录完成：请先在弹出的终端窗口输入 ${spec.loginSlash} 回车并完成网页扫码授权，再点一次检测。`;
+    const tip = `还没检测到登录完成：请确认已在浏览器完成扫码并点「同意授权」，再点一次检测。`;
     if (task) {
       task.phase = "authorizing";
       task.progress = 78;
@@ -585,12 +728,11 @@ export function startAccountLogin(provider) {
       clearInterval(task.pollTimer);
       task.pollTimer = null;
     }
-    const opened = openInteractiveLoginTerminal(spec);
-    task.phase = "authorizing";
-    task.progress = 76;
-    task.message = opened
-      ? `已弹出 ${spec.name} 官方登录窗口：请在窗口里输入 ${spec.loginSlash} 回车，浏览器弹出后完成扫码/登录授权，再点下方「我已完成扫码，立即检测」。`
-      : `官方组件已就绪：请在系统终端运行 ${spec.cmd} 并输入 ${spec.loginSlash} 完成扫码授权，再点下方「我已完成扫码，立即检测」。`;
+    if (provider === "codebuddy") {
+      launchCodebuddyAcpAuth(task, spec);
+    } else {
+      launchSilentWebAuth(task, spec);
+    }
   };
 
   if (which(spec.cmd)) {

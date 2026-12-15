@@ -4588,8 +4588,8 @@ async function openAiLoginModal(provider) {
     provider === "codebuddy" ? "微信扫码登录腾讯 WorkBuddy" : `网页授权登录 ${brain?.name || provider}`;
   $("#aiLoginHint").textContent =
     provider === "codebuddy"
-      ? `组件就绪后会自动弹出登录窗口，输入 ${slashCmd} 回车并在浏览器微信扫码授权，完成后点下方「我已完成扫码，立即检测」。`
-      : `组件就绪后会自动弹出登录窗口，输入 ${slashCmd} 回车完成网页授权，完成后点下方「我已完成扫码，立即检测」。`;
+      ? "全程无黑框：将直接打开浏览器腾讯官方页，微信扫码并点「同意授权」后此处自动变绿。"
+      : "全程无黑框：将直接打开浏览器官方授权页，登录完成后点下方「我已完成扫码，立即检测」。";
   $("#aiLoginErr").classList.add("hidden");
   $("#aiLoginRetryBtn").classList.add("hidden");
   $("#aiLoginLinkWrap").classList.add("hidden");
