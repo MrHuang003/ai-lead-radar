@@ -20,7 +20,7 @@ Open-source **Bidirectional AI** lead workbench — **bring your existing AI sub
 
 <br />
 
-<img src="./docs/assets/demo.gif" alt="AI Lead Radar Apple Blue Live Demo: Search 10 Videos -> Pull 50 Comments/Vid -> Live AI Screening -> Export & Send Reply/DM -> Live Blurred Douyin Proof -> Bidirectional AI & 9-Client MCP" width="900" />
+<img src="./docs/assets/demo.gif" alt="AI Lead Radar Apple Blue Demo: 1-Prompt AI Sidebar Search -> Pull 50 Comments/Vid -> Live AI Qualification -> Human-Approved Reply & DM -> Blurred Live Douyin Proof -> Bidirectional AI & 9-Client MCP" width="900" />
 
 </div>
 
@@ -90,6 +90,12 @@ npm start   # Open http://127.0.0.1:4173
 
 Quick manual JSON config (full guide in [docs/MCP-GUIDE.en.md](./docs/MCP-GUIDE.en.md)):
 
+<p align="center">
+  <img src="./docs/assets/ui-ai-mcp.png" alt="Bidirectional AI OUT: 1-click MCP setup for 9 AI clients" width="840" />
+  <br />
+  <sub>One-click MCP client auto-detection &amp; safe config merge with automatic backup</sub>
+</p>
+
 ```json
 {
   "mcpServers": {
@@ -110,12 +116,22 @@ Quick manual JSON config (full guide in [docs/MCP-GUIDE.en.md](./docs/MCP-GUIDE.
 <table>
   <tr>
     <td width="50%">
-      <img src="./docs/assets/ui-comments.png" alt="Comment Pool & AI Copilot" />
-      <p align="center"><sub>Deduplicated comment pool, chunked AI scoring &amp; streaming AI copilot</sub></p>
+      <img src="./docs/assets/ui-works.png" alt="Step 1: AI Copilot 1-Prompt Discovery" />
+      <p align="center"><sub>1. AI copilot sidebar drives live high-engagement video discovery</sub></p>
     </td>
     <td width="50%">
-      <img src="./docs/assets/ui-leads.png" alt="Lead Pool & Outreach Drafts" />
-      <p align="center"><sub>High-intent lead cards with composite scores, rationale &amp; editable drafts</sub></p>
+      <img src="./docs/assets/ui-comments.png" alt="Step 2: Deduplicated Comment Pool & AI Scoring" />
+      <p align="center"><sub>2. Deduplicated comment pool with chunked AI spam filtering &amp; privacy blur</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/ui-leads.png" alt="Step 3: Qualified Leads & Dual Drafts" />
+      <p align="center"><sub>3. High-intent lead cards with dual comment/DM drafts &amp; human approval pills</sub></p>
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/ui-ai-zero-key.png" alt="Step 4: Zero-Key AI Subscriptions IN" />
+      <p align="center"><sub>4. Bidirectional AI IN: reuse 17+ zero-key subscription models at $0 extra API cost</sub></p>
     </td>
   </tr>
 </table>

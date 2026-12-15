@@ -20,7 +20,7 @@
 
 <br />
 
-<img src="./docs/assets/demo.gif" alt="AI 自动获客工作台苹果蓝全流程实测演示：搜 10 篇真实视频 → 每篇采 50 条评论 → AI 滚屏挑真客 → 导表实发回评与私信 → 抖音原页打码实证 → 双向 AI 互联" width="900" />
+<img src="./docs/assets/demo.gif" alt="AI 自动获客工作台苹果蓝定稿演示：AI 助手一句话遥控搜 10 篇热门视频 → 每篇实采 50 条评论 → AI 滚屏挑真客 → 人工核对实发回评与私信 → 抖音原页打码双实证 → 双向 AI 与 9 大 MCP" width="900" />
 
 </div>
 
@@ -94,6 +94,12 @@ npm start
 
 在工作台「账号与设置 → MCP 接入」可一键自动合并写入配置文件（写入前自动备份，不覆盖已有服务）；也可以手动加入以下标准 JSON（详见 [docs/MCP接入指南.md](./docs/MCP接入指南.md)）：
 
+<p align="center">
+  <img src="./docs/assets/ui-ai-mcp.png" alt="双向 AI 往外供：一键写入 9 大 MCP 客户端配置界面" width="840" />
+  <br />
+  <sub>工作台「账号与设置 → MCP 接入」实拍：自动扫描本机客户端、一键合并写入并保留原配置备份</sub>
+</p>
+
 ```json
 {
   "mcpServers": {
@@ -114,12 +120,22 @@ npm start
 <table>
   <tr>
     <td width="50%">
-      <img src="./docs/assets/ui-comments.png" alt="评论池与 AI 助手" />
-      <p align="center"><sub>评论池自动去重、AI 分片筛选与右侧流式 AI 助手</sub></p>
+      <img src="./docs/assets/ui-works.png" alt="① 右侧 AI 助手遥控搜作品" />
+      <p align="center"><sub>① 右侧 AI 助手一句话遥控 · 实时搜出高互动同行作品入库</sub></p>
     </td>
     <td width="50%">
-      <img src="./docs/assets/ui-leads.png" alt="客户池与私信草稿" />
-      <p align="center"><sub>高意向客户卡片：综合评分、判断理由与可编辑私信草稿</sub></p>
+      <img src="./docs/assets/ui-comments.png" alt="② 评论池去重与 AI 分片挑客" />
+      <p align="center"><sub>② 评论池自动去重、AI 分片过滤广告同行与隐私自动脱敏</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="./docs/assets/ui-leads.png" alt="③ 高意向客户库与双话术实发" />
+      <p align="center"><sub>③ 高意向客户卡片：意向评分、「评论＋私信」双话术与人工核对实发</sub></p>
+    </td>
+    <td width="50%">
+      <img src="./docs/assets/ui-ai-zero-key.png" alt="④ 双向 AI 往里接：免密钥接入 17+ 模型" />
+      <p align="center"><sub>④ 免密钥 AI 接入：微信扫码共享 WorkBuddy 17+ 模型，0 API 费开跑</sub></p>
     </td>
   </tr>
 </table>
