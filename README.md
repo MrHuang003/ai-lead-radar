@@ -8,32 +8,39 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f883d.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-0969da.svg)](https://nodejs.org)
 [![MCP Server](https://img.shields.io/badge/MCP_Server-9_Tools-7a5af8.svg)](./docs/MCP接入指南.md)
-[![Local-First](https://img.shields.io/badge/Privacy-100%25_Local--First-2d5a3d.svg)](#-核心特性)
+[![Local-First](https://img.shields.io/badge/Privacy-100%25_Local--First-2d5a3d.svg)](#-为什么开发者和商家都选它4-大核心差异化)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 [![GitHub Stars](https://img.shields.io/github/stars/MrHuang003/ai-lead-radar?style=social)](https://github.com/MrHuang003/ai-lead-radar)
 
-**本地优先、插件化、支持 9 工具标准 MCP 的开源 AI 社媒线索与内容情报工作台**
+### 把抖音 / 小红书评论区，直接变成你的精准客户池
 
-搜同行作品或导入评论表格 → AI 分片识别高意向客户并同步拟好「评论＋私信」双话术 → 人工审核确认后按拟人化节奏安全触达，同时拆解同行爆款结构。
+独家 **「双向 AI 互联」** 开源获客工作台 —— **往里接**你已有的 AI 订阅（0 API 费，微信扫码即用 17+ 国产大模型），**往外供** 9 大 AI 客户端直接遥控（MCP 一键接入）；AI 多模型挑真客＋拟「评论＋私信」双话术，逐条人工审稿＋多号防封轮发。
 
-[30 秒上手](#-30-秒快速上手) · [对比传统方案](#-为什么用它而不是脚本或云端-saas) · [9 大 MCP 生态](#-ai-模型与-9-大-mcp-客户端生态) · [界面实拍](#-界面实拍与首次使用步骤) · [社区与交流群](#-社区交流与新平台投票)
+[30 秒上手](#-30-秒快速上手) · [双向 AI 互联](#-为什么开发者和商家都选它4-大核心差异化) · [对比传统方案](#-为什么用它而不是脚本或云端-saas) · [9 大 MCP 生态](#-ai-模型与-9-大-mcp-客户端生态) · [界面实拍](#-界面实拍与首次使用步骤) · [社区与交流群](#-社区交流与新平台投票)
 
 <br />
 
-<img src="./docs/assets/demo.gif" alt="AI 获客雷达 12 秒全流程演示" width="880" />
+<img src="./docs/assets/demo.gif" alt="AI 自动获客工作台全流程追焦演示：评论挑客 → 双话术审稿 → 免 Key 接 AI → 9 家 MCP 互联" width="900" />
 
 </div>
 
 ---
 
-## ✨ 核心特性
+## ✨ 为什么开发者和商家都选它（4 大核心差异化）
 
-- **100% 本地优先，数据不出本机**：所有作品、评论、客户与 SQLite 数据库全部留在你电脑的 `data/` 目录（默认已被 `.gitignore` 忽略），不上传任何云端服务器。
-- **抖音 / 小红书全闭环 ＋ 通用表格导入**：通过统一适配器接入合规本地浏览器（抖音 `shuadouyin` / 小红书 `xiaohongshu-mcp`）、[TikHub](https://user.tikhub.io/register?ref=raAd4ufg) 免登录通道（含作者推荐链接），以及任意平台导出的 CSV / Excel 评论表（详见 [docs/SPEC.md](./docs/SPEC.md)）。
-- **7 大免 Key AI 通道 ＋ 多模型联合打分**：开箱支持 **腾讯 WorkBuddy（微信扫码）、通义千问 Qwen、月之暗面 Kimi、本机 Antigravity CLI、本机 Ollama、Claude Code、Codex CLI**，兼容任意 OpenAI `/v1` 接口（DeepSeek / 火山方舟 / 硅基流动 / OpenRouter 等）并支持最多 3 个模型共同打分，最后有关键词规则兜底。
-- **9 工具标准 MCP 双向互联**：一键写入 **WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity** 配置，用外部 AI 客户端自带大模型零 Key 挑客写稿并写回「待你确认」。
-- **人在回路防封号护栏与双通道触达**：新装默认演练模式（`dryRun: true`），必须逐条人工改稿确认才发；支持抖音私信＋兜底回评、小红书关注＋评论区精准回复、30–90 秒随机间隔、单号每日上限 20 条、多号自动轮换、执行期安全取消与风控自动熔断。
-- **开箱即用的清爽高颜值界面**：自带苹果极简毛玻璃风格、18 套护眼浅/暗色主题、5 档字号缩放与右侧流式 AI 助手，一句话即可遥控采集与筛选。
+| 核心差异化 | 解决什么痛点，直接带来什么结果 |
+| --- | --- |
+| **往里接已有 AI 订阅 · 0 API 费** | 直接复用你已有的 **腾讯 WorkBuddy（微信扫码直连 17+ 国产模型）、通义千问 Qwen、月之暗面 Kimi、Antigravity CLI、Ollama、Claude Code、Codex CLI** 或任意 OpenAI `/v1` 接口，不用另买 API Key，且支持 2–3 个模型并行联合打分。 |
+| **往外供 9 大 AI 遥控 · 原生 MCP** | 内置 9 工具标准 MCP Server，一键合并写入 **WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity**（自动备份不覆盖），在你熟悉的 AI 对话窗里一句话完成搜作品、挑客户、写草稿。 |
+| **不止采集 · 直出真客＋双话术** | 支持抖音（`shuadouyin`）、小红书（`xiaohongshu-mcp`）、[TikHub](https://user.tikhub.io/register?ref=raAd4ufg) 免登录通道与任意 CSV/Excel 表格导入；先滤广告同行，再按你的业务与属地打分挑真客，同步生成「评论区答疑＋私信破冰」两套话术，并可拆解同行爆款。 |
+| **100% 本地优先 · 防封号护栏** | 全部作品、评论与客户留在你电脑的 `data/` 本地 SQLite（不传云端）；新装默认演练模式（`dryRun: true`），必须逐条人工改稿确认才发；内置 30–90 秒拟人间隔、单号日限 20 条、1–10 号自动轮换、执行期安全取消与风控熔断。 |
+
+---
+
+## 🌟 更多亮点
+
+- **苹果极简高颜值界面**：自带 18 套护眼浅/暗色主题、4 档 macOS 毛玻璃、5 档字号缩放、统一主色分段胶囊与右侧流式 AI 助手。
+- **全站中文大白话报错与开箱即用**：底层英文网络/平台报错自动翻成中文，提供 Windows 双击启动脚本与 macOS/Linux 一键启动脚本，以及「复制给 AI 30 秒自动装好」零门槛部署方式。
 
 ---
 
@@ -85,7 +92,7 @@ npm start
 | **OpenAI 兼容接口** | DeepSeek · 火山方舟豆包 · 硅基流动 · OpenAI · OpenRouter · LM Studio · 任意本机 `/v1` 兼容网关 |
 | **一键写入 MCP 客户端（9 家）** | WorkBuddy · Trae · Cursor · Claude Code · Claude Desktop · Codex · Windsurf · Gemini CLI · Antigravity |
 
-在工作台「账号与设置 → AI 与模型 → ② MCP 接入」可一键自动合并写入配置文件（写入前自动备份，不覆盖已有服务）；也可以手动加入以下标准 JSON（详见 [docs/MCP接入指南.md](./docs/MCP接入指南.md)）：
+在工作台「账号与设置 → MCP 接入」可一键自动合并写入配置文件（写入前自动备份，不覆盖已有服务）；也可以手动加入以下标准 JSON（详见 [docs/MCP接入指南.md](./docs/MCP接入指南.md)）：
 
 ```json
 {
@@ -117,7 +124,7 @@ npm start
   </tr>
 </table>
 
-1. **接 AI 模型**：打开「账号与设置 → AI 与模型」，用微信/网页扫码登录 WorkBuddy / 通义千问 / Kimi，或接入 Ollama / 自定义 API。
+1. **接 AI 模型**：打开「账号与设置 → 免密钥 AI」，用微信/网页扫码登录 WorkBuddy / 通义千问 / Kimi，或接入 Ollama / 自定义 API。
 2. **填基础业务**：在「基础业务」贴一段业务介绍让 AI 自动拆栏，或配置搜索词库与行业关键词。
 3. **登小号或导表格**：在「平台接入」用抖音/小红书小号扫码登记（勿用发内容主号），也可直接在评论池导入 CSV / Excel 评论表。
 4. **挑客与审稿**：回到「作品采集」输入关键词或让右侧 AI 助手遥控跑一轮，进「客户库」逐条改稿确认；先在默认演练模式下确认节奏无误，再按需关闭演练。

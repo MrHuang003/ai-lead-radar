@@ -8,32 +8,39 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f883d.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-0969da.svg)](https://nodejs.org)
 [![MCP Server](https://img.shields.io/badge/MCP_Server-9_Tools-7a5af8.svg)](./docs/MCP-GUIDE.en.md)
-[![Local-First](https://img.shields.io/badge/Privacy-100%25_Local--First-2d5a3d.svg)](#-key-features)
+[![Local-First](https://img.shields.io/badge/Privacy-100%25_Local--First-2d5a3d.svg)](#-why-teams--builders-pick-ai-lead-radar)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 [![GitHub Stars](https://img.shields.io/github/stars/MrHuang003/ai-lead-radar?style=social)](https://github.com/MrHuang003/ai-lead-radar)
 
-A **local-first, plugin-based, 9-tool MCP-ready** open-source AI workbench for social comment lead qualification, dual-channel outreach drafting, and viral structure breakdown.
+### Turn Douyin & RedNote Comment Sections into a Qualified Lead Pipeline
 
-Collect public comments via built-in **Douyin / RedNote (Xiaohongshu)** adapters or import **CSV / Excel** spreadsheets from any platform → qualify high-intent leads with chunked AI scoring → review comment & DM drafts with human-in-the-loop safety guardrails.
+Open-source **Bidirectional AI** lead workbench — **bring your existing AI subscriptions IN** ($0 extra API keys, 7 zero-key brains + multi-model consensus), and **let 9 AI agents drive the workbench OUT** via native 9-tool MCP. Qualify high-intent leads, draft dual-channel comment & DM replies, and reach out safely with human-in-the-loop guardrails.
 
-[Quick Start](#-quick-start-30-seconds) · [Why AI Lead Radar](#-why-ai-lead-radar) · [9-Client MCP](#-ai-brains--9-client-mcp-ecosystem) · [UI Gallery](#-ui-gallery) · [Community](#-community--roadmap-voting)
+[Quick Start](#-quick-start-30-seconds) · [Key Differentiators](#-why-teams--builders-pick-ai-lead-radar) · [Comparison](#-why-ai-lead-radar) · [9-Client MCP](#-ai-brains--9-client-mcp-ecosystem) · [UI Gallery](#-ui-gallery) · [Community](#-community--roadmap-voting)
 
 <br />
 
-<img src="./docs/assets/demo.gif" alt="AI Lead Radar 12-second Live Demo" width="880" />
+<img src="./docs/assets/demo.gif" alt="AI Lead Radar 60fps Auto-Zoom Product Demo: Comment Qualification, Dual Drafts, Zero-Key AI & 9-Client MCP" width="900" />
 
 </div>
 
 ---
 
-## ✨ Key Features
+## ✨ Why Teams & Builders Pick AI Lead Radar
 
-- **100% Local-First Privacy**: All works, comments, leads, and SQLite databases live on your own machine under `data/` (ignored by `.gitignore`). No cloud upload.
-- **Pluggable Adapters + Universal CSV Import**: Ships with compliant Douyin (`shuadouyin`) & Xiaohongshu (`xiaohongshu-mcp`) local browser adapters, [TikHub](https://user.tikhub.io/register?ref=raAd4ufg) channel (referral link), and a universal CSV/Excel comment importer (extendable to any platform via [docs/SPEC.md](./docs/SPEC.md)).
-- **7 Zero-Key AI Channels + Multi-Model Consensus**: Supports **WorkBuddy, Qwen, Kimi, Antigravity CLI, local Ollama, Claude Code, Codex CLI**, plus any OpenAI-compatible `/v1` API (OpenAI, DeepSeek, OpenRouter, LM Studio, SiliconFlow) with up to 3-model consensus scoring and keyword fallback.
-- **Native 9-Tool stdio MCP Server**: One-click config merging (with automatic backup) for **Claude Desktop, Claude Code, Cursor, Windsurf, Codex, Gemini CLI, Antigravity, Trae & WorkBuddy**.
-- **Human-in-the-Loop Guardrails & Dual-Channel Outreach**: Defaults to `dryRun: true`. Manual review for both DM and comment-reply drafts, 30–90s randomized delays, daily quota cap (default 20/day), multi-account rotation, mid-flight safe cancel, and automatic rate-limit circuit breakers.
-- **Refined Apple-Minimalist UI**: Ready out of the box with 18 eye-care light/dark themes, 4-level frosted glass, 5 font presets, and an integrated streaming AI copilot drawer.
+| Differentiator | Real-World Outcome |
+| --- | --- |
+| **Bring Existing AI Subscriptions In ($0 API Cost)** | Reuse **WorkBuddy (WeChat QR → 17+ models), Qwen, Kimi, Antigravity CLI, local Ollama, Claude Code, Codex CLI**, or any OpenAI-compatible `/v1` endpoint—with 2–3 model parallel consensus scoring and zero extra API markup. |
+| **Let 9 External AI Agents Drive It Out (MCP)** | Built-in 9-tool stdio MCP server with one-click safe config merging (auto-backup) for **WorkBuddy, Trae, Cursor, Claude Code, Claude Desktop, Codex, Windsurf, Gemini CLI & Antigravity**. |
+| **Beyond Scraping: Qualified Leads + Dual Drafts** | Compliant Douyin (`shuadouyin`), RedNote (`xiaohongshu-mcp`), [TikHub](https://user.tikhub.io/register?ref=raAd4ufg) channel & universal CSV/Excel import. Pre-filters spam/competitors, scores intent against your business profile, and drafts both public comment replies and DMs. |
+| **100% Local-First & Anti-Ban Guardrails** | Every work, comment, and lead stays in local SQLite (`data/`). Defaults to `dryRun: true` with explicit manual approval, 30–90s randomized delays, daily quota caps (20/day), 1–10 account rotation, safe mid-flight cancel, and automatic rate-limit breakers. |
+
+---
+
+## 🌟 Built for Daily Use
+
+- **Apple-Minimalist UI**: 18 eye-care light/dark themes, 4-level frosted glass, 5 font presets, unified accent segmented controls, and a built-in streaming AI copilot drawer.
+- **30-Second Setup**: Cross-platform Node.js 22.19+ (Windows `启动获客雷达.bat` & macOS/Linux `start.sh`), plus a one-paragraph prompt so your AI coding agent installs and opens it automatically.
 
 ---
 
