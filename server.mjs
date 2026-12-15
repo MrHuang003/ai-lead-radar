@@ -957,13 +957,14 @@ app.get("/api/mcp/config", (_req, res) => {
 
 /* ---------------- 双向智能体一键接入（WorkBuddy / Codex / Antigravity / Trae / Claude / Cursor + 本机免密钥大脑） ---------------- */
 
-app.get("/api/agents/overview", async (_req, res) => {
+app.get("/api/agents/overview", async (req, res) => {
   const settings = getSettings();
+  const force = req.query?.force === "1";
   const slash = (p) => p.replace(/\\/g, "/");
   const serverPath = slash(path.join(root, "src", "mcp", "server.mjs"));
   const nodePath = slash(process.execPath);
   const clients = detectMcpClients({ rootDir: root });
-  const brains = await detectLocalBrains(settings);
+  const brains = await detectLocalBrains(settings, { force });
   const unifiedPrompt = buildUnifiedMcpPrompt({ rootDir: root, serverPath, nodePath });
   res.json({ ok: true, clients, brains, unifiedPrompt, serverPath, nodePath });
 });

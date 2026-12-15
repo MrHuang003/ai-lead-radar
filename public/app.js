@@ -4444,7 +4444,7 @@ async function loadAgentsOverview({ manual = false } = {}) {
   const brainGrid = $("#localBrainsGrid");
   if (!mcpGrid && !brainGrid) return;
   try {
-    const data = await api("/api/agents/overview");
+    const data = await api(manual ? "/api/agents/overview?force=1" : "/api/agents/overview");
     state.agentsOverview = data;
     renderAgentsOverview();
     if (manual) toast("已重新扫描本机智能体与可用大脑");

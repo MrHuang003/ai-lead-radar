@@ -955,11 +955,11 @@ export function cancelAccountLogin(provider) {
 }
 
 /** 扫描本机免填 API Key 可用的 AI 大脑：7 主卡（WorkBuddy / 通义千问 / Kimi / Ollama / Antigravity / Claude Code / Codex）+ 折叠高级（本机兼容网关） */
-export async function detectLocalBrains(settings = {}) {
+export async function detectLocalBrains(settings = {}, { force = false } = {}) {
   const [magpie, ollama, cbAcp] = await Promise.all([
     probeMagpieQuick(),
     probeOllamaQuick(),
-    probeCodebuddyAcp({ timeout: 6500 }),
+    probeCodebuddyAcp({ force, timeout: force ? 9000 : 6500 }),
   ]);
   const hasCodebuddy = Boolean(which("codebuddy"));
   const cbLoggedIn = Boolean(hasCodebuddy && cbAcp.loggedIn);
