@@ -1,6 +1,6 @@
 # AI自动获客工作台 · 进度交接单
 
-最后更新：2026-12-15
+最后更新：2026-12-16
 
 ## 1. 当前进度
 
@@ -24,6 +24,7 @@
 
 ## 2. 最近改动与提交号
 
+- 2026-12-16（本轮提交）：修复 Windows 下抖音小号实发评论/私信卡死与漏建会话的 3 处真根因，并落地苹果蓝纯音乐全流程实测版 `docs/assets/demo.gif`（含实采 10 篇 `合肥全屋定制` 视频、169 条真实评论、AI 滚屏挑 28 客、真小号实发评论回复＋私信与抖音原页打码铁证）：① `lib/qr-login.mjs` 将屏外隐藏坐标由 Windows 最小化保留值 `-32000` 改为 `-2400, 0` 防 Chrome 渲染冻结导致点击/输入失效，并在 `ensureHiddenDyBrowser()` 已运行且端口同步时走快路径直接返回；② `lib/dy.mjs` 在 `openWork()`/`openProfileDm()` 前补 `Page.bringToFront`，在 `replyComment()` 前先关闭残留私信浮窗，将 `openProfileDm()` 未见编辑器时的等待延至 2.5s 匹配抖音新版消息列表同步节奏；经 `npm run check`（124 文件）、`npm test`（14/14）与抖音小号真发评论回复＋真发私信端到端核验通过。
 - `cdd525f` 2026-12-15：全站分段主色统一、纯正苹果 SF Symbols 矢量对勾、MCP 状态按钮区分与静态资源防缓存治本：① `public/styles.css` 将全站 5 处分段控件（平台接入/采集筛选 `.seg`、挑客户打分 `.sm-seg`、思考强度 `.reason-seg`、出错兜底 `.ai-fallback-row .seg`、界面外观 `.glass-seg`）统一为主题主色实心胶囊＋白字；② `public/app.js` 给 `.seg[data-for]` 补 `ResizeObserver`＋切页 `rAF` 对位彻底消除刚进「平台接入」滑块空白，「免密钥 AI」已启用与「MCP 接入」已接入全部改用 `LEAD_CHECK_SVG`（Apple SF Symbols 镂空圆环矢量对勾）＋主色实心按钮＋主色框，清零丑文本 `✓`；③ `server.mjs` 对 `.html/.js/.css` 统一下发 `Cache-Control: no-store` 并在 `/` 自动注入 `?v=<mtime>` 指纹，普通 `F5` 即生效；④ `src/engine/agent-connect.mjs` 修正 WorkBuddy 冷启探测超时写入 5 分钟失败缓存问题并放宽超时至 11s；经 `npm run check`（124 文件）、`npm test`（14/14）、响应头校验与 5 页签 1440/960/430 截图核验全过，同步更新 `docs/SPEC.md` 与项目管理员 1:1 复刻规范。
 - `2295b06` 2026-12-15：修复「免密钥 AI」点 Magpie「切到这家」无反应（`applyMagpie()` 改为强制切 `aiMode: "api"` 并四处实时同步落盘，切走前自动记忆原通道打分模型），并反转「已启用（实心主色唯一高亮）」vs「切到这家 / 扫码登录（浅色次级按钮）」视觉主次。
 - `ffd9e2d` / `237264b` / `29dfca6` 2026-12-15：上线腾讯 WorkBuddy 零黑框 ACP 微信扫码、实时拉取账号全部 17 个国产模型（含限时免费 `hy4flash-free`）、`?force=1` 强刷绕过缓存、隔离用户个人全局 Stop 钩子（`--setting-sources local --tools "" --strict-mcp-config --no-session-persistence`）与全通道 2–3 模型并行打分联动；经 `hy4flash-free` 真机分片挑客实跑（23.8s，0 失败）与 1440/960/430 验收全过。

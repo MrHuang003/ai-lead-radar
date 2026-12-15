@@ -20,7 +20,7 @@
 
 <br />
 
-<img src="./docs/assets/demo.gif" alt="AI 自动获客工作台苹果蓝全流程闭环演示：一句话下指令 → AI 现场挑客 → 双话术与导出表格 → 演练安全发私信 → 双向 AI 互联" width="900" />
+<img src="./docs/assets/demo.gif" alt="AI 自动获客工作台苹果蓝全流程实测演示：搜 10 篇真实视频 → 每篇采 50 条评论 → AI 滚屏挑真客 → 导表实发回评与私信 → 抖音原页打码实证 → 双向 AI 互联" width="900" />
 
 </div>
 
