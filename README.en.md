@@ -107,6 +107,8 @@ Quick manual JSON config (full guide in [docs/MCP-GUIDE.en.md](./docs/MCP-GUIDE.
 }
 ```
 
+> **Post-Write Activation**: Restart WorkBuddy and click **Trust** once under Connectors; in Antigravity click **Reload MCP** (or reopen session); restart other clients to activate.
+>
 > **Security Boundary**: MCP exposes 9 read/collect/score/draft/notify tools only. It **never** exposes direct DM or comment sending—all outbound messages queue into the web UI for explicit human approval.
 
 ---

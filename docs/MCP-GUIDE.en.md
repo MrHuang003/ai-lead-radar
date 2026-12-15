@@ -8,7 +8,7 @@ AI Lead Radar ships with a zero-dependency standard stdio MCP server (`src/mcp/s
 
 ## 1. One-Click Setup (Recommended)
 
-Open the workbench (`http://127.0.0.1:4173`), navigate to **Settings → AI & Models → ② MCP Integration**, and click **One-Click MCP** for any of the 9 supported clients (an automatic timestamped backup `.bak-*` is created before merging, never overwriting existing MCP servers):
+Open the workbench (`http://127.0.0.1:4173`), navigate to **Settings → MCP Integration**, and click **One-Click MCP** for any of the 9 supported clients (an automatic timestamped backup `.bak-*` is created before merging, never overwriting existing MCP servers):
 
 - **Claude Desktop** (`claude_desktop_config.json`)
 - **Claude Code** (`~/.claude.json`)
@@ -19,6 +19,11 @@ Open the workbench (`http://127.0.0.1:4173`), navigate to **Settings → AI & Mo
 - **Antigravity** (`~/.gemini/antigravity/mcp_config.json`)
 - **Trae** (`User/mcp.json`)
 - **WorkBuddy** (`~/.workbuddy/mcp.json`)
+
+> **Post-Write Activation**:
+> - **WorkBuddy**: Restart client and click **Trust / Enable** once under Connectors/MCP.
+> - **Antigravity**: Click **Refresh / Reload MCP Servers** (or reopen the session window) so all 9 native tools mount.
+> - **Cursor / Codex / Claude Desktop / Trae / Windsurf**: Restart the client or refresh its MCP server list.
 
 ---
 

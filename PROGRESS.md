@@ -24,7 +24,8 @@
 
 ## 2. 最近改动与提交号
 
-- 2026-12-16（本轮提交）：完成 GitHub 宣传页第 2 块定稿收尾与第 3 块「操作过程秀」升级：① 基于桌面同款苹果风 4 步动态扫满进度条＋3.6s 动效片头＋5.0s 四卡便当格片尾＋OpenScreen 2K 30 帧点击追焦，输出中英文高清演示视频至桌面（中文 2K 母版 `28.04 MB`、中文 1080p 直显版 `9.84 MB`、英文 1080p 直显版 `9.68 MB`），并刷新仓库 `docs/assets/demo.gif`（`2.32 MB`）；② 基于隔离演示库（全线脱敏）补拍 5 张苹果云蓝静态高清操作图（`ui-works.png`、`ui-comments.png`、`ui-leads.png`、`ui-ai-zero-key.png`、`ui-ai-mcp.png`），同步升级 `README.md` / `README.en.md` 为 2×2 四步操作画廊与 9 客户端 MCP 实拍专区；经逐张读图目检（零漏码、零报错、零溢出）与 `npm run check`、`npm test` 全过。
+- 2026-12-16（本轮提交）：完成 GitHub 推广页第 4、5 块收官：① 更新 `docs/MCP接入指南.md`、`docs/MCP-GUIDE.en.md`、`README.md`、`README.en.md`，修正旧设置路径为「账号与设置 → MCP 接入」，补齐 WorkBuddy（连接器信任）与 Antigravity（刷新重载 MCP）激活提示，清除指南里最后一处旧示例词；② 产出完整上线与 48h 站内引爆包（`github-launch-kit.md`：PAT 解锁推送步骤、HD MP4 拖入 README 替换指南、About/20 Topics/Social Preview、Discussions 群活码与投票置顶模板、`v1.0.0` Release 文案、HelloGitHub/阮一峰周刊/awesome-mcp-servers 投稿文案）。
+- `c9c97ab` 2026-12-16：完成 GitHub 宣传页第 2 块定稿收尾与第 3 块「操作过程秀」升级：① 基于桌面同款苹果风 4 步动态扫满进度条＋3.6s 动效片头＋5.0s 四卡便当格片尾＋OpenScreen 2K 30 帧点击追焦，输出中英文高清演示视频至桌面（中文 2K 母版 `28.04 MB`、中文 1080p 直显版 `9.84 MB`、英文 1080p 直显版 `9.68 MB`），并刷新仓库 `docs/assets/demo.gif`（`2.32 MB`）；② 基于隔离演示库（全线脱敏）补拍 5 张苹果云蓝静态高清操作图（`ui-works.png`、`ui-comments.png`、`ui-leads.png`、`ui-ai-zero-key.png`、`ui-ai-mcp.png`），同步升级 `README.md` / `README.en.md` 为 2×2 四步操作画廊与 9 客户端 MCP 实拍专区；经逐张读图目检（零漏码、零报错、零溢出）与 `npm run check`、`npm test` 全过。
 - `e89cf98` 2026-12-16：修复 Windows 下抖音小号实发评论/私信卡死与漏建会话的 3 处真根因，并落地苹果蓝纯音乐全流程实测版 `docs/assets/demo.gif`（含实采 10 篇 `合肥全屋定制` 视频、169 条真实评论、AI 滚屏挑 28 客、真小号实发评论回复＋私信与抖音原页打码铁证）：① `lib/qr-login.mjs` 将屏外隐藏坐标由 Windows 最小化保留值 `-32000` 改为 `-2400, 0` 防 Chrome 渲染冻结导致点击/输入失效，并在 `ensureHiddenDyBrowser()` 已运行且端口同步时走快路径直接返回；② `lib/dy.mjs` 在 `openWork()`/`openProfileDm()` 前补 `Page.bringToFront`，在 `replyComment()` 前先关闭残留私信浮窗，将 `openProfileDm()` 未见编辑器时的等待延至 2.5s 匹配抖音新版消息列表同步节奏；经 `npm run check`（124 文件）、`npm test`（14/14）与抖音小号真发评论回复＋真发私信端到端核验通过。
 - `cdd525f` 2026-12-15：全站分段主色统一、纯正苹果 SF Symbols 矢量对勾、MCP 状态按钮区分与静态资源防缓存治本：① `public/styles.css` 将全站 5 处分段控件（平台接入/采集筛选 `.seg`、挑客户打分 `.sm-seg`、思考强度 `.reason-seg`、出错兜底 `.ai-fallback-row .seg`、界面外观 `.glass-seg`）统一为主题主色实心胶囊＋白字；② `public/app.js` 给 `.seg[data-for]` 补 `ResizeObserver`＋切页 `rAF` 对位彻底消除刚进「平台接入」滑块空白，「免密钥 AI」已启用与「MCP 接入」已接入全部改用 `LEAD_CHECK_SVG`（Apple SF Symbols 镂空圆环矢量对勾）＋主色实心按钮＋主色框，清零丑文本 `✓`；③ `server.mjs` 对 `.html/.js/.css` 统一下发 `Cache-Control: no-store` 并在 `/` 自动注入 `?v=<mtime>` 指纹，普通 `F5` 即生效；④ `src/engine/agent-connect.mjs` 修正 WorkBuddy 冷启探测超时写入 5 分钟失败缓存问题并放宽超时至 11s；经 `npm run check`（124 文件）、`npm test`（14/14）、响应头校验与 5 页签 1440/960/430 截图核验全过，同步更新 `docs/SPEC.md` 与项目管理员 1:1 复刻规范。
 - `2295b06` 2026-12-15：修复「免密钥 AI」点 Magpie「切到这家」无反应（`applyMagpie()` 改为强制切 `aiMode: "api"` 并四处实时同步落盘，切走前自动记忆原通道打分模型），并反转「已启用（实心主色唯一高亮）」vs「切到这家 / 扫码登录（浅色次级按钮）」视觉主次。
@@ -122,5 +123,5 @@
 
 ## 4. 下次开工第一步
 
-1. 推进 GitHub 推广页第 4 块（30 秒上手与 9 大 MCP 生态专区：补齐 WorkBuddy 信任启用与 Antigravity 重载指引）与第 5 块（社区沉淀与 48h 站内引爆包：配企业微信群活码、备齐 `v1.0.0` Release 与外部周刊投稿包、解除 PAT `workflow` 推送限制后正式推送并切公开）。
-2. 用小号登记第 2 个抖音号真测多账号满额自动轮换与额度看板，或领取 `PLAN.md` 唯一剩余项 `T3.2`（Tauri 桌面端打包与 Windows / macOS 签名公证方案）。
+1. 解除本机 GitHub PAT 的 `workflow` 权限限制（或暂移 `.github/workflows/ci.yml`），一次性 `git push origin main` 推送本地全部提交，并按上线引爆包执行公开仓库、拖入桌面 1080p 高清 MP4 替换 README 演示、发 `v1.0.0` Release、开启 Discussions 置顶活码与 48h 社区投稿。
+2. 开源上线后启动站外引流短片（抖音 / 小红书 / 视频号 9:16 竖屏防限流拆版），或领取 `PLAN.md` 唯一剩余项 `T3.2`（Tauri 桌面端打包）。

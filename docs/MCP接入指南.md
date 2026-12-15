@@ -26,9 +26,13 @@ npm install
 
 ## 1. 两种一键 MCP 接法
 
-- **方法 A（复制 MCP 指令，适配任意智能体）**：打开工作台「账号与设置 → AI 与模型」，往下找到「② MCP 接入」，点击「复制 MCP 接入指令」，粘给 WorkBuddy / Trae / Cursor / Claude Code / Claude Desktop / Codex / Windsurf / Gemini CLI / Antigravity 任意一个发出去，它会自动备份配置、写入 MCP 服务并自检。
-- **方法 B（一键写 MCP 配置）**：在「② MCP 接入」下方直接点对应客户端卡片的「一键写 MCP」（写入前自动备份原配置文件，绝不覆盖已有其他 MCP 服务）。WorkBuddy / Trae 写入后重启一次即可（WorkBuddy 需在左侧「连接器」点一次信任）。
-- **新电脑还没装**：展开「② MCP 接入」底部「高级：手动复制 MCP 配置（JSON / TOML / CLI）与新电脑部署」，点「新电脑从 GitHub 部署」粘给新电脑上的 AI 即可。
+- **方法 A（一键写 MCP 配置，推荐）**：打开工作台「账号与设置 → MCP 接入」，直接点对应客户端卡片的「一键写 MCP」（写入前自动备份 `.bak-*`，绝不覆盖已有其他 MCP 服务）。
+- **方法 B（复制 MCP 指令，适配任意智能体）**：在「MCP 接入」页面底部展开「没扫到你的客户端，或想接其他 AI 软件？用下面的万能一键接法」，点「复制 MCP 接入指令」粘给任意 AI 客户端发出去，由它自动备份写入并自检。
+- **写入后激活提醒（必看）**：
+  - **WorkBuddy（腾讯）**：写入后重启客户端，在左侧「连接器 / MCP」里对 `ai-lead-radar` 点一次「信任/启用」；
+  - **Antigravity（反重力）**：写入后在 MCP 面板点一次「刷新 / 重载 MCP 服务」或重启会话窗口即可原生挂载 9 个工具；
+  - **Cursor / Codex / Claude Desktop / Trae / Windsurf**：写入后重启客户端或在设置里刷新 MCP 列表即刻生效。
+- **新电脑还没装**：在「MCP 接入」底部展开手动配置区，点「新电脑从 GitHub 部署」复制指令粘给新电脑上的 AI 即可 30 秒自动装好。
 
 也可以照下面第 2～4 节手动配。
 
@@ -106,7 +110,7 @@ args = ["<克隆目录>/src/mcp/server.mjs"]
 一句话串起零 Key 完整闭环：
 
 ```text
-用 radar_search_works 搜 10 篇「合肥贷款」作品，再用 radar_collect_comments 每篇采 30 条评论，接着用 radar_fetch_pending_comments 拉待筛评论由你自己挑出高意向客户并拟好首条私信草稿，最后用 radar_save_scored_leads 写回工作台「待你确认」。
+用 radar_search_works 搜 10 篇「合肥全屋定制」作品，再用 radar_collect_comments 每篇采 50 条评论，接着用 radar_fetch_pending_comments 拉待筛评论由你自己挑出高意向客户并拟好首条私信草稿，最后用 radar_save_scored_leads 写回工作台「待你确认」。
 ```
 
 ---
