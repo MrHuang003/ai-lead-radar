@@ -20,7 +20,7 @@ Open-source **Bidirectional AI** lead workbench — **bring your existing AI sub
 
 <br />
 
-<img src="./docs/assets/demo.gif" alt="AI Lead Radar 60fps Auto-Zoom Product Demo: Comment Qualification, Dual Drafts, Zero-Key AI & 9-Client MCP" width="900" />
+<img src="./docs/assets/demo.gif" alt="AI Lead Radar Apple Blue End-to-End Demo: One Prompt -> Live AI Qualification -> Dual Drafts & CSV Export -> Safe Dry-Run DM -> Bidirectional AI & 9-Client MCP" width="900" />
 
 </div>
 
