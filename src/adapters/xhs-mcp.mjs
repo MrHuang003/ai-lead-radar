@@ -42,7 +42,7 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
       }
     }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 25_000);
+    const timer = setTimeout(() => controller.abort(), 60_000);
     try {
       const resp = await fetch(endpoint, {
         method: "POST",
@@ -85,6 +85,9 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
       if (json.error) throw new Error(json.error.message || "MCP 调用失败");
 
       const contentText = json.result?.content?.[0]?.text;
+      if (json.result?.isError) {
+        throw new Error(String(contentText || "xiaohongshu-mcp 工具执行失败").slice(0, 200));
+      }
       if (typeof contentText === "string") {
         try {
           return JSON.parse(contentText);
@@ -122,7 +125,7 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
   }
 
   async searchWorks({ keyword, limit = 20 }) {
-    const data = await this.callMcpTool("search_feeds", { keyword, limit });
+    const data = await this.callMcpTool("search_feeds", { keyword });
     const feeds = Array.isArray(data?.feeds) ? data.feeds : Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
     const results = [];
     for (const item of feeds.slice(0, limit)) {
@@ -149,6 +152,7 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
         authorName: String(user.nickname || user.nickName || item.author || "").trim(),
         authorUrl: user.userId || user.user_id ? `https://www.xiaohongshu.com/user/profile/${user.userId || user.user_id}` : "",
         // 带上 xsec_token：之后回复评论要用
+        xsecToken,
         workUrl: `https://www.xiaohongshu.com/explore/${noteId}${xsecToken ? `?xsec_token=${encodeURIComponent(xsecToken)}` : ""}`,
         likeCount: Number(interact.likedCount ?? interact.liked_count ?? item.likes) || 0,
         commentCount: Number(interact.commentCount ?? interact.comment_count ?? item.commentsCount) || 0,
@@ -162,9 +166,9 @@ export class XhsMcpAdapter extends BaseSourceAdapter {
     const xsecToken = givenToken || this.xsecTokenCache.get(noteId) || "";
     const data = await this.callMcpTool("get_feed_detail", {
       feed_id: noteId,
-      note_id: noteId,
       xsec_token: xsecToken,
       load_all_comments: true,
+      limit: Math.max(10, Math.min(200, Number(limit) || 50)),
     });
 
     const rawComments =
