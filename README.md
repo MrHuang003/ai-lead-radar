@@ -159,11 +159,31 @@ npm start
 
 ---
 
-## 💬 社区交流与新平台投票
+## 💬 社区交流与关注作者
 
 - **投票决定下一个适配平台**（快手 / B站 / 视频号 / TikTok / X / LinkedIn）或分享你的行业搜索词库、挑客提示词：欢迎前往 [GitHub Discussions 讨论区](https://github.com/MrHuang003/ai-lead-radar/discussions) 留言交流。
-- **微信交流群**：想和同行交流行业词库、AI 挑客模板与部署避坑，欢迎点进 [Discussions 置顶「微信交流群」贴](https://github.com/MrHuang003/ai-lead-radar/discussions) 扫码进群（正式公开后将放置长期有效活码入口）。
+- **微信交流群**：想和同行交流行业词库、AI 挑客模板与部署避坑，欢迎点进 [Discussions 置顶「微信交流群」贴](https://github.com/MrHuang003/ai-lead-radar/discussions) 扫码进群。
 - **提交问题与建议**：遇到部署报错或想要新功能，欢迎直接提 [Issue](https://github.com/MrHuang003/ai-lead-radar/issues/new/choose) 或 PR。
+
+### 👋 关注作者「睡衣哥拆AI」（实测真能干活的 AI 工具与自研开源项目）
+
+<table>
+  <tr>
+    <td valign="top">
+      <ul>
+        <li><b>抖音</b>：<a href="https://v.douyin.com/X88-lfsBLXw/">睡衣哥拆AI</a>（抖音号：<code>huangjinjin001</code>）</li>
+        <li><b>小红书</b>：<a href="https://www.xiaohongshu.com/user/profile/6a49787a000000000f03b000">睡衣哥拆AI</a>（小红书号：<code>95947377649</code>）</li>
+        <li><b>B 站（Bilibili）</b>：<a href="https://space.bilibili.com/1099906936">睡衣哥拆AI</a></li>
+        <li><b>X（Twitter）</b>：<a href="https://x.com/neohuang003">@neohuang003</a></li>
+        <li><b>微信视频号</b>：微信搜 <code>睡衣哥拆AI</code> 或直接扫右侧名片码</li>
+      </ul>
+    </td>
+    <td align="center" width="190">
+      <img src="./docs/assets/wechat-channels-qr.jpg" alt="微信视频号：睡衣哥拆AI" width="155" /><br/>
+      <sub>微信扫码关注视频号</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 

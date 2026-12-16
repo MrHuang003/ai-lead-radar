@@ -150,11 +150,31 @@ Quick manual JSON config (full guide in [docs/MCP-GUIDE.en.md](./docs/MCP-GUIDE.
 
 ---
 
-## 💬 Community & Roadmap Voting
+## 💬 Community & Follow the Author
 
 - **Vote for the next platform adapter** (TikTok, YouTube, X, LinkedIn, Bilibili, Kuaishou) or share your scoring prompts in [GitHub Discussions](https://github.com/MrHuang003/ai-lead-radar/discussions).
-- **WeChat User Group (Chinese)**: Join via the pinned post in [GitHub Discussions](https://github.com/MrHuang003/ai-lead-radar/discussions) once the repository goes public.
+- **WeChat User Group (Chinese)**: Join via the pinned post in [GitHub Discussions](https://github.com/MrHuang003/ai-lead-radar/discussions).
 - **Bug reports & feature ideas**: Open an [Issue](https://github.com/MrHuang003/ai-lead-radar/issues/new/choose) or send a Pull Request.
+
+### 👋 Follow the Author (`睡衣哥拆AI` / `@neohuang003`)
+
+<table>
+  <tr>
+    <td valign="top">
+      <ul>
+        <li><b>X (Twitter)</b>: <a href="https://x.com/neohuang003">@neohuang003</a> — Open-source AI &amp; MCP builder updates</li>
+        <li><b>Bilibili</b>: <a href="https://space.bilibili.com/1099906936">睡衣哥拆AI</a> — Full technical walkthroughs &amp; demos</li>
+        <li><b>RedNote (Xiaohongshu)</b>: <a href="https://www.xiaohongshu.com/user/profile/6a49787a000000000f03b000">睡衣哥拆AI</a> (ID: <code>95947377649</code>)</li>
+        <li><b>Douyin</b>: <a href="https://v.douyin.com/X88-lfsBLXw/">睡衣哥拆AI</a> (ID: <code>huangjinjin001</code>)</li>
+        <li><b>WeChat Channels</b>: Search <code>睡衣哥拆AI</code> or scan the QR card on the right</li>
+      </ul>
+    </td>
+    <td align="center" width="190">
+      <img src="./docs/assets/wechat-channels-qr.jpg" alt="WeChat Channels: 睡衣哥拆AI" width="155" /><br/>
+      <sub>Scan on WeChat</sub>
+    </td>
+  </tr>
+</table>
 
 ---
 
