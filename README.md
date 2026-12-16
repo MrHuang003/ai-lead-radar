@@ -61,7 +61,7 @@ https://github.com/user-attachments/assets/f85d7797-779c-4900-95b7-70f77748593c
 
 ```text
 请帮我在这台电脑上装好「AI 获客雷达」工作台并打开：
-1. 确认已装 Node.js 22.19 以上和 Google Chrome，没有就先装。
+1. 确认已装 Node.js 22.19 以上和 Chrome 或微软 Edge 浏览器，没有就先装。
 2. 克隆 https://github.com/MrHuang003/ai-lead-radar.git ，进目录运行 npm install。
 3. 在克隆目录运行 npm start（Windows 也可以双击「启动获客雷达.bat」）。
 4. 用浏览器打开 http://127.0.0.1:4173 ，告诉我打开了没有。
@@ -69,7 +69,7 @@ https://github.com/user-attachments/assets/f85d7797-779c-4900-95b7-70f77748593c
 
 ### 方式二：手动 4 行命令启动
 
-前置环境：Node.js `>= 22.19`（支持 Windows 与 macOS）；如需使用抖音本地采集，另装 Chrome 与 `npm install -g shuadouyin`。
+前置环境：Node.js `>= 22.19`（支持 Windows 与 macOS）；如需使用抖音本地采集，电脑有 Chrome 或 Windows 自带微软 Edge 即可，并执行 `npm install -g shuadouyin`。
 
 ```bash
 git clone https://github.com/MrHuang003/ai-lead-radar.git

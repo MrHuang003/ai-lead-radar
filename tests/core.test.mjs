@@ -7,7 +7,7 @@ import { getDb, closeDb, upsertWorks, upsertComments, addLeads, getLead, listLea
 import { SendQueueEngine, buildSendReportCsv } from "../src/engine/send-queue.mjs";
 import { CsvImportAdapter } from "../src/adapters/csv-import.mjs";
 import { isMonitorDue, isValidCronExpr } from "../src/engine/monitor-scheduler.mjs";
-import { isValidXhsExePath } from "../lib/qr-login.mjs";
+import { isValidXhsExePath, findChrome, xhsExePath } from "../lib/qr-login.mjs";
 import { runCliSafe } from "../lib/exec-safe.mjs";
 import { extractJson, normalizeReasoningEffort, buildCompletionPayload } from "../lib/ai.mjs";
 import { mergeJsonMcpConfig, mergeTomlMcpConfig, buildUnifiedMcpPrompt, detectLocalBrains, detectMcpClients, getAccountLoginStatus } from "../src/engine/agent-connect.mjs";
@@ -182,11 +182,28 @@ test("Monitor cron validates and evaluates day-of-week/day-of-month correctly", 
   assert.equal(isMonitorDue({ enabled: 1, cron_expr: "0 9 * * 1", last_run_at: null }, sun9), false);
 });
 
-test("Security helpers: isValidXhsExePath, extractJson, and runCliSafe without shell", async () => {
+test("Security helpers: isValidXhsExePath, findChrome, xhsExePath, extractJson, and runCliSafe without shell", async () => {
   assert.equal(isValidXhsExePath("C:\\tools\\xiaohongshu-mcp.exe"), true);
   assert.equal(isValidXhsExePath("/usr/local/bin/xiaohongshu-mcp-darwin-arm64"), true);
   assert.equal(isValidXhsExePath("C:\\Windows\\System32\\cmd.exe"), false);
   assert.equal(isValidXhsExePath("/bin/sh"), false);
+  // 默认路径不得包含个人盘符硬编码
+  const prevXhsEnv = process.env.XHS_MCP_EXE;
+  delete process.env.XHS_MCP_EXE;
+  try {
+    assert.equal(/软件安装点/.test(xhsExePath({})), false);
+  } finally {
+    if (prevXhsEnv !== undefined) process.env.XHS_MCP_EXE = prevXhsEnv;
+  }
+  // findChrome 支持 DY_CHROME_PATH 显式指定
+  const prevChromeEnv = process.env.DY_CHROME_PATH;
+  process.env.DY_CHROME_PATH = process.execPath;
+  try {
+    assert.equal(findChrome(), process.execPath);
+  } finally {
+    if (prevChromeEnv === undefined) delete process.env.DY_CHROME_PATH;
+    else process.env.DY_CHROME_PATH = prevChromeEnv;
+  }
   assert.deepEqual(extractJson('```json\n{"a": "hello ``` world", "b": 1}\n```'), { a: "hello ``` world", b: 1 });
   const res = await runCliSafe(process.execPath, ["-e", "console.log(process.argv[1])", "a&b|c"], { timeout: 5000 });
   assert.equal(res.code, 0);

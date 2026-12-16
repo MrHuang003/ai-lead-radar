@@ -1,4 +1,5 @@
 import { BaseSourceAdapter } from "./base.mjs";
+import { ensureHiddenDyBrowser, DY_HOME } from "../../lib/qr-login.mjs";
 import {
   dyStatus,
   searchVideos,
@@ -43,6 +44,7 @@ export class DouyinDyAdapter extends BaseSourceAdapter {
   }
 
   async searchWorks({ keyword, limit = 5 }) {
+    await ensureHiddenDyBrowser(DY_HOME, { requireDy: true });
     const videos = await searchVideos(keyword, limit);
     return videos.map((v) => ({
       id: `douyin:${v.id}`,
@@ -55,6 +57,7 @@ export class DouyinDyAdapter extends BaseSourceAdapter {
   }
 
   async fetchComments({ platformWorkId, limit = 30, scrolls = 3 }) {
+    await ensureHiddenDyBrowser(DY_HOME, { requireDy: true });
     await openWork(platformWorkId);
     const items = await listComments(platformWorkId, limit, scrolls);
     return items.map((c) => ({

@@ -61,7 +61,7 @@ Works with Claude Code, Codex, Cursor, Windsurf, Trae, or WorkBuddy:
 
 ```text
 Please install "AI Lead Radar" on this computer and open it:
-1. Ensure Node.js 22.19+ and Google Chrome are installed.
+1. Ensure Node.js 22.19+ and Google Chrome or Microsoft Edge are installed.
 2. Clone https://github.com/MrHuang003/ai-lead-radar.git and run npm install.
 3. Run npm start (on Windows you can also double-click 启动获客雷达.bat).
 4. Open http://127.0.0.1:4173 in a browser and confirm it loads.
