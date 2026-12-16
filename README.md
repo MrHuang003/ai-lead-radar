@@ -8,6 +8,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-1f883d.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-0969da.svg)](https://nodejs.org)
 [![MCP Server](https://img.shields.io/badge/MCP_Server-9_Tools-7a5af8.svg)](./docs/MCP接入指南.md)
+[![Glama MCP Server](https://glama.ai/mcp/servers/MrHuang003/ai-lead-radar/badges/score.svg)](https://glama.ai/mcp/servers/MrHuang003/ai-lead-radar)
 [![Local-First](https://img.shields.io/badge/Privacy-100%25_Local--First-2d5a3d.svg)](#-为什么开发者和商家都选它4-大核心差异化)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./CONTRIBUTING.md)
 [![GitHub Stars](https://img.shields.io/github/stars/MrHuang003/ai-lead-radar?style=social)](https://github.com/MrHuang003/ai-lead-radar)
