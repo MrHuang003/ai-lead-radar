@@ -350,29 +350,16 @@
               <button class="ghost-btn small" id="cleanNotLeadBtn" type="button" title="把 AI 判过、不是客户的评论一次删掉；成了客户的不动，删完后可即时撤销">清掉不是客户</button>
               <button class="ghost-btn small" id="openCsvModalBtn" title="把别处导出的评论表格（CSV 文件）导进来，跟采集来的评论一样让 AI 挑客户，不用登录平台">导入评论表格</button>
             </div>
-            <div class="toolbar-primary-slot">
-              <div class="split-primary" id="scoreSplitWrap">
-                <button class="primary-btn small split-main" id="runChunkScoreBtn" type="button">AI 分片挑客户</button>
-                <button class="primary-btn small split-caret" id="scoreMenuBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="更多重新筛选选项" title="重新筛选已筛选评论">
-                  <svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
-                </button>
-                <div class="split-menu" id="scoreMenu" role="menu">
-                  <button class="split-item" type="button" id="rescoreFilteredBtn" role="menuitem">
-                    <strong>重新筛选当前列表 <span class="cnt-pill" id="rescoreFilteredCnt">0 条</span></strong>
-                    <span id="rescoreFilteredSub">按当前筛选条件重跑已筛评论，改完业务词或换模型后用它</span>
-                  </button>
-                  <button class="split-item" type="button" id="rescoreAllBtn" role="menuitem">
-                    <strong>重新筛选全部已筛评论 <span class="cnt-pill" id="rescoreAllCnt">0 条</span></strong>
-                    <span>把全库未成客户的已筛评论全部重新打分</span>
-                  </button>
-                  <div class="split-sep"></div>
-                  <button class="split-item" type="button" id="resetFilteredOnlyBtn" role="menuitem">
-                    <strong>仅重置为待筛选（暂不跑）</strong>
-                    <span>把当前列表里的已筛评论改回待筛选，稍后再手动开始</span>
-                  </button>
-                  <div class="split-tip">已挑出的客户不会受影响，也不会重复入库。</div>
-                </div>
-              </div>
+            <div class="toolbar-primary-slot comment-score-actions" id="commentScoreActions">
+              <button class="ghost-btn small rescore-soft-btn hidden" id="openRescoreBtn" type="button" title="把已筛选过的评论按最新业务词或模型重新打分，已成客户的不受影响">
+                <svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                <span>重新筛选</span>
+              </button>
+              <button class="primary-btn small score-main-btn" id="runChunkScoreBtn" type="button">
+                <span class="score-main-ico" id="runChunkScoreIco" aria-hidden="true"><svg viewBox="0 0 24 24" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6-5.6-1.9 5.6-1.9L12 3Z"/></svg></span>
+                <span id="runChunkScoreLabel">AI 挑客户</span>
+                <span class="score-btn-cnt hidden" id="runChunkScoreCnt">0</span>
+              </button>
             </div>
             <div class="tb-pager" id="commentPagerTop"></div>
             <div class="sel-strip" id="commentSelBar" role="region" aria-label="已选">
@@ -1177,6 +1164,42 @@
         <div class="modal-foot">
           <button class="ghost-btn" data-close-csv="1">取消</button>
           <button class="primary-btn" id="csvSubmitBtn">导入入库</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal hidden" id="rescoreModal" role="dialog" aria-modal="true" aria-labelledby="rescoreModalTitle">
+      <div class="modal-backdrop" data-close-rescore="1"></div>
+      <div class="modal-card rescore-sheet">
+        <div class="rescore-sheet-head">
+          <span class="rescore-sheet-ico" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </span>
+          <div class="rescore-sheet-titles">
+            <h3 id="rescoreModalTitle">重新筛选评论</h3>
+            <p id="rescoreSheetSub">已挑出的客户不受影响，也不会重复入库。</p>
+          </div>
+          <button class="icon-btn rescore-sheet-x" type="button" data-close-rescore="1" aria-label="关闭">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>
+          </button>
+        </div>
+        <div class="rescore-sheet-body">
+          <div class="rescore-seg hidden" id="rescoreScopeSeg" data-idx="0" role="radiogroup" aria-label="重新筛选范围">
+            <span class="rescore-seg-thumb" aria-hidden="true"></span>
+            <button type="button" class="rescore-seg-btn active" id="rescoreScopeFilteredBtn" data-rescore-scope="filtered" role="radio" aria-checked="true">
+              <span>当前筛选条件</span>
+              <small id="rescoreFilteredCnt">0 条</small>
+            </button>
+            <button type="button" class="rescore-seg-btn" id="rescoreScopeAllBtn" data-rescore-scope="all" role="radio" aria-checked="false">
+              <span>全库已筛</span>
+              <small id="rescoreAllCnt">0 条</small>
+            </button>
+          </div>
+          <div class="rescore-summary-box" id="rescoreSummaryBox"></div>
+        </div>
+        <div class="rescore-sheet-foot">
+          <button class="ghost-btn small" type="button" data-close-rescore="1">取消</button>
+          <button class="primary-btn small" type="button" id="rescoreConfirmBtn">开始重新筛选</button>
         </div>
       </div>
     </div>
