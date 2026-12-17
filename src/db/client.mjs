@@ -434,6 +434,79 @@ export function deleteComments({ ids = [], scope = "" } = {}) {
   return { deleted: rows, kept };
 }
 
+/**
+ * 将已筛选（scored / filtered_noise）且未成客户的评论重置为待筛选（pending），供改业务词或换模型后重新筛选。
+ * 支持三种范围：
+ * - ids：仅重置勾选的评论 ID；
+ * - scope === "filtered"：按当前评论池筛选条件（平台/来源/时间/属地等）重置；
+ * - scope === "all"：重置全库所有未成客户的已筛评论。
+ */
+export function resetCommentsToPending({ ids = [], scope = "", filters = {} } = {}) {
+  const db = getDb();
+  let reset = 0;
+  let skippedLeads = 0;
+  let targetCommentIds = [];
+
+  if (Array.isArray(ids) && ids.length) {
+    const list = [...new Set(ids.map(String).filter(Boolean))].slice(0, 2000);
+    if (!list.length) return { reset: 0, skippedLeads: 0, commentIds: [] };
+    const rows = db
+      .prepare(`SELECT id, ai_status, ${IS_LEAD_SQL} AS is_lead FROM comments WHERE id IN (${placeholders(list.length)})`)
+      .all(...list);
+    const toReset = [];
+    for (const r of rows) {
+      if (r.is_lead) {
+        skippedLeads += 1;
+        continue;
+      }
+      targetCommentIds.push(r.id);
+      if (r.ai_status !== "pending") toReset.push(r.id);
+    }
+    if (toReset.length) {
+      db.exec("BEGIN");
+      try {
+        const stmt = db.prepare("UPDATE comments SET ai_status = 'pending', ai_batch_id = NULL WHERE id = ?");
+        for (const id of toReset) stmt.run(id);
+        db.exec("COMMIT");
+        reset = toReset.length;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    }
+    return { reset, skippedLeads, commentIds: targetCommentIds };
+  }
+
+  if (scope === "filtered") {
+    const { sql, params } = commentWhere({ ...filters, aiStatus: "notLead" });
+    const rows = db.prepare(`SELECT id FROM comments ${sql}`).all(...params);
+    targetCommentIds = rows.map((r) => r.id);
+    if (targetCommentIds.length) {
+      db.exec("BEGIN");
+      try {
+        const stmt = db.prepare("UPDATE comments SET ai_status = 'pending', ai_batch_id = NULL WHERE id = ?");
+        for (const id of targetCommentIds) stmt.run(id);
+        db.exec("COMMIT");
+        reset = targetCommentIds.length;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    }
+    return { reset, skippedLeads: 0, commentIds: targetCommentIds };
+  }
+
+  if (scope === "all") {
+    const info = db
+      .prepare(`UPDATE comments SET ai_status = 'pending', ai_batch_id = NULL WHERE ai_status IN ('scored', 'filtered_noise') AND NOT ${IS_LEAD_SQL}`)
+      .run();
+    reset = Number(info.changes) || 0;
+    return { reset, skippedLeads: 0, commentIds: [] };
+  }
+
+  return { reset: 0, skippedLeads: 0, commentIds: [] };
+}
+
 /** 删作品：连同它底下的评论一起删；有客户的作品留着不删 */
 export function deleteWorks(ids = []) {
   const db = getDb();

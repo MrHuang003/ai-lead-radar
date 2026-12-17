@@ -25,7 +25,8 @@
 
 ## 2. 最近改动与提交号
 
-- 2026-12-17（本轮交接）：未改项目源码结构与接口；完成首期开源宣发 16:9 横屏口播实操终稿（63.0s，0s 真人实景开场、24s 单卡特写、29s 饱满私信队列、全片黑场升级合规录屏柔焦铺底＋半透磨砂卡片、人像去两侧直切白边、片尾定格与 10ms 波形级 0ms 音画同步校准）及配套 16:9 横版 / 3:4 竖版定稿封面归档，并补齐此前遗漏入账的 `4743c62`、`4ecea45`、`5a20bd4` 提交号。
+- 2026-12-17（本轮）：上线评论池「重新筛选」功能（方案 A）并优化 AI 预过滤与报错提示：① 后端新增 `resetCommentsToPending()`（`src/db/client.mjs`）与 `POST /api/comments/reset-status`（`src/routes/works-comments.mjs`），支持按勾选 ID、当前筛选条件或全库已筛非客户重置回 `pending`（严格保护已成客户评论），`GET /api/comments` 新增 `filteredNotLead` 实时计数，`POST /api/pipeline/score` 与 `runChunkedScoringPipeline` 支持 `commentIds[]` 定向重筛；② 前端评论池主按钮升级为苹果风组合主按钮（`#runChunkScoreBtn` + `#scoreMenuBtn` 展开 `fixed` 视口钳位磨砂菜单 `#scoreMenu`），待筛选为 0 时点主按钮自动展开重筛菜单引导，勾选条 `#commentSelBar` 新增「重新筛选」按钮；③ 同步清理 `lib/ai.mjs` 提示词残留驾校示例词为通用行业表述、`src/engine/ai-pipeline.mjs` 补齐抖音 `[赞][捂脸]` 中文方括号纯表情零成本预过滤、`public/ai-run.js` 全部分片失败时给出醒目红色报错；已清理临时预览页，经 `npm run check`（46 文件）、`npm test`（15/15）与 1440/960/430 三宽真机验收通过，同步更新 `docs/SPEC.md`。
+- 2026-12-17（上轮交接）：未改项目源码结构与接口；完成首期开源宣发 16:9 横屏口播实操终稿（63.0s，0s 真人实景开场、24s 单卡特写、29s 饱满私信队列、全片黑场升级合规录屏柔焦铺底＋半透磨砂卡片、人像去两侧直切白边、片尾定格与 10ms 波形级 0ms 音画同步校准）及配套 16:9 横版 / 3:4 竖版定稿封面归档，并补齐此前遗漏入账的 `4743c62`、`4ecea45`、`5a20bd4` 提交号。
 - `4743c62` 2026-12-16：新增 `Dockerfile`、`.dockerignore`、`glama.json` 并在中英文 README 补上 Glama MCP 徽章，用于 `awesome-mcp-servers` 与 Glama 收录。
 - `4ecea45` 2026-12-16：中英文 README 补齐作者社媒矩阵（抖音 / 小红书 / B站 / X / 视频号二维码 `docs/assets/wechat-channels-qr.jpg`）。
 - `5a20bd4` 2026-12-16：修复小红书本地浏览器通道（`XhsMcpAdapter`）因多传非法字段被 `xiaohongshu-mcp` 严格模式秒拒的真 Bug 并完成小红书真号闭环实测：① `src/adapters/xhs-mcp.mjs` 移除 `search_feeds` 多余的 `limit` 与 `get_feed_detail` 多余的 `note_id`（严格对齐 `additionalProperties: false`），`callMcpTool()` 补 `isError` 报错透传、将超时放宽至 60s 并在结果中直接返回 `xsecToken`；② 经真号扫码（自动存 `cookies.json` 关窗）后实测搜「合肥全屋定制」12.2 秒返 5 篇高评笔记、23.5 秒实采 10 条带 IP 属地真评；③ 至此不走 TikHub 的抖音＋小红书双平台本地浏览器自动化均已端到端实测打通。

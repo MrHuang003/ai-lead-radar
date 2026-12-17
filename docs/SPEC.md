@@ -418,7 +418,8 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 
 ### 5.7 评论池翻页、评论和作品删除（2026-12-12）
 
-- `GET /api/comments` 新增返回 `total`（按当前条件的总条数，翻页用）和 `buckets`（`{ total, pending, notLead, lead }`，分类按钮上的数量）；每条评论多一个 `is_lead`（1 = 已成客户）。`aiStatus` 新增两个值：`lead`（挑中成客户的）、`notLead`（AI 判过、不是客户的，含已过滤噪音）。前端每页 50 条，用 `limit` / `offset` 翻页。
+- `GET /api/comments` 新增返回 `total`（按当前条件的总条数，翻页用）、`filteredNotLead`（当前筛选条件下可重新筛选的已筛非客户数）和 `buckets`（`{ total, pending, notLead, lead }`，分类按钮上的数量）；每条评论多一个 `is_lead`（1 = 已成客户）。`aiStatus` 新增两个值：`lead`（挑中成客户的）、`notLead`（AI 判过、不是客户的，含已过滤噪音）。前端每页 50 条，用 `limit` / `offset` 翻页。
+- `POST /api/comments/reset-status`（2026-12-17 新增）：支持 `{ ids: string[] }`、`{ scope: "filtered", filters }` 或 `{ scope: "all" }`，将 `scored` / `filtered_noise` 且未成客户的评论重置为 `pending`（`ai_batch_id = NULL`），已成客户的评论严格保护不重置；`POST /api/pipeline/score` 同步支持可选 `commentIds[]` 仅重跑指定评论。前端评论池采用方案 A：右侧主按钮升级为组合主按钮（`#runChunkScoreBtn` + `#scoreMenuBtn` 展开磨砂下拉菜单 `#scoreMenu`），支持一键「重新筛选当前列表 / 重新筛选全部已筛评论 / 仅重置为待筛选」；待筛选为 0 时点主按钮自动展开该菜单引导；勾选条 `#commentSelBar` 同步新增「重新筛选」按钮（`#commentSelRescore`）。
 - `GET /api/works` 每个作品多一个 `lead_count`（它底下有几个客户），并新增全库聚合 `summary: { total, pending, synced }` 供作品采集页头右侧统计白卡展示。
 - `POST /api/comments/delete`：body `{ ids: string[] }` 或 `{ scope: "notLead" }`（一次清掉所有「不是客户」）。成了客户的评论跳过不删。返回 `{ ok, deleted, kept, undo }`。
 - `POST /api/works/delete`：body `{ ids: string[] }`，连同作品底下的评论一起删；有客户的作品跳过不删。返回 `{ ok, deleted, comments, kept, undo }`。
@@ -449,7 +450,7 @@ CREATE TABLE IF NOT EXISTS content_drafts (
 解决原型版“单次塞入截断 + 最多 20 人”的瓶颈，按以下四步流转：
 
 1. **前置规则过滤（零 Token 成本）**：
-   - 先用用户配置的**同行/广告黑名单**（昵称关键词 + 评论关键词，如“教练/招生/加V/私聊”）与长度过滤（纯表情或 < 2 字），直接将命中评论标为 `ai_status = 'filtered_noise'`。
+   - 先用用户配置的**同行/广告黑名单**（昵称关键词 + 评论关键词，如“教练/招生/加V/私聊”）与长度过滤（纯表情含抖音/小红书 `[赞]`、`[捂脸]` 等中文方括号表情，或 < 2 字），直接将命中评论标为 `ai_status = 'filtered_noise'`。
 2. **固定分片切块**：
    - 从 `comments` 表中取出 `ai_status = 'pending'` 的评论，按每片 **50–60 条**切分为独立分片。
 3. **有限并发执行与断点续跑**：

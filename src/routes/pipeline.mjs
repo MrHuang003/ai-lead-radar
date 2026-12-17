@@ -16,6 +16,7 @@ export function createPipelineRouter({ newJob, logJob, finishJob, failJob, rootD
   // 启动 AI 分片并发挑客任务（支持断点续跑）
   router.post("/api/pipeline/score", (req, res) => {
     const workIds = Array.isArray(req.body?.workIds) ? req.body.workIds.map(String).filter(Boolean) : [];
+    const commentIds = Array.isArray(req.body?.commentIds) ? req.body.commentIds.map(String).filter(Boolean).slice(0, 2000) : [];
     const chunkSize = Math.max(10, Math.min(60, Number(req.body?.chunkSize) || 60));
     const maxChunks = Math.max(0, Number(req.body?.maxChunks) || 0);
     const aiModeOverride = typeof req.body?.aiMode === "string" ? req.body.aiMode.trim() : "";
@@ -26,6 +27,7 @@ export function createPipelineRouter({ newJob, logJob, finishJob, failJob, rootD
       try {
         const result = await runChunkedScoringPipeline({
           workIds,
+          commentIds,
           chunkSize,
           maxChunks,
           aiModeOverride,

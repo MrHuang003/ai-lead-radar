@@ -2184,6 +2184,7 @@ async function loadComments() {
       return loadComments();
     }
     state.commentSummary = data.summary || { total: 0, pending: 0, scored: 0, filteredNoise: 0 };
+    state.commentFilteredNotLead = Number(data.filteredNotLead) || 0;
     state.commentLocations = data.locations || [];
     state.commentSources = data.sources || [];
     renderComments();
@@ -2283,8 +2284,119 @@ function renderCommentBuckets() {
   });
   const btn = $("#cleanNotLeadBtn");
   if (btn) btn.disabled = !b || !b.notLead;
+  syncScoreMenuCounts();
   // 数量变了按钮会变宽，滑块跟着重新量一下
   requestAnimationFrame(() => moveThumb($("#commentStatusFilters"), ".thumb", ".active", true));
+}
+
+function getCurrentCommentFilters() {
+  return {
+    platform: state.commentPlatform || "",
+    source: state.commentSource || "",
+    ipLocation: state.commentLoc || "",
+    sinceDays: Number(state.commentDays) || 0,
+  };
+}
+
+function syncScoreMenuCounts() {
+  const filteredN = Number(state.commentFilteredNotLead) || 0;
+  const allN = Number(state.commentBuckets?.notLead) || 0;
+  const fCnt = $("#rescoreFilteredCnt");
+  const aCnt = $("#rescoreAllCnt");
+  if (fCnt) fCnt.textContent = `${filteredN.toLocaleString()} 条`;
+  if (aCnt) aCnt.textContent = `${allN.toLocaleString()} 条`;
+  const fBtn = $("#rescoreFilteredBtn");
+  const aBtn = $("#rescoreAllBtn");
+  const rBtn = $("#resetFilteredOnlyBtn");
+  if (fBtn) fBtn.disabled = filteredN === 0;
+  if (aBtn) aBtn.disabled = allN === 0;
+  if (rBtn) rBtn.disabled = filteredN === 0;
+  const fSub = $("#rescoreFilteredSub");
+  if (fSub) {
+    const scopeLabel = [state.commentSource, state.commentLoc, state.commentDays ? `近${state.commentDays}天` : ""].filter(Boolean).join(" · ");
+    fSub.textContent = scopeLabel
+      ? `按当前条件（${scopeLabel}）重跑已筛评论，改完业务词或换模型后用它`
+      : "按当前筛选条件重跑已筛评论，改完业务词或换模型后用它";
+  }
+}
+
+function closeScoreMenu() {
+  $("#scoreMenu")?.classList.remove("open");
+  $("#scoreMenuBtn")?.setAttribute("aria-expanded", "false");
+}
+
+function positionScoreMenu() {
+  const menu = $("#scoreMenu");
+  const wrap = $("#scoreSplitWrap");
+  if (!menu || !wrap || !menu.classList.contains("open")) return;
+  const r = wrap.getBoundingClientRect();
+  const mw = menu.offsetWidth || 292;
+  const mh = menu.offsetHeight || 220;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // 优先与组合按钮左对齐；右侧放不下时向内贴齐右边界，且永不超出视口左右 12px 边距
+  let left = r.left;
+  if (left + mw > vw - 12) left = Math.max(12, r.right - mw);
+  left = Math.max(12, Math.min(left, vw - mw - 12));
+  let top = r.bottom + 8;
+  if (top + mh > vh - 12 && r.top - mh - 8 >= 12) top = r.top - mh - 8;
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+}
+
+function toggleScoreMenu(force) {
+  const menu = $("#scoreMenu");
+  const btn = $("#scoreMenuBtn");
+  if (!menu || !btn) return;
+  const open = typeof force === "boolean" ? force : !menu.classList.contains("open");
+  if (open) {
+    syncScoreMenuCounts();
+    if (menu.parentElement !== document.body) document.body.appendChild(menu);
+  }
+  menu.classList.toggle("open", open);
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) positionScoreMenu();
+}
+
+async function rescoreComments({ scope = "", ids = [], runImmediately = true } = {}) {
+  closeScoreMenu();
+  const mainBtn = $("#runChunkScoreBtn");
+  const caretBtn = $("#scoreMenuBtn");
+  const selBtn = $("#commentSelRescore");
+  if (mainBtn) mainBtn.disabled = true;
+  if (caretBtn) caretBtn.disabled = true;
+  if (selBtn) selBtn.disabled = true;
+  try {
+    const body = ids.length
+      ? { ids }
+      : { scope, filters: scope === "filtered" ? getCurrentCommentFilters() : {} };
+    const r = await api("/api/comments/reset-status", { method: "POST", body });
+    const commentIds = Array.isArray(r.commentIds) ? r.commentIds : [];
+    const totalTarget = ids.length ? commentIds.length : Number(r.reset) || 0;
+    if (!totalTarget) {
+      toast(r.skippedLeads ? "选中的评论都已是客户，无需重筛" : "当前范围内没有可重新筛选的已筛评论", "warn");
+      return;
+    }
+    state.selectedCommentIds.clear();
+    await loadComments();
+    if (!runImmediately) {
+      toast(`已将 ${r.reset} 条评论重置为「待筛选」，随时可点「AI 分片挑客户」开始`);
+      return;
+    }
+    const skipNote = r.skippedLeads ? `（已跳过 ${r.skippedLeads} 条老客户）` : "";
+    toast(`已重置 ${r.reset || totalTarget} 条评论，开始重新筛选${skipNote}`);
+    const done = await flowScore({
+      commentIds: scope === "all" ? [] : commentIds,
+      slot: "comments",
+    });
+    if (done?.status === "error") toast(done.error || "分片筛选失败", "error");
+  } catch (error) {
+    toast(error.message || "重新筛选失败", "error");
+  } finally {
+    if (mainBtn) mainBtn.disabled = false;
+    if (caretBtn) caretBtn.disabled = false;
+    if (selBtn) selBtn.disabled = false;
+  }
 }
 
 /** 翻页：顶上工具条放小号「1–50 / 513 ‹ ›」，表格底下放完整页码；只有一页时顶上不显示 */
@@ -2406,6 +2518,31 @@ function bindCommentPool() {
     renderComments();
   });
   $("#commentSelDelete")?.addEventListener("click", () => deleteCommentRows({ ids: [...state.selectedCommentIds] }, "删掉了"));
+  $("#commentSelRescore")?.addEventListener("click", () => {
+    const ids = [...state.selectedCommentIds];
+    if (!ids.length) return;
+    rescoreComments({ ids, runImmediately: true });
+  });
+  $("#scoreMenuBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleScoreMenu();
+  });
+  $("#rescoreFilteredBtn")?.addEventListener("click", () => rescoreComments({ scope: "filtered", runImmediately: true }));
+  $("#rescoreAllBtn")?.addEventListener("click", () => {
+    const n = Number(state.commentBuckets?.notLead) || 0;
+    if (!n) return;
+    if (!confirm(`把全库 ${n.toLocaleString()} 条未成客户的已筛评论全部重置并重新筛选？`)) return;
+    rescoreComments({ scope: "all", runImmediately: true });
+  });
+  $("#resetFilteredOnlyBtn")?.addEventListener("click", () => rescoreComments({ scope: "filtered", runImmediately: false }));
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("#scoreSplitWrap") && !e.target.closest("#scoreMenu")) closeScoreMenu();
+  });
+  window.addEventListener("resize", positionScoreMenu);
+  window.addEventListener("scroll", closeScoreMenu, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeScoreMenu();
+  });
   $("#cleanNotLeadBtn")?.addEventListener("click", async () => {
     const n = state.commentBuckets?.notLead || 0;
     if (!n) return;
@@ -2523,8 +2660,18 @@ function showCommentProgress(job) {
 }
 
 async function runChunkScore() {
+  closeScoreMenu();
+  const pending = Number(state.commentSummary?.pending) || 0;
+  const notLead = Number(state.commentBuckets?.notLead) || 0;
+  if (!pending && notLead > 0) {
+    toggleScoreMenu(true);
+    toast("当前待筛选为 0 条，可在下拉菜单一键「重新筛选」已筛评论", "warn");
+    return;
+  }
   const btn = $("#runChunkScoreBtn");
+  const caret = $("#scoreMenuBtn");
   btn.disabled = true;
+  if (caret) caret.disabled = true;
   try {
     const done = await flowScore({ slot: "comments" });
     if (done?.status === "error") toast(done.error || "分片筛选失败", "error");
@@ -2537,6 +2684,7 @@ async function runChunkScore() {
     }
   } finally {
     btn.disabled = false;
+    if (caret) caret.disabled = false;
   }
 }
 

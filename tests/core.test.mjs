@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 
 process.env.RADAR_DB_PATH = ":memory:";
 
-import { getDb, closeDb, upsertWorks, upsertComments, addLeads, getLead, listLeads, updateLead, getLeadCounts, addSend, sendsToday, lastRealSend, getLeadReplyTarget } from "../src/db/index.mjs";
+import { getDb, closeDb, upsertWorks, upsertComments, resetCommentsToPending, addLeads, getLead, listLeads, updateLead, getLeadCounts, addSend, sendsToday, lastRealSend, getLeadReplyTarget } from "../src/db/index.mjs";
+import { isNoiseComment } from "../src/engine/ai-pipeline.mjs";
 import { SendQueueEngine, buildSendReportCsv } from "../src/engine/send-queue.mjs";
 import { CsvImportAdapter } from "../src/adapters/csv-import.mjs";
 import { isMonitorDue, isValidCronExpr } from "../src/engine/monitor-scheduler.mjs";
@@ -588,4 +589,36 @@ test("SendQueueEngine supports safe cancel during wait and between steps, and al
   assert.equal(after.dmCount, 2);
   assert.equal(getLeadCounts().dmSent, 1);
   assert.equal(listLeads({ status: "dm_sent" }).length, 1);
+});
+
+test("isNoiseComment filters Douyin bracket emojis and resetCommentsToPending protects leads", () => {
+  assert.equal(isNoiseComment({ author_name: "路人", content: "[赞][赞][捂脸][666]" }).noise, true);
+  assert.equal(isNoiseComment({ author_name: "路人", content: "信用贷没通过[捂脸]" }).noise, false);
+
+  const db = resetMemoryDb();
+  upsertWorks([
+    { id: "douyin:w_loan", platform: "douyin", platformWorkId: "w_loan", keyword: "合肥贷款", title: "贷款攻略", workUrl: "https://www.douyin.com/video/1" },
+    { id: "douyin:w_drive", platform: "douyin", platformWorkId: "w_drive", keyword: "合肥驾校", title: "驾校攻略", workUrl: "https://www.douyin.com/video/2" },
+  ]);
+  upsertComments([
+    { id: "douyin:c1", workId: "douyin:w_loan", platform: "douyin", platformCommentId: "c1", authorName: "张三", content: "可以找你贷款吗", aiStatus: "scored" },
+    { id: "douyin:c2", workId: "douyin:w_loan", platform: "douyin", platformCommentId: "c2", authorName: "李四", content: "已经是老客户", aiStatus: "scored" },
+    { id: "douyin:c3", workId: "douyin:w_drive", platform: "douyin", platformCommentId: "c3", authorName: "王五", content: "周末班多少钱", aiStatus: "filtered_noise" },
+  ]);
+  addLeads([{ platform: "douyin", nickname: "李四", secUid: "u_li", commentId: "douyin:c2", videoId: "w_loan", comment: "已经是老客户", score: 80 }]);
+
+  // 1. 按来源筛选重置：只重置「合肥贷款」下非客户 c1，保护已成客户的 c2，不动「合肥驾校」c3
+  const r1 = resetCommentsToPending({ scope: "filtered", filters: { source: "合肥贷款" } });
+  assert.equal(r1.reset, 1);
+  assert.deepEqual(r1.commentIds, ["douyin:c1"]);
+  assert.equal(db.prepare("SELECT ai_status FROM comments WHERE id = 'douyin:c1'").get().ai_status, "pending");
+  assert.equal(db.prepare("SELECT ai_status FROM comments WHERE id = 'douyin:c2'").get().ai_status, "scored");
+  assert.equal(db.prepare("SELECT ai_status FROM comments WHERE id = 'douyin:c3'").get().ai_status, "filtered_noise");
+
+  // 2. 按勾选 ID 重置：包含老客户 c2 与噪音 c3，应跳过 c2 并重置 c3
+  const r2 = resetCommentsToPending({ ids: ["douyin:c2", "douyin:c3"] });
+  assert.equal(r2.reset, 1);
+  assert.equal(r2.skippedLeads, 1);
+  assert.deepEqual(r2.commentIds, ["douyin:c3"]);
+  assert.equal(db.prepare("SELECT ai_status FROM comments WHERE id = 'douyin:c3'").get().ai_status, "pending");
 });

@@ -6942,3 +6942,122 @@ html.theme-dark .send-prog-box.st-done .send-prog-pct,
   background: var(--prog-run-bg);
   color: var(--prog-run-ink);
 }
+
+/* ---------- 评论池「AI 分片挑客户 / 重新筛选」组合主按钮（方案 A） ---------- */
+#commentToolbar,
+#commentToolbar .toolbar-primary-slot {
+  overflow: visible;
+}
+.split-primary {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex-shrink: 0;
+  border-radius: 10px;
+}
+.split-primary .split-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-right: 11px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.split-primary .split-caret {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, .28);
+  padding: 0 9px;
+  min-width: 28px;
+  width: 30px;
+  flex: 0 0 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.split-primary .split-caret svg {
+  transition: transform .18s ease;
+}
+.split-primary .split-caret[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.split-menu {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 260;
+  width: 292px;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--m-line, var(--line));
+  box-shadow: 0 16px 40px rgba(15, 23, 42, .18);
+  display: none;
+}
+.split-menu.open {
+  display: block;
+  animation: aiModelPop .16s var(--ease-out, ease-out);
+}
+.split-item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 9px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink);
+  transition: background-color .14s ease, opacity .14s ease;
+}
+.split-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+}
+.split-item:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.split-item strong {
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.split-item span {
+  font-size: 11.5px;
+  color: var(--t3, var(--ink-3));
+  line-height: 1.42;
+}
+.split-item .cnt-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  white-space: nowrap;
+}
+.split-sep {
+  height: 1px;
+  background: var(--m-line, var(--line));
+  margin: 4px 6px;
+}
+.split-tip {
+  font-size: 11px;
+  color: var(--t3, var(--ink-3));
+  padding: 4px 10px 6px;
+  line-height: 1.4;
+}
+@media (max-width: 720px) {
+  .split-menu {
+    right: 0;
+    left: auto;
+    width: min(292px, calc(100vw - 24px));
+  }
+}

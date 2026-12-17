@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { getDb, getSettings, upsertWorks, upsertComments, queryComments, countComments, commentBuckets, deleteComments, deleteWorks, restoreDeleted } from "../db/index.mjs";
+import { getDb, getSettings, upsertWorks, upsertComments, queryComments, countComments, commentBuckets, deleteComments, resetCommentsToPending, deleteWorks, restoreDeleted } from "../db/index.mjs";
 import { getAdapter } from "../adapters/registry.mjs";
 import {
   resolveWorkFilters,
@@ -463,6 +463,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const filters = { workId, aiStatus, ipLocation, keyword, since, sinceDays, platform, source };
     const comments = queryComments({ ...filters, limit, offset });
     const total = countComments(filters);
+    const filteredNotLead = countComments({ ...filters, aiStatus: "notLead" });
     const buckets = commentBuckets();
     const summary = db
       .prepare(
@@ -488,6 +489,7 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
 
     res.json({
       total,
+      filteredNotLead,
       buckets: { total: buckets?.total || 0, pending: buckets?.pending || 0, notLead: buckets?.notLead || 0, lead: buckets?.lead || 0 },
       summary: {
         total: summary?.total || 0,
@@ -537,6 +539,24 @@ export function createWorksCommentsRouter({ newJob, logJob, finishJob, failJob }
     const { deleted, kept } = deleteComments({ ids, scope });
     const undo = deleted.length ? keepForUndo({ works: [], comments: deleted }) : "";
     res.json({ ok: true, deleted: deleted.length, kept, undo });
+  });
+
+  // 重置已筛选评论为 pending（支持按勾选 ID、当前筛选范围或全部已筛）
+  router.post("/api/comments/reset-status", (req, res) => {
+    const scope = ["filtered", "all"].includes(req.body?.scope) ? req.body.scope : "";
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+    const rawFilters = req.body?.filters && typeof req.body.filters === "object" ? req.body.filters : {};
+    if (!scope && !ids.length) return res.status(400).json({ error: "请先选择要重新筛选的范围或勾选评论" });
+    const filters = {
+      platform: String(rawFilters.platform || "").trim(),
+      source: String(rawFilters.source || "").trim(),
+      ipLocation: String(rawFilters.ipLocation || "").trim(),
+      keyword: String(rawFilters.keyword || "").trim(),
+      workId: String(rawFilters.workId || "").trim(),
+      sinceDays: Math.max(0, Math.min(3650, Math.round(Number(rawFilters.sinceDays)) || 0)),
+    };
+    const result = resetCommentsToPending({ ids, scope, filters });
+    res.json({ ok: true, ...result });
   });
 
   router.post("/api/works/delete", (req, res) => {

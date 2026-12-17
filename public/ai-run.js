@@ -408,8 +408,8 @@ async function flowCommentsStep({ workIds, adapterId, limitPerWork, filters }) {
   });
 }
 
-async function flowScoreStep({ workIds = [] } = {}) {
-  return RunPanel.runStep(2, () => api("/api/pipeline/score", { method: "POST", body: { workIds, chunkSize: 60 } }));
+async function flowScoreStep({ workIds = [], commentIds = [] } = {}) {
+  return RunPanel.runStep(2, () => api("/api/pipeline/score", { method: "POST", body: { workIds, commentIds, chunkSize: 60 } }));
 }
 
 const goLeads = () => switchTab("leads");
@@ -456,9 +456,9 @@ async function flowComments({ workIds, adapterId = searchAdapterId(), limitPerWo
 }
 
 /** AI 挑客户 */
-async function flowScore({ workIds = [], slot = "works" } = {}) {
+async function flowScore({ workIds = [], commentIds = [], slot = "works" } = {}) {
   RunPanel.start({ title: "AI 正在挑客户", steps: [2], slot });
-  const done = await flowScoreStep({ workIds });
+  const done = await flowScoreStep({ workIds, commentIds });
   if (!done) return RunPanel.finish({ line: "已停止，没判完的评论下次接着判。" }), null;
   if (done.status === "error") {
     RunPanel.finish({ ok: false, line: done.error || "挑客户失败" });
@@ -467,8 +467,16 @@ async function flowScore({ workIds = [], slot = "works" } = {}) {
   const r = done.result || {};
   await loadState();
   loadComments();
+  if (r.failedChunks > 0 && !r.scoredComments) {
+    const firstErr = r.errors?.[0]?.error || "模型调用全部失败，请检查账号登录或切换打分模型";
+    const errLine = `AI 打分全部失败（${r.failedChunks} 片未判成，评论保留待筛选可重跑）：${firstErr}`;
+    RunPanel.finish({ ok: false, line: errLine });
+    toast(errLine, "error");
+    return done;
+  }
+  const failHint = r.failedChunks ? `（另有 ${r.failedChunks} 片失败已保留待筛选）` : "";
   RunPanel.finish({
-    line: `判了 ${r.scoredComments || 0} 条，过滤噪音 ${r.filteredNoise || 0} 条，${r.addedLeads ? `挑出 ${r.addedLeads} 位客户，已放进客户库「待联系」。` : "这批评论里没有意向客户。"}`,
+    line: `判了 ${r.scoredComments || 0} 条，过滤噪音 ${r.filteredNoise || 0} 条，${r.addedLeads ? `挑出 ${r.addedLeads} 位客户，已放进客户库「待联系」。` : "这批评论里没有意向客户。"}${failHint}`,
     mini: `挑出 ${r.addedLeads || 0} 位客户`,
     next: { label: "去客户库看", run: goLeads },
   });

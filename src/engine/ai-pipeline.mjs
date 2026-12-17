@@ -26,6 +26,8 @@ export const DEFAULT_CONTENT_NOISE_WORDS = [
 export const DEFAULT_NOISE_WORDS = DEFAULT_CONTENT_NOISE_WORDS;
 
 const PURE_EMOJI_OR_PUNCT = /^[\s\p{P}\p{S}\p{Emoji_Presentation}\[\]0-9]+$/u;
+// 抖音/小红书平台中文方括号表情（如 [赞] [捂脸] [666] [玫瑰]）
+const BRACKET_EMOJI_RE = /\[[^\[\]\s]{1,8}\]/g;
 
 /** 模型名去掉通道前缀，给人看：trae-cn/DeepSeek-V4-Pro-max → DeepSeek-V4-Pro-max */
 export function shortModel(model) {
@@ -102,6 +104,10 @@ export function isNoiseComment(comment, noiseWords = DEFAULT_CONTENT_NOISE_WORDS
   const author = String(comment.author_name || "").trim();
   if (text.length < 2) return { noise: true, reason: "内容过短" };
   if (PURE_EMOJI_OR_PUNCT.test(text)) return { noise: true, reason: "纯表情或符号" };
+  const strippedEmoji = text.replace(BRACKET_EMOJI_RE, "").trim();
+  if (!strippedEmoji || PURE_EMOJI_OR_PUNCT.test(strippedEmoji)) {
+    return { noise: true, reason: "纯表情或符号" };
+  }
   for (const w of DEFAULT_AUTHOR_NOISE_WORDS) {
     if (author.includes(w)) return { noise: true, reason: `同行昵称「${w}」` };
   }
@@ -136,12 +142,14 @@ let scoringPipelineRunning = false;
 /**
  * 预过滤：将命中同行/广告黑名单或无效短评的 pending 评论直接标为 filtered_noise（零 Token 成本）。
  */
-export function prefilterPendingComments({ workIds = [], noiseWords = DEFAULT_NOISE_WORDS } = {}) {
+export function prefilterPendingComments({ workIds = [], commentIds = [], noiseWords = DEFAULT_NOISE_WORDS } = {}) {
   const db = getDb();
   const rows =
-    Array.isArray(workIds) && workIds.length
-      ? queryByChunks(db, workIds, (ph) => `SELECT id, author_name, content FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph})`)
-      : db.prepare("SELECT id, author_name, content FROM comments WHERE ai_status = 'pending'").all();
+    Array.isArray(commentIds) && commentIds.length
+      ? queryByChunks(db, commentIds, (ph) => `SELECT id, author_name, content FROM comments WHERE ai_status = 'pending' AND id IN (${ph})`)
+      : Array.isArray(workIds) && workIds.length
+        ? queryByChunks(db, workIds, (ph) => `SELECT id, author_name, content FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph})`)
+        : db.prepare("SELECT id, author_name, content FROM comments WHERE ai_status = 'pending'").all();
   const noiseIds = [];
   for (const row of rows) {
     if (isNoiseComment(row, noiseWords).noise) {
@@ -209,6 +217,7 @@ function groupCommentsAsVideos(chunkRows, worksById) {
  */
 export async function runChunkedScoringPipeline({
   workIds = [],
+  commentIds = [],
   chunkSize = 60,
   concurrency = null,
   maxChunks = 0,
@@ -224,6 +233,7 @@ export async function runChunkedScoringPipeline({
   try {
     return await _runChunkedScoringPipeline({
       workIds,
+      commentIds,
       chunkSize,
       concurrency,
       maxChunks,
@@ -239,6 +249,7 @@ export async function runChunkedScoringPipeline({
 
 async function _runChunkedScoringPipeline({
   workIds = [],
+  commentIds = [],
   chunkSize = 60,
   concurrency = null,
   maxChunks = 0,
@@ -255,7 +266,7 @@ async function _runChunkedScoringPipeline({
     ? settings.noiseWords.split(/[,，\n]/).map((s) => s.trim()).filter(Boolean)
     : DEFAULT_NOISE_WORDS;
 
-  const pre = prefilterPendingComments({ workIds, noiseWords: customNoise });
+  const pre = prefilterPendingComments({ workIds, commentIds, noiseWords: customNoise });
   onProgress({
     phase: "黑名单预过滤完成",
     message: `扫描 ${pre.scanned} 条待筛评论，预过滤同行/无效噪音 ${pre.filteredNoise} 条，剩余 ${pre.remaining} 条进入 AI 分片`,
@@ -264,9 +275,11 @@ async function _runChunkedScoringPipeline({
   });
 
   const pendingRows =
-    Array.isArray(workIds) && workIds.length
-      ? queryByChunks(db, workIds, (ph) => `SELECT * FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph}) ORDER BY rowid ASC`)
-      : db.prepare("SELECT * FROM comments WHERE ai_status = 'pending' ORDER BY rowid ASC").all();
+    Array.isArray(commentIds) && commentIds.length
+      ? queryByChunks(db, commentIds, (ph) => `SELECT * FROM comments WHERE ai_status = 'pending' AND id IN (${ph}) ORDER BY rowid ASC`)
+      : Array.isArray(workIds) && workIds.length
+        ? queryByChunks(db, workIds, (ph) => `SELECT * FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph}) ORDER BY rowid ASC`)
+        : db.prepare("SELECT * FROM comments WHERE ai_status = 'pending' ORDER BY rowid ASC").all();
 
   if (!pendingRows.length) {
     return {
@@ -478,12 +491,17 @@ async function _runChunkedScoringPipeline({
   await Promise.all(workers);
 
   const remainingPending =
-    Array.isArray(workIds) && workIds.length
-      ? queryByChunks(db, workIds, (ph) => `SELECT COUNT(*) AS n FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph})`).reduce(
+    Array.isArray(commentIds) && commentIds.length
+      ? queryByChunks(db, commentIds, (ph) => `SELECT COUNT(*) AS n FROM comments WHERE ai_status = 'pending' AND id IN (${ph})`).reduce(
           (sum, r) => sum + (r?.n || 0),
           0,
         )
-      : db.prepare("SELECT COUNT(*) AS n FROM comments WHERE ai_status = 'pending'").get()?.n || 0;
+      : Array.isArray(workIds) && workIds.length
+        ? queryByChunks(db, workIds, (ph) => `SELECT COUNT(*) AS n FROM comments WHERE ai_status = 'pending' AND work_id IN (${ph})`).reduce(
+            (sum, r) => sum + (r?.n || 0),
+            0,
+          )
+        : db.prepare("SELECT COUNT(*) AS n FROM comments WHERE ai_status = 'pending'").get()?.n || 0;
 
   return {
     batchRunId,
