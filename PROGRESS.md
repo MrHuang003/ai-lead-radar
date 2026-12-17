@@ -1,6 +1,6 @@
 # AI自动获客工作台 · 进度交接单
 
-最后更新：2026-12-16
+最后更新：2026-12-17
 
 ## 1. 当前进度
 
@@ -21,10 +21,14 @@
 - AI 助手（后台直连 OpenAI 兼容流式接口）：一句话就能让它操作工作台，例如「搜本地家装设计最近一周的视频并挑客户」。它会自己填关键词和筛选，说「搜/采 N 篇」只搜作品就停下，问要不要接着采评论；明确说一条龙才连跑，且开跑前先弹确认。回复逐字流式输出，支持停止、打断插话、附件上传、历史会话与快捷指令。对话里有任务卡同步进度，跑完给拍板按钮。私信、关注、评论仍只带去客户库人工确认。
 - 过程面板：作品采集页（挑客户时在评论池页）搜索框下面一块面板，三步共用。每翻一页，作品、评论就从底部一条条往上贴；挑客户时被选中的评论亮蓝框并弹出意向分。面板上有平台跑道、逐篇进度、分片格，能停止，跑完可收成一行。
 - 收费方向已定、未开工：开源部分全免费（含接自己的 API 和 MCP），收费只做必须走自己服务器的「免 Key 版 AI」。
+- 开源推广与首发物料：仓库已正式公开开源，完成 `Dockerfile` / `glama.json` 打包与中英文 README 社媒矩阵；首期 63.0s 16:9 横屏口播实操成片（全片真软件柔焦铺底＋音画 0ms 校准）及 16:9 / 3:4 双版定稿封面均已验收归档，可随时发布。
 
 ## 2. 最近改动与提交号
 
-- 2026-12-16（本轮提交）：修复小红书本地浏览器通道（`XhsMcpAdapter`）因多传非法字段被 `xiaohongshu-mcp` 严格模式秒拒的真 Bug 并完成小红书真号闭环实测：① `src/adapters/xhs-mcp.mjs` 移除 `search_feeds` 多余的 `limit` 与 `get_feed_detail` 多余的 `note_id`（严格对齐 `additionalProperties: false`），`callMcpTool()` 补 `isError` 报错透传、将超时放宽至 60s 并在结果中直接返回 `xsecToken`；② 经真号扫码（自动存 `cookies.json` 关窗）后实测搜「合肥全屋定制」12.2 秒返 5 篇高评笔记、23.5 秒实采 10 条带 IP 属地真评；③ 至此不走 TikHub 的抖音＋小红书双平台本地浏览器自动化均已端到端实测打通。
+- 2026-12-17（本轮交接）：未改项目源码结构与接口；完成首期开源宣发 16:9 横屏口播实操终稿（63.0s，0s 真人实景开场、24s 单卡特写、29s 饱满私信队列、全片黑场升级合规录屏柔焦铺底＋半透磨砂卡片、人像去两侧直切白边、片尾定格与 10ms 波形级 0ms 音画同步校准）及配套 16:9 横版 / 3:4 竖版定稿封面归档，并补齐此前遗漏入账的 `4743c62`、`4ecea45`、`5a20bd4` 提交号。
+- `4743c62` 2026-12-16：新增 `Dockerfile`、`.dockerignore`、`glama.json` 并在中英文 README 补上 Glama MCP 徽章，用于 `awesome-mcp-servers` 与 Glama 收录。
+- `4ecea45` 2026-12-16：中英文 README 补齐作者社媒矩阵（抖音 / 小红书 / B站 / X / 视频号二维码 `docs/assets/wechat-channels-qr.jpg`）。
+- `5a20bd4` 2026-12-16：修复小红书本地浏览器通道（`XhsMcpAdapter`）因多传非法字段被 `xiaohongshu-mcp` 严格模式秒拒的真 Bug 并完成小红书真号闭环实测：① `src/adapters/xhs-mcp.mjs` 移除 `search_feeds` 多余的 `limit` 与 `get_feed_detail` 多余的 `note_id`（严格对齐 `additionalProperties: false`），`callMcpTool()` 补 `isError` 报错透传、将超时放宽至 60s 并在结果中直接返回 `xsecToken`；② 经真号扫码（自动存 `cookies.json` 关窗）后实测搜「合肥全屋定制」12.2 秒返 5 篇高评笔记、23.5 秒实采 10 条带 IP 属地真评；③ 至此不走 TikHub 的抖音＋小红书双平台本地浏览器自动化均已端到端实测打通。
 - `a793185` 2026-12-16：本地浏览器通道补齐微软 Edge 自动兜底、修复抖音冷启动未自动拉起浏览器并清理源码个人盘符路径：① `lib/qr-login.mjs` `findChrome()` 新增优先 Chrome、缺失时自动兜底 Microsoft Edge（Windows/macOS/Linux），同步更新 `WIN_TASKBAR_PS` 同时兼容隐藏 `msedge.exe` 任务栏图标及 `lib/qr-login.mjs`、`lib/dy.mjs` 友好报错提示，并将 `XHS_DEFAULT_EXE` 改为跨平台标准目录 `~/.local/bin/xiaohongshu-mcp(.exe)`；② `src/adapters/douyin-dy.mjs` 在 `searchWorks()` 与 `fetchComments()` 开头补齐 `ensureHiddenDyBrowser(DY_HOME, { requireDy: true })`，根治冷启动或重启后直接搜作品/采评论报 `browser_not_running`；③ `tests/core.test.mjs` 补齐 `findChrome()` 与 `xhsExePath()` 断言，同步更新中英文 README；经 `npm run check`（124 文件）、`npm test`（14/14）、抖音冷启动真机搜作品＋采 5 条评论与小红书 MCP 后台静默拉起核验通过。
 - `e57bd95` 2026-12-16：`ai-lead-radar` 正式切为 GitHub 公开开源仓库，补传 `Social preview` 苹果蓝双语转发封面图，并在公开状态下上传中英文 `< 10 MB` 1080p 高清定稿 MP4，将 `README.md` 与 `README.en.md` 首屏从占位 `demo.gif` 升级为原生高清视频播放器。
 - `af660fc` 2026-12-16：修复 Ubuntu GitHub Actions CI 红叉并完成推送与私有门面收口：① `lib/qr-login.mjs` `isValidXhsExePath()` 先把反斜杠统一转 `/` 再用 `path.posix.basename()` 提取文件名，彻底解决 Linux 下无法识别 Windows 路径导致单测失败的问题，并在 `tests/core.test.mjs` 补齐 POSIX 路径正反断言；② 已补开本机 GitHub 令牌（已改名为「项目总部」）`workflow` 权限、将全部提交推送至 `origin/main`，并在 GitHub 仓库网页私有状态下配好 `Discussions`、`Issues`、`About` 双语简介与 20 个 `Topics`。
@@ -117,15 +121,15 @@
 - 「插一句」是停下当前这轮再合并重发，比真插话慢一两秒；附件上传待后续完善。
 - 2026-12-15 实测抖音陌生新客发私信已累计 5 位测试用户端到端成功；抖音回评偶发 `draft_conflict`（评论框残留草稿或 `@昵称` 校验冲突）已翻成中文并带「重试回评 / × 清除」，若重试仍反复报 `draft_conflict` 需进一步核查 `dy comment reply` 清空输入框逻辑。
 - 未用第 2 个抖音小号真测多号自动轮换切换；`dy comment reply` 要求评论已在页面上加载，排得很靠后的评论可能找不到。
-- 小红书浏览器登录没走完：没验证存下的 `cookies.json` 小红书工具认不认，第一次用后要点「查登录」确认。
 - 真实库设置里 `dailyLimit`、`delayMin`、`delayMax` 都是 0，代码按 20 条、30–90 秒兜底，建议去设置里填上；TikHub Key 和 AI apiKey 之前被清空过，原因未查，需重新填。
 - 抖音后台浏览器卡在验证码页，本地搜抖音会失败，点顶栏黄色标签过一下滑块。
 - TikHub 小红书搜索接口 12 月 11 日多次 HTTP 400，还没用正常关键词搜成功过一次；小红书评论接口正常。
 - MCP `radar_collect_comments` 曾对小红书作品寻找不存在的 `xhs` 适配器（已在 `e54e163` 修复）；需在真实外部客户端持续回归验证。
 - 960 宽时作品页约 16px 横向溢出，待后续排查。
 - Mac 安装包要苹果签名和公证，没查清。
+- Glama MCP 收录审核与社区投稿仍在跟进中；如主攻抖音/小红书竖屏信息流，后续可按需补剪 9:16 竖屏大字版视频。
 
 ## 4. 下次开工第一步
 
-1. 发布 `v1.0.0` Release（附件传桌面 2K 原画母版）、在 Discussions 发置顶微信群活码帖与新平台投票帖，并在 48 小时内完成 HelloGitHub / 阮一峰周刊 / `awesome-mcp-servers` 投稿。
-2. 开源上线后启动站外引流短片（抖音 / 小红书 / 视频号 9:16 竖屏防限流拆版），或领取 `PLAN.md` 唯一剩余项 `T3.2`（Tauri 桌面端打包）。
+1. 用已定稿的 63.0s 横屏终稿视频与 16:9 / 3:4 双版封面产出抖音、小红书、视频号、B站多平台发布文案包并正式发布，同步完成 `v1.0.0` Release、Discussions 置顶帖与 48 小时内站内外投稿，跟进 Glama MCP 审核结果。
+2. 视首发数据按需补出 9:16 竖屏大字拆版，或领取 `PLAN.md` 唯一剩余项 `T3.2`（Tauri 桌面端打包）。
