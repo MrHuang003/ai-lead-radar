@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/f85d7797-779c-4900-95b7-70f77748593c
 
 ---
 
-## 📦 一键下载与安装（v1.2.0）
+## 📦 一键下载与安装（v1.2.1）
 
 > **说明**：本仓库为 **AI 获客雷达官方发布页与使用文档库**，直接提供 Windows 与 macOS 双端免环境安装包，无需安装 Node.js 或任何外部命令行工具，下载后双击即可使用。**建议先点「保存到网盘（转存）」，后续新版本安装包与行业搜索词库将直接同步在此文件夹内**，文件夹内已同步附赠《快速上手说明》与《热门行业搜索词库与防封话术参考》PDF。
 
@@ -30,7 +30,7 @@ https://github.com/user-attachments/assets/f85d7797-779c-4900-95b7-70f77748593c
 | --- | --- | --- | --- |
 | **🚀 夸克网盘（国内首选 · 免提取码）** | Win `.exe` + Mac `.dmg` + 2 份配套 PDF | [👉 夸克网盘极速下载](https://pan.quark.cn/s/460247bbc4e6) | 国内直连极速，**建议先转存到网盘**（后续新版与词库直更此目录） |
 | **☁️ 百度网盘（国内备用 · 码 `ai26`）** | Win `.exe` + Mac `.dmg` + 2 份配套 PDF | [👉 百度网盘下载（已自动带提取码）](https://pan.baidu.com/s/1TF29gf0XCjQ1-oD7d7kY5g?pwd=ai26) | 习惯用百度网盘的用户，提取码 `ai26`（建议先转存防丢） |
-| **🌐 GitHub Releases（海外 / 直链）** | `AI获客雷达-Setup-1.2.0-win-x64.exe`<br/>`AI获客雷达-1.2.0-mac-arm64.dmg` | [👉 前往 Releases 最新发行页](https://github.com/MrHuang003/ai-lead-radar/releases/latest) | 网络直连 GitHub 顺畅或海外用户 |
+| **🌐 GitHub Releases（海外 / 直链）** | `AI获客雷达-Setup-1.2.1-win-x64.exe`<br/>`AI获客雷达-1.2.1-mac-arm64.dmg` | [👉 前往 Releases 最新发行页](https://github.com/MrHuang003/ai-lead-radar/releases/latest) | 网络直连 GitHub 顺畅或海外用户 |
 
 > **系统要求与安装提示**：
 > - **Windows（64 位 Win 10/11，需 Chrome 或 Edge）**：双击 `.exe` 按引导完成安装；如弹出系统 SmartScreen 未知发布者提示，点「更多信息 → 仍要运行」即可。

@@ -14,13 +14,13 @@
 
 > **Release Repository**: This repository hosts official desktop installers, release notes, and user guides for **AI Lead Radar**. No Node.js or third-party CLI setup is required.
 
-## 📦 Download (v1.2.0)
+## 📦 Download (v1.2.1)
 
 | Mirror / Channel | Packages Included | Download Link |
 | --- | --- | --- |
 | **Quark Netdisk (Mainland China Fast Mirror)** | Windows `.exe` + macOS `.dmg` + Quick Start PDF | [Download from Quark](https://pan.quark.cn/s/460247bbc4e6) |
 | **Baidu Netdisk (Mainland China Mirror · Code `ai26`)** | Windows `.exe` + macOS `.dmg` + Quick Start PDF | [Download from Baidu](https://pan.baidu.com/s/1TF29gf0XCjQ1-oD7d7kY5g?pwd=ai26) |
-| **GitHub Releases (Global Direct)** | `AI获客雷达-Setup-1.2.0-win-x64.exe` & `.dmg` | [Download Latest Release](https://github.com/MrHuang003/ai-lead-radar/releases/latest) |
+| **GitHub Releases (Global Direct)** | `AI获客雷达-Setup-1.2.1-win-x64.exe` & `.dmg` | [Download Latest Release](https://github.com/MrHuang003/ai-lead-radar/releases/latest) |
 
 ## ✨ Highlights
 
