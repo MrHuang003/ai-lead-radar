@@ -2,6 +2,16 @@
 
 本项目采用语义化版本号记录重要里程碑。
 
+## [v1.2.3] - 2026-12-27
+
+彻底根治 **客户机多词搜索静默归零**、**WorkBuddy 无 Git Bash 提示吞错与中途 401**、**抖音脏态私信误读作者头像** 与 **窄屏热区/竞态** 四大客户机高发痛点 🎉
+
+### 🛠 修复与优化
+- **小白多词搜索防静默归零**：`splitUserKeywords()` 自动按中英文逗号、顿号、分号、换行及多词空格拆词（保留「城市 行业」组合），并拆分写入 `businessTerms`，根治一次输入多个关键词被整串匹配导致「读 80 篇丢 80 篇留 0」的问题。
+- **抖音图文采评、本人身份核验与目录收口**：`dyFetchCommentsBrowser` 补齐 `/note/` 图文 SSR 预渲染评论自动展开与可见 DOM 兜底采集；`dyLoginByCookie` 移除易误读视频作者头像的 DOM 链接猜测，改由 `window.userInfoStore`＋同源 `/aweme/v1/web/user/profile/self/` 实时读取本人 `sec_uid`，彻底消除定位视频后发私信误报 `ACCOUNT_UID_UNVERIFIED` / `ACCOUNT_UID_CHANGED`；抖音 1 号位纯浏览器目录统一迁入 `data/accounts/douyin/slot-1/chrome`（老用户自动跳过媒体缓存平滑迁移并落 `.legacy-dy-migrated` 防换号回魂）。
+- **WorkBuddy 干净客户机防吞错与防假绿灯**：调用 `codebuddy` 自动注入 `CODEBUDDY_SKIP_GIT_BASH_CHECK=1` 与 `CODEBUDDY_MODEL_401_MAX_RETRIES=2`，剥离无 Git Bash 无害提示并保住 220 字符尾部真实错误诊断；真实调用报 401 后通过 `authFailureSticky` 阻断 ACP 立即翻回假绿灯；批量挑客已成片 ≥1 后中途突发 401 自动防抖重试 1 次（首片真失效仍立刻熔断）。
+- **窄屏交互、热区与竞态兜底**：修复 `430px` 设置弹窗「平台接入」`.seg` 竖排变形、「MCP 接入」卡片裁切、`.channel-tip-banner` 竖排大空白、`compact` 最小字号下顶栏按钮缩破 `44×44px` 热区及 `900px` 面板 20px 横向溢出；`#useCustomApiBtn` 启用态改为矢量 SVG 勾号；`loadDm()` 与发送确认窗补齐 `state.settings` 空值守卫及 `/api/settings` 响应解包，消除慢网首屏抢点「自动私信」页报错或误显「演练已关闭」。
+
 ## [v1.2.2] - 2026-12-25
 
 彻底根治 **WorkBuddy 代理警告误杀鉴权**、**自定义 API 锁死切不过去** 与 **抖音客户机搜不出/假红灯** 三大高发痛点 🎉
